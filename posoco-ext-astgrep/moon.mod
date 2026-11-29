@@ -4,7 +4,7 @@ version = "0.1.0"
 
 import {
   "posoco/devkit@0.4.1",
-  "colmugx/posoco@0.26.0",
+  "colmugx/posoco@0.27.0",
 }
 
 readme = "README.mbt.md"

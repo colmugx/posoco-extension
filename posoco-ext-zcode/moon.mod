@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-zcode"
 version = "0.1.0"
 
 import {
-  "colmugx/posoco@0.26.0",
+  "colmugx/posoco@0.27.0",
   "posoco/devkit@0.4.1",
 }
 
