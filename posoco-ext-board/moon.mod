@@ -1,24 +1,19 @@
 name = "colmugx/posoco-ext-board"
 
-version = "0.1.0"
+version = "0.2.0"
 
 import {
   "colmugx/posoco@0.27.0",
-  "colmugx/posoco-ext-askquestion@0.1.0",
-  "colmugx/fuwaroid@0.4.0",
   "posoco/devkit@0.4.2",
-  "moonbitlang/x@0.5.5",
 }
 
 readme = "README.mbt.md"
 
 license = "Apache-2.0"
 
-repository = "https://github.com/colmugx/posoco-extension"
+keywords = [ "posoco", "board", "tasks", "scheduling", "ui-resource" ]
 
-keywords = [ "posoco", "board", "orchestration", "realtime" ]
-
-description = "Browser-native orchestration surface for Posoco"
+description = "Domain-agnostic work management and scheduling extension for Posoco with Agent tools and UiResource/UiAction integration"
 
 source = "src"
 

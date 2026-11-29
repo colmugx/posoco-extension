@@ -1,0 +1,302 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-agileteam/client"
+
+import {
+  "colmugx/posoco-ext-agileteam/protocol",
+}
+
+// Values
+pub fn create_task_command(String, Int64, id~ : String, title~ : String, description~ : String, priority~ : ClientBoardPriority, definition_of_done~ : Array[String], dependencies~ : Array[String], user_story? : String, implementation_suggestions? : String) -> @protocol.BoardClientCommand
+
+pub fn decode_board_snapshot(@protocol.BoardSnapshot) -> Result[DecodedBoardSnapshot, ClientError]
+
+pub fn delete_task_command(String, Int64, id~ : String) -> @protocol.BoardClientCommand
+
+pub fn finish_attempt_command(String, Int64, id~ : String, outcome~ : ClientAttemptOutcome) -> @protocol.BoardClientCommand
+
+pub fn move_task_command(String, Int64, id~ : String, to~ : ClientBoardStage) -> @protocol.BoardClientCommand
+
+pub fn queue_attempt_command(String, Int64, id~ : String, task_id~ : String, kind~ : ClientAttemptKind) -> @protocol.BoardClientCommand
+
+pub fn record_review_command(String, Int64, id~ : String, decision~ : ClientRecordableReviewDecision) -> @protocol.BoardClientCommand
+
+pub fn request_changes_command(String, Int64, attempt_id~ : String, feedback~ : String) -> @protocol.BoardClientCommand
+
+pub fn set_task_dependencies_command(String, Int64, id~ : String, dependencies~ : Array[String]) -> @protocol.BoardClientCommand
+
+pub fn set_task_model_command(String, Int64, id~ : String, model~ : ClientModelSelection?) -> @protocol.BoardClientCommand
+
+pub fn set_task_review_report_command(String, Int64, id~ : String, review~ : ClientReviewReport?) -> @protocol.BoardClientCommand
+
+pub fn start_attempt_command(String, Int64, id~ : String) -> @protocol.BoardClientCommand
+
+pub fn update_task_command(String, Int64, id~ : String, title? : String, description? : String, priority? : ClientBoardPriority, definition_of_done? : Array[String], user_story? : String, implementation_suggestions? : String) -> @protocol.BoardClientCommand
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) enum ApplyOutcome {
+  Applied
+  Duplicate
+  CommandSettled(@protocol.BoardCommandResult)
+  NeedsSnapshot(String)
+  TerminalProtocolError(String)
+}
+pub fn ApplyOutcome::equal(Self, Self) -> Bool
+pub fn ApplyOutcome::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub struct BoardReplica {
+  // private fields
+}
+pub fn BoardReplica::apply_event(Self, @protocol.BoardWireEvent) -> ApplyOutcome
+pub fn BoardReplica::apply_frame(Self, @protocol.BoardServerFrame) -> ApplyOutcome
+pub fn BoardReplica::apply_snapshot(Self, @protocol.BoardSnapshot) -> ApplyOutcome
+pub fn BoardReplica::apply_text(Self, String) -> ApplyOutcome
+pub fn BoardReplica::attempts(Self) -> Array[ClientAttempt]
+pub fn BoardReplica::copy(Self) -> Self
+pub fn BoardReplica::empty() -> Self
+pub fn BoardReplica::equal(Self, Self) -> Bool
+pub fn BoardReplica::has_snapshot(Self) -> Bool
+pub fn BoardReplica::hello(Self) -> @protocol.BoardHello
+pub fn BoardReplica::last_seq(Self) -> Int64
+pub fn BoardReplica::not_equal(Self, Self) -> Bool
+pub fn BoardReplica::revision(Self) -> Int64
+pub fn BoardReplica::tasks(Self) -> Array[ClientBoardTask]
+
+#derive(Eq)
+pub struct ClientAttempt {
+  id : String
+  task_id : String
+  kind : ClientAttemptKind
+  status : ClientAttemptStatus
+  review : ClientReviewDecision?
+  created_at_ms : Int64
+  started_at_ms : Int64?
+  finished_at_ms : Int64?
+  updated_at_ms : Int64
+}
+pub fn ClientAttempt::equal(Self, Self) -> Bool
+pub fn ClientAttempt::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ClientAttemptKind {
+  Discuss
+  Execute
+  Review
+}
+pub fn ClientAttemptKind::equal(Self, Self) -> Bool
+pub fn ClientAttemptKind::not_equal(Self, Self) -> Bool
+pub fn ClientAttemptKind::to_wire(Self) -> String
+
+#derive(Eq)
+pub(all) enum ClientAttemptOutcome {
+  Succeeded
+  Failed
+  Cancelled
+  Interrupted
+}
+pub fn ClientAttemptOutcome::equal(Self, Self) -> Bool
+pub fn ClientAttemptOutcome::not_equal(Self, Self) -> Bool
+pub fn ClientAttemptOutcome::to_wire(Self) -> String
+
+#derive(Eq)
+pub(all) enum ClientAttemptStatus {
+  Queued
+  Running
+  Succeeded
+  Failed
+  Cancelled
+  Interrupted
+}
+pub fn ClientAttemptStatus::equal(Self, Self) -> Bool
+pub fn ClientAttemptStatus::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ClientBoardPriority {
+  Low
+  Normal
+  High
+  Critical
+}
+pub fn ClientBoardPriority::equal(Self, Self) -> Bool
+pub fn ClientBoardPriority::not_equal(Self, Self) -> Bool
+pub fn ClientBoardPriority::to_wire(Self) -> String
+
+#derive(Eq)
+pub(all) enum ClientBoardStage {
+  Created
+  Refining
+  Ready
+  Running
+  Verification
+  Review
+  Done
+  Suspended
+  Cancelled
+}
+pub fn ClientBoardStage::equal(Self, Self) -> Bool
+pub fn ClientBoardStage::not_equal(Self, Self) -> Bool
+pub fn ClientBoardStage::to_wire(Self) -> String
+
+#derive(Eq)
+pub struct ClientBoardTask {
+  id : String
+  title : String
+  description : String
+  stage : ClientBoardStage
+  priority : ClientBoardPriority
+  definition_of_done : Array[String]
+  dependencies : Array[String]
+  created_at_ms : Int64
+  updated_at_ms : Int64
+  ready_since_ms : Int64?
+  user_story : String
+  implementation_suggestions : String
+  assignments : Array[ClientTeamAssignment]
+  required_roles : Array[ClientTeamRole]
+  model : ClientModelSelection?
+  review : ClientReviewReport?
+  review_feedback : String?
+}
+pub fn ClientBoardTask::equal(Self, Self) -> Bool
+pub fn ClientBoardTask::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ClientError {
+  InvalidData(String)
+  UnsupportedProtocolVersion
+}
+pub fn ClientError::equal(Self, Self) -> Bool
+pub fn ClientError::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub struct ClientModelSelection {
+  slot : String
+  effort : String?
+}
+pub fn ClientModelSelection::ClientModelSelection(slot~ : String, effort? : String?) -> Self
+pub fn ClientModelSelection::equal(Self, Self) -> Bool
+pub fn ClientModelSelection::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ClientRecordableReviewDecision {
+  Approved
+  ChangesRequested
+}
+pub fn ClientRecordableReviewDecision::equal(Self, Self) -> Bool
+pub fn ClientRecordableReviewDecision::not_equal(Self, Self) -> Bool
+pub fn ClientRecordableReviewDecision::to_wire(Self) -> String
+
+#derive(Eq)
+pub struct ClientReviewArtifact {
+  kind : ClientReviewArtifactKind
+  label : String
+  uri_or_digest : String
+}
+pub fn ClientReviewArtifact::ClientReviewArtifact(kind~ : ClientReviewArtifactKind, label~ : String, uri_or_digest~ : String) -> Self
+pub fn ClientReviewArtifact::equal(Self, Self) -> Bool
+pub fn ClientReviewArtifact::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ClientReviewArtifactKind {
+  File
+  Diff
+  Log
+  Screenshot
+  Url
+}
+pub fn ClientReviewArtifactKind::equal(Self, Self) -> Bool
+pub fn ClientReviewArtifactKind::not_equal(Self, Self) -> Bool
+pub fn ClientReviewArtifactKind::to_wire(Self) -> String
+
+#derive(Eq)
+pub(all) enum ClientReviewDecision {
+  Pending
+  Approved
+  ChangesRequested
+}
+pub fn ClientReviewDecision::equal(Self, Self) -> Bool
+pub fn ClientReviewDecision::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub struct ClientReviewEvidence {
+  kind : ClientReviewEvidenceKind
+  label : String
+  result : ClientReviewEvidenceResult
+  detail : String
+}
+pub fn ClientReviewEvidence::ClientReviewEvidence(kind~ : ClientReviewEvidenceKind, label~ : String, result~ : ClientReviewEvidenceResult, detail~ : String) -> Self
+pub fn ClientReviewEvidence::equal(Self, Self) -> Bool
+pub fn ClientReviewEvidence::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ClientReviewEvidenceKind {
+  Command
+  Test
+  Manual
+  Artifact
+}
+pub fn ClientReviewEvidenceKind::equal(Self, Self) -> Bool
+pub fn ClientReviewEvidenceKind::not_equal(Self, Self) -> Bool
+pub fn ClientReviewEvidenceKind::to_wire(Self) -> String
+
+#derive(Eq)
+pub(all) enum ClientReviewEvidenceResult {
+  Passed
+  Failed
+  NotRun
+  Unknown
+}
+pub fn ClientReviewEvidenceResult::equal(Self, Self) -> Bool
+pub fn ClientReviewEvidenceResult::not_equal(Self, Self) -> Bool
+pub fn ClientReviewEvidenceResult::to_wire(Self) -> String
+
+#derive(Eq)
+pub struct ClientReviewReport {
+  outcome : String
+  summary : String
+  changes : Array[String]
+  verification : Array[ClientReviewEvidence]
+  risks : Array[String]
+  notes : Array[String]
+  open_questions : Array[String]
+  artifacts : Array[ClientReviewArtifact]
+}
+pub fn ClientReviewReport::ClientReviewReport(outcome~ : String, summary~ : String, changes~ : Array[String], verification~ : Array[ClientReviewEvidence], risks~ : Array[String], notes~ : Array[String], open_questions~ : Array[String], artifacts~ : Array[ClientReviewArtifact]) -> Self
+pub fn ClientReviewReport::equal(Self, Self) -> Bool
+pub fn ClientReviewReport::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub struct ClientTeamAssignment {
+  role : ClientTeamRole
+  member_id : String
+}
+pub fn ClientTeamAssignment::equal(Self, Self) -> Bool
+pub fn ClientTeamAssignment::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ClientTeamRole {
+  PO
+  SM
+  RD
+  SET
+  TE
+}
+pub fn ClientTeamRole::equal(Self, Self) -> Bool
+pub fn ClientTeamRole::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub struct DecodedBoardSnapshot {
+  revision : Int64
+  last_seq : Int64
+  tasks : Array[ClientBoardTask]
+  attempts : Array[ClientAttempt]
+}
+pub fn DecodedBoardSnapshot::equal(Self, Self) -> Bool
+pub fn DecodedBoardSnapshot::not_equal(Self, Self) -> Bool
+
+// Type aliases
+
+// Traits

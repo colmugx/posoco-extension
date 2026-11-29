@@ -1,0 +1,187 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-routine"
+
+import {
+  "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
+  "colmugx/posoco/port",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const ROUTINE_EXTENSION_ID : String = "posoco_ext_routine"
+
+pub const ROUTINE_RESOURCE_KEY : String = "routines"
+
+pub const ROUTINE_SURFACE : String = "routine_page"
+
+pub fn compute_next_run_ms(RoutineTrigger, Int64) -> Int64?
+
+pub fn routine_resource_kind() -> @port.UiResourceKind
+
+// Errors
+
+// Types and methods
+pub(all) struct CreateRoutineInput {
+  id : String?
+  name : String
+  description : String
+  enabled : Bool
+  trigger : RoutineTrigger
+  target_member_id : String?
+  workspace : String?
+  instruction : String
+  report_policy : ReportPolicy
+}
+pub fn CreateRoutineInput::new(name~ : String, instruction~ : String, description? : String, enabled? : Bool, trigger? : RoutineTrigger, id? : String, target_member_id? : String, workspace? : String, report_policy? : ReportPolicy) -> Self
+
+pub struct MemoryRoutineStore {
+  // private fields
+}
+pub fn MemoryRoutineStore::MemoryRoutineStore() -> Self
+pub impl RoutineStore for MemoryRoutineStore
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReportPolicy {
+  SilentIfNoop
+  AlwaysReport
+}
+pub fn ReportPolicy::equal(Self, Self) -> Bool
+pub fn ReportPolicy::not_equal(Self, Self) -> Bool
+pub fn ReportPolicy::output(Self, &Logger) -> Unit
+pub fn ReportPolicy::parse(String) -> Self
+pub fn ReportPolicy::to_repr(Self) -> @debug.Repr
+pub fn ReportPolicy::to_string(Self) -> String
+pub impl Show for ReportPolicy
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Routine {
+  id : String
+  name : String
+  description : String
+  enabled : Bool
+  trigger : RoutineTrigger
+  target_member_id : String?
+  workspace : String?
+  instruction : String
+  report_policy : ReportPolicy
+  next_run_at_ms : Int64?
+  last_run_at_ms : Int64?
+  last_status : String
+  last_session_id : String?
+  last_summary : String
+  created_at_ms : Int64
+  updated_at_ms : Int64
+}
+pub fn Routine::equal(Self, Self) -> Bool
+pub fn Routine::from_json(@json.Json) -> Result[Self, String]
+pub fn Routine::not_equal(Self, Self) -> Bool
+pub fn Routine::to_json(Self) -> @json.Json
+pub fn Routine::to_repr(Self) -> @debug.Repr
+
+pub struct RoutineExtension {
+  // private fields
+}
+pub fn RoutineExtension::RoutineExtension(service? : RoutineService) -> Self
+pub async fn RoutineExtension::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
+pub fn RoutineExtension::extension_id(Self) -> String
+pub fn RoutineExtension::list_tools(Self) -> Array[@kernel.ToolDef]
+pub fn RoutineExtension::manifest(Self) -> @port.ExtensionManifest
+pub fn RoutineExtension::on_compose(Self, @port.CompositionView) -> Unit raise @error.CompositionError
+pub async fn RoutineExtension::on_shutdown(Self) -> Unit
+pub fn RoutineExtension::service(Self) -> RoutineService
+pub fn RoutineExtension::system_prompt(Self) -> String
+pub impl @port.Extension for RoutineExtension
+pub impl @port.Lifecycle for RoutineExtension
+pub impl @port.SystemPromptContributor for RoutineExtension
+pub impl @port.ToolProvider for RoutineExtension
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RoutineRun {
+  run_id : String
+  routine_id : String
+  routine_name : String
+  session_id : String
+  status : String
+  summary : String
+  started_at_ms : Int64
+  finished_at_ms : Int64?
+}
+pub fn RoutineRun::equal(Self, Self) -> Bool
+pub fn RoutineRun::from_json(@json.Json) -> Result[Self, String]
+pub fn RoutineRun::not_equal(Self, Self) -> Bool
+pub fn RoutineRun::to_json(Self) -> @json.Json
+pub fn RoutineRun::to_repr(Self) -> @debug.Repr
+
+pub struct RoutineService {
+  // private fields
+}
+pub fn RoutineService::apply_ui_action(Self, String, @json.Json?) -> Result[Unit, String]
+pub fn RoutineService::begin_run(Self, String, String) -> Result[RoutineRun, String]
+pub fn RoutineService::claim_due_routines(Self, Int64) -> Array[Routine]
+pub fn RoutineService::create_routine(Self, CreateRoutineInput) -> Result[Routine, String]
+pub fn RoutineService::delete_routine(Self, String) -> Result[Unit, String]
+pub fn RoutineService::finish_run(Self, String, String, String) -> Result[Unit, String]
+pub fn RoutineService::get_routine(Self, String) -> Routine?
+pub fn RoutineService::matching_event_routines(Self, String) -> Array[Routine]
+pub fn RoutineService::new(store? : &RoutineStore, now_ms? : () -> Int64) -> Self
+pub fn RoutineService::set_run_handler(Self, (String) -> Unit) -> Unit
+pub fn RoutineService::snapshot(Self) -> RoutineSnapshot
+pub fn RoutineService::subscribe(Self, (RoutineSnapshot) -> Unit) -> Int32
+pub fn RoutineService::toggle_routine(Self, String, Bool) -> Result[Routine, String]
+pub fn RoutineService::ui_resource_draft(Self) -> @port.UiResourceDraft
+pub fn RoutineService::unsubscribe(Self, Int32) -> Unit
+pub fn RoutineService::update_routine(Self, UpdateRoutineInput) -> Result[Routine, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RoutineSnapshot {
+  revision : Int64
+  routines : Array[Routine]
+  runs : Array[RoutineRun]
+}
+pub fn RoutineSnapshot::copy_detached(Self) -> Self
+pub fn RoutineSnapshot::empty() -> Self
+pub fn RoutineSnapshot::enabled_count(Self) -> Int32
+pub fn RoutineSnapshot::equal(Self, Self) -> Bool
+pub fn RoutineSnapshot::not_equal(Self, Self) -> Bool
+pub fn RoutineSnapshot::to_repr(Self) -> @debug.Repr
+pub fn RoutineSnapshot::to_resource_body_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RoutineTrigger {
+  Manual
+  Interval(every_minutes~ : Int32)
+  Daily(hour~ : Int32, minute~ : Int32)
+  Weekly(weekday~ : Int32, hour~ : Int32, minute~ : Int32)
+  Cron(expr~ : String)
+  Event(event_kind~ : String)
+}
+pub fn RoutineTrigger::equal(Self, Self) -> Bool
+pub fn RoutineTrigger::from_json(@json.Json?) -> Self
+pub fn RoutineTrigger::not_equal(Self, Self) -> Bool
+pub fn RoutineTrigger::to_json(Self) -> @json.Json
+pub fn RoutineTrigger::to_repr(Self) -> @debug.Repr
+
+pub(all) struct UpdateRoutineInput {
+  id : String
+  name : String?
+  description : String?
+  enabled : Bool?
+  trigger : RoutineTrigger?
+  target_member_id : String?
+  clear_target : Bool
+  workspace : String?
+  clear_workspace : Bool
+  instruction : String?
+  report_policy : ReportPolicy?
+}
+pub fn UpdateRoutineInput::new(id~ : String, name? : String, description? : String, enabled? : Bool, trigger? : RoutineTrigger, target_member_id? : String, clear_target? : Bool, workspace? : String, clear_workspace? : Bool, instruction? : String, report_policy? : ReportPolicy) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait RoutineStore {
+  fn load(Self) -> Result[RoutineSnapshot, String]
+  fn save(Self, RoutineSnapshot) -> Result[Unit, String]
+}

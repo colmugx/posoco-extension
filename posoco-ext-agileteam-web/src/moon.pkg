@@ -1,0 +1,13 @@
+import {
+  "colmugx/posoco-ext-agileteam/client",
+  "colmugx/posoco-ext-agileteam/protocol",
+  "colmugx/posoco-ext-agileteam-web/src/ui",
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/dom",
+  "moonbit-community/rabbita/sub",
+  "moonbit-community/rabbita/websocket",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "js"

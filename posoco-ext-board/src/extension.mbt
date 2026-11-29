@@ -1,193 +1,358 @@
 ///|
+/// Posoco extension binding a shared `BoardService` to:
+/// - `UiResources` (publishes `posoco_ext_board:board@1` with `surface: "rail_page"`
+///   and handles bidirectional `task.*` UI actions);
+/// - `ToolProvider` (`board_list`, `board_create`, `board_update`,
+///   `board_transition`, `board_delete`);
+/// - `SystemPromptContributor` (teaches agents and orchestrators how to read
+///   and schedule board tasks).
 pub struct BoardExtension {
-  config : BoardConfig
-  runtime_ : @runtime.BoardRuntime
+  priv service : BoardService
+  priv mut ui_resources : @posoco.UiResources?
+  priv mut sub_id : Int?
 }
 
 ///|
 pub fn BoardExtension::BoardExtension(
-  config~ : BoardConfig = BoardConfig::BoardConfig(),
+  service~ : BoardService = BoardService::new(),
 ) -> BoardExtension {
-  if config.bind_host != "127.0.0.1" {
-    abort(
-      "posoco-ext-board S1 only permits bind_host=127.0.0.1; remote listeners are forbidden",
-    )
+  { service, ui_resources: None, sub_id: None }
+}
+
+///|
+pub fn BoardExtension::service(self : BoardExtension) -> BoardService {
+  self.service
+}
+
+///|
+fn BoardExtension::publish_snapshot(self : BoardExtension) -> Unit {
+  match self.ui_resources {
+    Some(res) => ignore(res.publish(draft=self.service.ui_resource_draft()))
+    None => ()
   }
-  {
-    config,
-    runtime_: @runtime.default_board_runtime(
-      config.event_buffer,
-      client_queue_depth=config.client_queue_depth,
-    ),
-  }
-}
-
-///|
-/// Test/host injection seam. The injected runtime must preserve the same
-/// loopback-only security contract as the default implementation.
-pub fn BoardExtension::with_runtime(
-  runtime~ : @runtime.BoardRuntime,
-  config~ : BoardConfig = BoardConfig::BoardConfig(),
-) -> BoardExtension {
-  if config.bind_host != "127.0.0.1" {
-    abort(
-      "posoco-ext-board S1 only permits bind_host=127.0.0.1; remote listeners are forbidden",
-    )
-  }
-  { config, runtime_: runtime, }
-}
-
-///|
-pub fn BoardExtension::config(self : BoardExtension) -> BoardConfig {
-  self.config
-}
-
-///|
-pub fn BoardExtension::runtime(self : BoardExtension) -> @runtime.BoardRuntime {
-  self.runtime_
-}
-
-///|
-/// The headless backend owned by the extension's runtime: commands,
-/// snapshots and subscriptions work without any server or browser.
-pub fn BoardExtension::backend(self : BoardExtension) -> @backend.BoardBackend {
-  self.runtime_.backend()
-}
-
-///|
-/// Bind Board-owned long-lived workers to the host's structured-concurrency
-/// scope. This is runtime ownership only; it does not bind an Agent.
-pub fn BoardExtension::attach(
-  self : BoardExtension,
-  group : @async.TaskGroup,
-) -> Unit {
-  self.runtime_.attach(group)
 }
 
 ///|
 pub impl @posoco.Extension for BoardExtension with fn extension_id(
   _self : BoardExtension,
 ) -> String {
-  "posoco_ext_board"
+  BOARD_EXTENSION_ID
 }
 
 ///|
-/// Commands, shutdown cleanup and synchronous display telemetry only; no Tasks.
 pub impl @posoco.Extension for BoardExtension with fn manifest(
   self : BoardExtension,
 ) -> @posoco.ExtensionManifest {
   @posoco.ExtensionManifest(
-    id="posoco_ext_board",
+    id=BOARD_EXTENSION_ID,
+    tools=[self],
     lifecycle=[self],
-    commands=[self],
-    observers=[self],
+    prompt_contributors=[self],
+    requires=[@posoco.Capability::Ui],
   )
 }
 
 ///|
-pub impl @posoco.Lifecycle for BoardExtension with fn on_shutdown(self) -> Unit {
-  self.runtime_.shutdown()
+pub impl @posoco.Lifecycle for BoardExtension with fn on_compose(
+  self : BoardExtension,
+  ctx : @posoco.CompositionView,
+) -> Unit raise @posoco.CompositionError {
+  self.ui_resources = ctx.ui_resources()
+  match self.ui_resources {
+    Some(res) => {
+      ignore(
+        res.set_action_handler(handler=invocation => {
+          self.service.apply_ui_action(invocation.action, invocation.payload)
+        }),
+      )
+      let sub = self.service.subscribe(fn(_snap) { self.publish_snapshot() })
+      self.sub_id = Some(sub)
+      self.publish_snapshot()
+    }
+    None => ()
+  }
 }
 
 ///|
-pub impl @posoco.CommandPort for BoardExtension with fn commands(
+pub impl @posoco.Lifecycle for BoardExtension with fn on_shutdown(
+  self : BoardExtension,
+) -> Unit {
+  match self.sub_id {
+    Some(id) => {
+      self.service.unsubscribe(id)
+      self.sub_id = None
+    }
+    None => ()
+  }
+  self.ui_resources = None
+}
+
+///|
+pub impl @posoco.SystemPromptContributor for BoardExtension with fn system_prompt(
+  self : BoardExtension,
+) -> String {
+  let snap = self.service.snapshot()
+  let active = snap.active_count()
+  "You have access to the shared Work Board (currently \{active} active task(s), \{snap.tasks.length()} total). Use `board_list` to inspect tasks, `board_create` to record scheduled or delegated work, `board_update` to edit details/assignee/dependencies, `board_transition` to advance task status (`queued` | `running` | `blocked` | `done` | `cancelled`), and `board_delete` when removing obsolete tasks."
+}
+
+///|
+fn board_tool_def(
+  name : String,
+  description : String,
+  properties : Array[(String, Json)],
+  required : Array[String],
+) -> @posoco.ToolDef {
+  let schema_fields : Array[(String, Json)] = [
+    ("type", Json::string("object")),
+    ("properties", Json::object(Map::from_array(properties))),
+  ]
+  if !required.is_empty() {
+    schema_fields.push(
+      ("required", Json::array(required.map(fn(r) { Json::string(r) }))),
+    )
+  }
+  @posoco.ToolDef(
+    name=@posoco.ToolName::unchecked(name),
+    description~,
+    input_schema=Json::object(Map::from_array(schema_fields)),
+    owner=@posoco.OwnerId::unchecked(BOARD_EXTENSION_ID),
+    policy=@posoco.ExecutionPolicy::Sequential,
+    provenance=Some(BOARD_EXTENSION_ID),
+  )
+}
+
+///|
+fn status_schema() -> Json {
+  Json::object(
+    Map::from_array([
+      ("type", Json::string("string")),
+      (
+        "enum",
+        Json::array([
+          Json::string("queued"),
+          Json::string("running"),
+          Json::string("blocked"),
+          Json::string("done"),
+          Json::string("cancelled"),
+        ]),
+      ),
+    ]),
+  )
+}
+
+///|
+fn priority_schema() -> Json {
+  Json::object(
+    Map::from_array([
+      ("type", Json::string("string")),
+      (
+        "enum",
+        Json::array([
+          Json::string("low"),
+          Json::string("normal"),
+          Json::string("high"),
+          Json::string("critical"),
+        ]),
+      ),
+    ]),
+  )
+}
+
+///|
+pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
   _self : BoardExtension,
-) -> Array[@posoco.CommandDef] {
+) -> Array[@posoco.ToolDef] {
   [
-    @posoco.CommandDef::{
-      id: "board.open",
-      label: "Open Board",
-      description: "Start the local Posoco Board control plane and open it in a browser",
-      category: "board",
-      ctype: @posoco.CommandType::Action,
-      params: [],
-      aliases: ["board"],
-      shortcut: None,
-      icon: None,
-      visible: true,
-      metadata: None,
-    },
-    @posoco.CommandDef::{
-      id: "board.status",
-      label: "Board status",
-      description: "Show the local Posoco Board control-plane status",
-      category: "board",
-      ctype: @posoco.CommandType::Action,
-      params: [],
-      aliases: [],
-      shortcut: None,
-      icon: None,
-      visible: true,
-      metadata: None,
-    },
-    @posoco.CommandDef::{
-      id: "board.close",
-      label: "Close Board",
-      description: "Stop the local Posoco Board control plane",
-      category: "board",
-      ctype: @posoco.CommandType::Action,
-      params: [],
-      aliases: [],
-      shortcut: None,
-      icon: None,
-      visible: true,
-      metadata: None,
-    },
+    board_tool_def(
+      "board_list",
+      "List tasks currently on the Work Board, optionally filtered by status, workspace, or assignee_id.",
+      [
+        ("status", status_schema()),
+        ("workspace", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("assignee_id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+      ],
+      [],
+    ),
+    board_tool_def(
+      "board_create",
+      "Create a new task on the Work Board so both the user and agents can track and schedule it.",
+      [
+        ("title", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("description", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("status", status_schema()),
+        ("priority", priority_schema()),
+        ("workspace", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("assignee_id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "dependencies",
+          Json::object(
+            Map::from_array([
+              ("type", Json::string("array")),
+              ("items", Json::object(Map::from_array([("type", Json::string("string"))]))),
+            ]),
+          ),
+        ),
+      ],
+      ["title"],
+    ),
+    board_tool_def(
+      "board_update",
+      "Update fields of an existing Work Board task by id.",
+      [
+        ("id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("title", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("description", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("status", status_schema()),
+        ("priority", priority_schema()),
+        ("workspace", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("assignee_id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+      ],
+      ["id"],
+    ),
+    board_tool_def(
+      "board_transition",
+      "Move a Work Board task to a new scheduling status.",
+      [
+        ("id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        ("status", status_schema()),
+      ],
+      ["id", "status"],
+    ),
+    board_tool_def(
+      "board_delete",
+      "Delete a task from the Work Board by id.",
+      [("id", Json::object(Map::from_array([("type", Json::string("string"))])))],
+      ["id"],
+    ),
   ]
 }
 
 ///|
-fn board_command_success(
-  feedback : String,
-  status : @runtime.BoardServerStatus,
-) -> @posoco.CommandOutcome {
-  @posoco.CommandOutcome::Success(
-    feedback~,
-    structured=Some(status.to_json()),
-    ui_hint=Some(@posoco.UiHint::None),
-  )
+fn render_tasks_summary(tasks : Array[BoardTask], revision : Int64) -> String {
+  if tasks.is_empty() {
+    return "Work Board is empty (revision \{revision})."
+  }
+  let lines : Array[String] = [
+    "Work Board (revision \{revision}, \{tasks.length()} task(s)):",
+  ]
+  for task in tasks {
+    let ws = match task.workspace {
+      Some(w) => " [\{w}]"
+      None => ""
+    }
+    let assignee = match task.assignee_id {
+      Some(a) => " @\{a}"
+      None => ""
+    }
+    lines.push(
+      "- [\{task.status}] \{task.id}: \{task.title} (\{task.priority})\{ws}\{assignee}",
+    )
+  }
+  lines.join("\n")
 }
 
 ///|
-pub impl @posoco.CommandPort for BoardExtension with fn invoke(
+pub impl @posoco.ToolProvider for BoardExtension with fn execute(
   self : BoardExtension,
-  id : String,
-  _args : Json,
-) -> @posoco.CommandOutcome raise @posoco.CommandError {
-  match id {
-    "board.open" | "board" => {
-      let opened = self.runtime_.open_board() catch {
-        error =>
-          return @posoco.CommandOutcome::Failure(
-            reason="board open failed: " + error.to_string(),
-          )
+  ctx : @posoco.ToolCallContext,
+) -> @posoco.ToolOutcome raise @posoco.RuntimeError {
+  let name = ctx.name.to_string()
+  let args = ctx.arguments
+  match name {
+    "board_list" => {
+      let fields = match args {
+        Json::Object(f) => f
+        _ => Map::from_array([])
       }
-      match opened {
-        Ok(endpoint) =>
-          board_command_success(
-            "Board opened at " + endpoint.base_url(),
-            self.runtime_.status(),
-          )
-        Err(error) => @posoco.CommandOutcome::Failure(reason=error)
+      let status = match json_opt_string(fields, "status") {
+        Some(s) => TaskStatus::parse(s)
+        None => None
       }
-    }
-    "board.status" => {
-      let status = self.runtime_.status()
-      board_command_success(
-        "Board status: " + status.to_json().stringify(),
-        status,
+      let workspace = json_opt_string(fields, "workspace")
+      let assignee_id = json_opt_string(fields, "assignee_id")
+      let tasks = self.service.list_tasks(status?, workspace?, assignee_id?)
+      let snap = self.service.snapshot()
+      @posoco.ToolOutcome::Success(
+        content=render_tasks_summary(tasks, snap.revision),
+        structured=Some(
+          Json::object(
+            Map::from_array([
+              ("revision", Json::number(snap.revision.to_double())),
+              ("tasks", Json::array(tasks.map(fn(t) { t.to_json() }))),
+            ]),
+          ),
+        ),
       )
     }
-    "board.close" => {
-      self.runtime_.close_server() catch {
-        error =>
-          return @posoco.CommandOutcome::Failure(
-            reason="board close failed: " + error.to_string(),
+    "board_create" =>
+      match self.service.apply_ui_action("task.create", Some(args)) {
+        Ok(_) => {
+          let snap = self.service.snapshot()
+          @posoco.ToolOutcome::Success(
+            content="Task created.\n" +
+            render_tasks_summary(snap.tasks, snap.revision),
+            structured=Some(snap.to_resource_body_json()),
+          )
+        }
+        Err(reason) =>
+          @posoco.ToolOutcome::ToolReportedError(
+            content="board_create: \{reason}",
+            structured=None,
           )
       }
-      board_command_success("Board closed", self.runtime_.status())
-    }
-    _ => raise @posoco.CommandError::NotFound(id)
+    "board_update" =>
+      match self.service.apply_ui_action("task.update", Some(args)) {
+        Ok(_) => {
+          let snap = self.service.snapshot()
+          @posoco.ToolOutcome::Success(
+            content="Task updated.\n" +
+            render_tasks_summary(snap.tasks, snap.revision),
+            structured=Some(snap.to_resource_body_json()),
+          )
+        }
+        Err(reason) =>
+          @posoco.ToolOutcome::ToolReportedError(
+            content="board_update: \{reason}",
+            structured=None,
+          )
+      }
+    "board_transition" =>
+      match self.service.apply_ui_action("task.transition", Some(args)) {
+        Ok(_) => {
+          let snap = self.service.snapshot()
+          @posoco.ToolOutcome::Success(
+            content="Task status updated.\n" +
+            render_tasks_summary(snap.tasks, snap.revision),
+            structured=Some(snap.to_resource_body_json()),
+          )
+        }
+        Err(reason) =>
+          @posoco.ToolOutcome::ToolReportedError(
+            content="board_transition: \{reason}",
+            structured=None,
+          )
+      }
+    "board_delete" =>
+      match self.service.apply_ui_action("task.delete", Some(args)) {
+        Ok(_) => {
+          let snap = self.service.snapshot()
+          @posoco.ToolOutcome::Success(
+            content="Task deleted.\n" +
+            render_tasks_summary(snap.tasks, snap.revision),
+            structured=Some(snap.to_resource_body_json()),
+          )
+        }
+        Err(reason) =>
+          @posoco.ToolOutcome::ToolReportedError(
+            content="board_delete: \{reason}",
+            structured=None,
+          )
+      }
+    _ =>
+      raise @posoco.RuntimeError::UnknownTool(
+        "posoco_ext_board: unknown tool '\{name}'",
+      )
   }
 }
 
@@ -195,11 +360,14 @@ pub impl @posoco.CommandPort for BoardExtension with fn invoke(
 pub extend BoardExtension with @posoco.Extension::{extension_id, manifest}
 
 ///|
-pub extend BoardExtension with @posoco.CommandPort::{commands, invoke}
-
-///|
 pub extend BoardExtension with @posoco.Lifecycle::{
   on_compose,
-  on_start,
   on_shutdown,
+  on_start,
 }
+
+///|
+pub extend BoardExtension with @posoco.ToolProvider::{execute, list_tools}
+
+///|
+pub extend BoardExtension with @posoco.SystemPromptContributor::{system_prompt}

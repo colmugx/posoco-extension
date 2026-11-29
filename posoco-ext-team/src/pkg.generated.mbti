@@ -1,0 +1,159 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-team"
+
+import {
+  "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
+  "colmugx/posoco/port",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const TEAM_EXTENSION_ID : String = "posoco_ext_team"
+
+pub const TEAM_PROPOSAL_KEY_PREFIX : String = "recruit:"
+
+pub const TEAM_ROSTER_KEY : String = "roster"
+
+pub fn proposal_ui_draft(RecruitProposal) -> @port.UiResourceDraft
+
+pub fn team_recruit_proposal_kind() -> @port.UiResourceKind
+
+pub fn team_roster_kind() -> @port.UiResourceKind
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum MemberStatus {
+  Idle
+  Busy(task_summary~ : String, workspace~ : String?)
+}
+pub fn MemberStatus::equal(Self, Self) -> Bool
+pub fn MemberStatus::not_equal(Self, Self) -> Bool
+pub fn MemberStatus::to_json(Self) -> @json.Json
+pub fn MemberStatus::to_repr(Self) -> @debug.Repr
+
+pub struct MemoryTeamStore {
+  // private fields
+}
+pub fn MemoryTeamStore::MemoryTeamStore() -> Self
+pub impl TeamStore for MemoryTeamStore
+
+pub(all) struct RecruitMemberInput {
+  id : String?
+  name : String
+  avatar : String
+  role_title : String
+  personality : String
+  system_prompt : String
+  skills : Array[String]
+  visible_workspaces : Array[String]
+  model : String?
+  effort : String?
+  backend : TeamBackend
+  metadata : @json.Json?
+}
+pub fn RecruitMemberInput::new(name~ : String, avatar? : String, role_title? : String, personality? : String, system_prompt? : String, skills? : Array[String], visible_workspaces? : Array[String], id? : String, model? : String, effort? : String, backend? : TeamBackend, metadata? : @json.Json) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecruitProposal {
+  proposal_id : String
+  headline : String
+  reason : String
+  candidate : TeamMember
+}
+pub fn RecruitProposal::equal(Self, Self) -> Bool
+pub fn RecruitProposal::not_equal(Self, Self) -> Bool
+pub fn RecruitProposal::to_card_body_json(Self) -> @json.Json
+pub fn RecruitProposal::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TeamBackend {
+  NativeSession
+  AcpClient(endpoint~ : String, agent_id~ : String)
+}
+pub fn TeamBackend::equal(Self, Self) -> Bool
+pub fn TeamBackend::from_json(@json.Json?) -> Self
+pub fn TeamBackend::not_equal(Self, Self) -> Bool
+pub fn TeamBackend::to_json(Self) -> @json.Json
+pub fn TeamBackend::to_repr(Self) -> @debug.Repr
+
+pub struct TeamExtension {
+  // private fields
+}
+pub fn TeamExtension::TeamExtension(service? : TeamService) -> Self
+pub async fn TeamExtension::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
+pub fn TeamExtension::extension_id(Self) -> String
+pub fn TeamExtension::list_tools(Self) -> Array[@kernel.ToolDef]
+pub fn TeamExtension::manifest(Self) -> @port.ExtensionManifest
+pub fn TeamExtension::on_compose(Self, @port.CompositionView) -> Unit raise @error.CompositionError
+pub async fn TeamExtension::on_shutdown(Self) -> Unit
+pub async fn TeamExtension::on_start(Self) -> Unit
+pub fn TeamExtension::service(Self) -> TeamService
+pub impl @port.Extension for TeamExtension
+pub impl @port.Lifecycle for TeamExtension
+pub impl @port.ToolProvider for TeamExtension
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TeamMember {
+  id : String
+  name : String
+  avatar : String
+  role_title : String
+  personality : String
+  system_prompt : String
+  skills : Array[String]
+  visible_workspaces : Array[String]
+  model : String?
+  effort : String?
+  backend : TeamBackend
+  status : MemberStatus
+  metadata : @json.Json?
+  created_at_ms : Int64
+  updated_at_ms : Int64
+}
+pub fn TeamMember::copy_detached(Self) -> Self
+pub fn TeamMember::equal(Self, Self) -> Bool
+pub fn TeamMember::from_json(@json.Json) -> Result[Self, String]
+pub fn TeamMember::not_equal(Self, Self) -> Bool
+pub fn TeamMember::to_json(Self) -> @json.Json
+pub fn TeamMember::to_repr(Self) -> @debug.Repr
+
+pub struct TeamService {
+  // private fields
+}
+pub fn TeamService::accept_proposal(Self, String, overrides? : Map[String, @json.Json]?) -> Result[TeamMember, String]
+pub fn TeamService::apply_ui_action(Self, String, @json.Json?) -> Result[String?, String]
+pub fn TeamService::dismiss_proposal(Self, String) -> Bool
+pub fn TeamService::new(store? : &TeamStore, now_ms? : () -> Int64) -> Self
+pub fn TeamService::propose_recruit(Self, headline~ : String, reason~ : String, candidate~ : RecruitMemberInput) -> Result[RecruitProposal, String]
+pub fn TeamService::recruit_member(Self, RecruitMemberInput) -> Result[TeamMember, String]
+pub fn TeamService::remove_member(Self, String) -> Result[Unit, String]
+pub fn TeamService::roster_ui_draft(Self) -> @port.UiResourceDraft
+pub fn TeamService::set_member_status(Self, String, MemberStatus) -> Result[TeamMember, String]
+pub fn TeamService::snapshot(Self) -> TeamSnapshot
+pub fn TeamService::subscribe(Self, (TeamSnapshot) -> Unit) -> Int32
+pub fn TeamService::unsubscribe(Self, Int32) -> Unit
+pub fn TeamService::update_member(Self, String, Map[String, @json.Json]) -> Result[TeamMember, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TeamSnapshot {
+  revision : Int64
+  members : Array[TeamMember]
+}
+pub fn TeamSnapshot::copy_detached(Self) -> Self
+pub fn TeamSnapshot::empty() -> Self
+pub fn TeamSnapshot::equal(Self, Self) -> Bool
+pub fn TeamSnapshot::not_equal(Self, Self) -> Bool
+pub fn TeamSnapshot::to_repr(Self) -> @debug.Repr
+pub fn TeamSnapshot::to_roster_body_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits
+pub(open) trait TeamStore {
+  fn load(Self) -> Result[TeamSnapshot, String]
+  fn save(Self, TeamSnapshot) -> Result[Unit, String]
+}

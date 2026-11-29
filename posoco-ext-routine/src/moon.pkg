@@ -1,0 +1,16 @@
+import {
+  "colmugx/posoco",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/async",
+  "posoco/devkit/testkit" @tk,
+} for "wbtest"
+
+warnings = "-unused_package"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)

@@ -1,0 +1,106 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-agileteam-web/src"
+
+import {
+  "colmugx/posoco-ext-agileteam/client",
+  "moonbit-community/rabbita",
+}
+
+// Values
+pub fn app() -> @rabbita.App
+
+pub fn archive_lanes() -> Array[@client.ClientBoardStage]
+
+pub fn attempt_count(@client.BoardReplica, String) -> Int32
+
+pub fn attempt_finishable(@client.ClientAttemptStatus) -> Bool
+
+pub fn attempt_indicator(@client.BoardReplica, String) -> String
+
+pub fn attempt_kinds() -> Array[@client.ClientAttemptKind]
+
+pub fn attempt_outcomes() -> Array[@client.ClientAttemptOutcome]
+
+pub fn attempt_short(@client.BoardReplica, String) -> String
+
+pub fn attempt_startable(@client.ClientAttemptStatus) -> Bool
+
+pub fn connection_label(ConnectionState) -> String
+
+pub fn definition_of_done_lines(String) -> Array[String]
+
+pub fn definition_of_done_text(Array[String]) -> String
+
+pub fn dependency_count_label(Int32) -> String
+
+pub fn done_stage() -> @client.ClientBoardStage
+
+pub fn empty_message(@client.BoardReplica) -> String?
+
+pub fn finish_review_pending(@client.ClientAttempt) -> Bool
+
+pub fn flow_lanes() -> Array[@client.ClientBoardStage]
+
+pub fn lanes() -> Array[@client.ClientBoardStage]
+
+pub fn move_suggestions(@client.ClientBoardStage) -> Array[@client.ClientBoardStage]
+
+pub fn ordered_tasks(@client.BoardReplica) -> Array[@client.ClientBoardTask]
+
+pub fn outcome_label(@client.ClientAttemptOutcome) -> String
+
+pub fn primary_action_label(@client.ClientBoardStage) -> String
+
+pub fn primary_move(@client.ClientBoardStage) -> @client.ClientBoardStage
+
+pub fn priorities() -> Array[@client.ClientBoardPriority]
+
+pub fn priority_label(@client.ClientBoardPriority) -> String
+
+pub fn priority_short(@client.ClientBoardPriority) -> String
+
+pub fn priority_tone(@client.ClientBoardPriority) -> String
+
+pub fn queue_attempt_id_valid(@client.BoardReplica, String) -> Bool
+
+pub fn ready_blocked_hint(@client.ClientBoardTask) -> String?
+
+pub fn relative_at(Int64, Int64) -> String
+
+pub fn retry_delay(Int32) -> Int32
+
+pub fn review_decision_label(@client.ClientRecordableReviewDecision) -> String
+
+pub fn review_decisions() -> Array[@client.ClientRecordableReviewDecision]
+
+pub fn review_recordable(@client.ClientAttempt) -> Bool
+
+pub fn stage_hint(@client.ClientBoardStage) -> String
+
+pub fn stage_label(@client.ClientBoardStage) -> String
+
+pub fn stage_step(@client.ClientBoardStage) -> Int32?
+
+pub fn step_reachable(@client.ClientBoardStage, @client.ClientBoardStage) -> Bool
+
+pub fn tasks_in_lane(@client.BoardReplica, @client.ClientBoardStage) -> Array[@client.ClientBoardTask]
+
+pub fn ui_stage_label(@client.ClientBoardStage) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) enum ConnectionState {
+  Connecting
+  Online
+  Reconnecting
+  Offline
+  ProtocolError(String)
+}
+pub fn ConnectionState::equal(Self, Self) -> Bool
+pub fn ConnectionState::not_equal(Self, Self) -> Bool
+
+// Type aliases
+
+// Traits

@@ -1,15 +1,15 @@
 import {
   "colmugx/posoco",
-  "colmugx/posoco-ext-board/backend",
-  "colmugx/posoco-ext-board/protocol",
-  "colmugx/posoco-ext-board/runtime",
-  "colmugx/posoco-ext-board/service",
-  "posoco/devkit",
-  "moonbitlang/core/async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
-supported_targets = "+native +js"
+import {
+  "moonbitlang/core/async",
+  "posoco/devkit/testkit" @tk,
+} for "wbtest"
+
+warnings = "-unused_package"
 
 options(
   "allow-experimental-packages": [ "moonbitlang/core/async" ],

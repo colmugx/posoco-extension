@@ -1,0 +1,24 @@
+import {
+  "colmugx/posoco-ext-agileteam/execution/file",
+  "colmugx/posoco-ext-agileteam/execution",
+}
+
+import {
+  "moonbitlang/core/async/fs",
+  "colmugx/posoco-ext-agileteam/backend",
+  "colmugx/posoco-ext-agileteam/store",
+  "moonbitlang/core/async/aqueue",
+  "colmugx/posoco",
+  "colmugx/posoco/kernel",
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/aqueue",
+    "moonbitlang/core/async/fs",
+  ],
+)

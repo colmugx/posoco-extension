@@ -1,153 +1,93 @@
 ///|
-priv struct CommandFakeServer {
-  mut backend_installed : Bool
-  mut binds : Int32
-  mut alive : Bool
-}
-
-///|
-impl @runtime.BoardWebServer for CommandFakeServer with fn bind(self) {
-  if !self.backend_installed {
-    return Err("board backend not installed")
-  }
-  self.binds += 1
-  self.alive = true
-  Ok({ host: "127.0.0.1", port: 19090, })
-}
-
-///|
-impl @runtime.BoardWebServer for CommandFakeServer with fn run(_self) {
-  Ok(())
-}
-
-///|
-impl @runtime.BoardWebServer for CommandFakeServer with fn browser_url(self) {
-  if self.alive {
-    Some("http://127.0.0.1:19090/?token=test-only")
-  } else {
-    None
-  }
-}
-
-///|
-impl @runtime.BoardWebServer for CommandFakeServer with fn close(self) {
-  self.alive = false
-}
-
-///|
-impl @runtime.BoardWebServer for CommandFakeServer with fn is_alive(self) {
-  self.alive
-}
-
-///|
-impl @runtime.BoardWebServer for CommandFakeServer with fn last_error(_self) {
-  None
-}
-
-///|
-impl @runtime.BoardWebServer for CommandFakeServer with fn set_backend(
-  self,
-  _backend : @backend.BoardBackend,
-) {
-  self.backend_installed = true
-}
-
-///|
-priv struct CommandFakeOpener {
-  urls : Array[String]
-}
-
-///|
-impl @runtime.BrowserOpener for CommandFakeOpener with fn open(self, url) {
-  self.urls.push(url)
-  Ok(())
-}
-
-///|
-test "board extension exposes command lifecycle and observer surfaces in s2a" {
-  let board = BoardExtension::BoardExtension()
-  assert_eq(board.extension_id(), "posoco_ext_board")
-  let manifest = board.manifest()
-  assert_eq(manifest.id, "posoco_ext_board")
-  assert_eq(manifest.tools.length(), 0)
-  assert_eq(manifest.commands.length(), 1)
-  assert_eq(manifest.observers.length(), 1)
-  assert_eq(manifest.hooks.length(), 0)
-  assert_eq(manifest.lifecycle.length(), 1)
-  assert_eq(manifest.requires.length(), 0)
-  let defs = board.commands()
-  assert_eq(defs.length(), 3)
-  assert_eq(defs[0].id, "board.open")
-  assert_true(defs[0].aliases.contains("board"))
-  assert_eq(defs[1].id, "board.status")
-  assert_eq(defs[2].id, "board.close")
-}
-
-///|
-test "board config exposes localhost-safe defaults" {
-  let config = BoardConfig::BoardConfig()
-  assert_false(config.auto_start)
-  assert_false(config.auto_open)
-  assert_eq(config.bind_host, "127.0.0.1")
-  assert_eq(config.event_buffer, 4096)
-  assert_eq(config.client_queue_depth, 256)
-}
-
-///|
-async test "board command opens reuses and closes one runtime" {
-  let server : CommandFakeServer = {
-    backend_installed: false,
-    binds: 0,
-    alive: false,
-  }
-  let opener : CommandFakeOpener = { urls: [], }
-  let runtime = @runtime.BoardRuntime::with_adapters(
-    backend=@backend.BoardBackend::BoardBackend(),
-    server~,
-    opener~,
-  )
-  let board = BoardExtension::with_runtime(runtime~)
-  @async.with_task_group(group => {
-    board.attach(group)
-    let first = board.invoke("board.open", Json::null())
-    let second = board.invoke("board", Json::null())
-    assert_true(first is Success(..))
-    assert_true(second is Success(..))
-    assert_eq(server.binds, 1)
-    assert_eq(opener.urls.length(), 2)
-
-    let status = board.invoke("board.status", Json::null())
-    match status {
-      Success(structured=Some(Json::Object(fields)), ..) => {
-        assert_eq(fields.get("state"), Some(Json::string("running")))
-        assert_false(Json::object(fields).stringify().contains("test-only"))
-      }
-      _ => fail("expected structured running status")
-    }
-
-    let closed = board.invoke("board.close", Json::null())
-    assert_true(closed is Success(..))
-    assert_false(server.alive)
-    board.runtime().shutdown()
+test "board service CRUD, dependency cycle guard, and persistence" {
+  let store = MemoryBoardStore::MemoryBoardStore()
+  let mut clock = 100L
+  let svc = BoardService::new(store=store as &BoardStore, now_ms=fn() {
+    clock += 10L
+    clock
   })
+  let t1 = svc
+    .create_task(CreateTaskInput::new(title="Design UiHost bridge", workspace="/scena"))
+    .unwrap()
+  assert_eq(t1.id, "task-1")
+  assert_eq(t1.status, TaskStatus::Queued)
+  let t2 = svc
+    .create_task(
+      CreateTaskInput::new(
+        title="Wire Board UI",
+        priority=TaskPriority::High,
+        dependencies=[t1.id],
+      ),
+    )
+    .unwrap()
+  assert_eq(t2.dependencies, [t1.id])
+  // Cycle must be rejected.
+  assert_true(
+    svc.update_task(UpdateTaskInput::new(id=t1.id, dependencies=[t2.id]))
+    is Err(_),
+  )
+  let moved = svc.transition_task(t1.id, to=TaskStatus::Running).unwrap()
+  assert_eq(moved.status, TaskStatus::Running)
+  // Reload from store preserves tasks & revision.
+  let reloaded = BoardService::new(store=store as &BoardStore)
+  assert_eq(reloaded.snapshot().tasks.length(), 2)
+  assert_eq(reloaded.snapshot().revision, 3L)
+  assert_true(svc.delete_task(t1.id) is Ok(_))
+  assert_eq(svc.snapshot().tasks[0].dependencies.length(), 0)
 }
 
 ///|
-async test "board open fails clearly before runtime attach" {
-  let server : CommandFakeServer = {
-    backend_installed: false,
-    binds: 0,
-    alive: false,
-  }
-  let opener : CommandFakeOpener = { urls: [], }
-  let runtime = @runtime.BoardRuntime::with_adapters(
-    backend=@backend.BoardBackend::BoardBackend(),
-    server~,
-    opener~,
+async test "board extension publishes UiResource and handles bidirectional UiAction + agent tools" {
+  let svc = BoardService::new()
+  let board = BoardExtension::BoardExtension(service=svc)
+  let agent = @posoco.Agent(
+    exts=[
+      @tk.tk_ext(id="model", model=Some(@tk.ScriptedModel([]))),
+      board as &@posoco.Extension,
+    ],
+    config=@posoco.agent_config(),
+    events=@posoco.EventSystem(),
   )
-  let board = BoardExtension::with_runtime(runtime~)
-  match board.invoke("board.open", Json::null()) {
-    Failure(reason~) => assert_true(reason.contains("attach"))
-    _ => fail("unattached /board must fail instead of orphaning a server")
+  let host = agent.ui_host()
+  let baseline = host.snapshot().unwrap()
+  assert_eq(baseline.resources.length(), 1)
+  assert_eq(baseline.resources[0].resource.owner, BOARD_EXTENSION_ID)
+  assert_eq(baseline.resources[0].resource.key, BOARD_RESOURCE_KEY)
+
+  // User creates a task through Posoco UiHost dispatch.
+  let create_req : @posoco.UiActionRequest = {
+    resource: baseline.resources[0].resource,
+    action: "task.create",
+    expected_revision: baseline.resources[0].revision,
+    request_id: "req-1",
+    payload: Some(
+      Json::object(
+        Map::from_array([
+          ("title", Json::string("Schedule weekly release")),
+          ("priority", Json::string("high")),
+        ]),
+      ),
+    ),
   }
+  assert_true(host.dispatch(request=create_req) is Ok(_))
+  assert_eq(svc.snapshot().tasks.length(), 1)
+  assert_eq(svc.snapshot().tasks[0].title, "Schedule weekly release")
+
+  // Agent transitions the task via board_transition tool and UI snapshot updates.
+  let move_call = @tk.tk_tool_call_ctx(
+    name="board_transition",
+    arguments=Json::object(
+      Map::from_array([
+        ("id", Json::string("task-1")),
+        ("status", Json::string("running")),
+      ]),
+    ),
+  )
+  match board.execute(move_call) {
+    @posoco.ToolOutcome::Success(..) => ()
+    other => fail("expected Success, got \{repr(other)}")
+  }
+  assert_eq(svc.snapshot().tasks[0].status, TaskStatus::Running)
+  let after = host.snapshot().unwrap()
+  assert_true(after.resources[0].revision > baseline.resources[0].revision)
 }

@@ -1,0 +1,78 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-agileteam"
+
+import {
+  "colmugx/posoco-ext-agileteam/backend",
+  "colmugx/posoco-ext-agileteam/runtime",
+  "colmugx/posoco-ext-agileteam/service",
+  "colmugx/posoco/error",
+  "colmugx/posoco/port",
+  "colmugx/posoco/types",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BoardConfig {
+  auto_start : Bool
+  auto_open : Bool
+  bind_host : String
+  event_buffer : Int32
+  client_queue_depth : Int32
+}
+pub fn BoardConfig::BoardConfig(auto_start? : Bool, auto_open? : Bool, bind_host? : String, event_buffer? : Int32, client_queue_depth? : Int32) -> Self
+pub fn BoardConfig::equal(Self, Self) -> Bool
+pub fn BoardConfig::not_equal(Self, Self) -> Bool
+pub fn BoardConfig::to_repr(Self) -> @debug.Repr
+
+pub struct BoardExtension {
+  config : BoardConfig
+  runtime_ : @runtime.BoardRuntime
+}
+pub fn BoardExtension::BoardExtension(config? : BoardConfig) -> Self
+pub fn BoardExtension::attach(Self, @async.TaskGroup) -> Unit
+pub fn BoardExtension::backend(Self) -> @backend.BoardBackend
+pub fn BoardExtension::commands(Self) -> Array[@port.CommandDef]
+pub fn BoardExtension::config(Self) -> BoardConfig
+pub fn BoardExtension::extension_id(Self) -> String
+pub async fn BoardExtension::invoke(Self, String, @json.Json) -> @port.CommandOutcome raise @error.CommandError
+pub fn BoardExtension::manifest(Self) -> @port.ExtensionManifest
+pub fn BoardExtension::on_compose(Self, @port.CompositionView) -> Unit raise @error.CompositionError
+pub fn BoardExtension::on_event(Self, @types.EventScope?, @types.TurnEvent) -> Unit
+pub async fn BoardExtension::on_shutdown(Self) -> Unit
+pub async fn BoardExtension::on_start(Self) -> Unit
+pub fn BoardExtension::runtime(Self) -> @runtime.BoardRuntime
+pub fn BoardExtension::with_runtime(runtime~ : @runtime.BoardRuntime, config? : BoardConfig) -> Self
+pub impl @port.CommandPort for BoardExtension
+pub impl @port.Extension for BoardExtension
+pub impl @port.Lifecycle for BoardExtension
+pub impl @port.Observer for BoardExtension
+
+// Type aliases
+pub using @service {type BoardWorkflowControl}
+
+pub using @service {type BoardWorkflowControlResult}
+
+pub using @service {type BoardWorkflowError}
+
+pub using @service {type BoardWorkflowPolicy}
+
+pub using @service {type BoardWorkflowView}
+
+pub using @service {type BoardWorkflows}
+
+pub using @service {type WorkflowAgentComposition}
+
+pub using @service {type WorkflowAgentContext}
+
+pub using @service {type WorkflowAgentPurpose}
+
+pub using @service {trait WorkflowAgentFactory}
+
+// Traits

@@ -1,0 +1,25 @@
+import {
+  "colmugx/posoco-ext-agileteam/backend",
+  "colmugx/posoco-ext-agileteam/coordinator",
+  "colmugx/posoco-ext-agileteam/domain",
+  "colmugx/posoco-ext-agileteam/execution",
+  "colmugx/posoco-ext-agileteam/expansion",
+  "colmugx/posoco-ext-agileteam/expansion/agent",
+  "colmugx/posoco-ext-agileteam/orchestration",
+  "colmugx/posoco-ext-agileteam/parallel",
+  "colmugx/posoco-ext-agileteam/workflow",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "colmugx/posoco",
+  "colmugx/posoco-ext-agileteam/store",
+  "colmugx/posoco/kernel",
+} for "test"
+
+supported_targets = "+native+js"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)

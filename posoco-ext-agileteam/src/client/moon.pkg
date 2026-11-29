@@ -1,0 +1,6 @@
+import {
+  "colmugx/posoco-ext-agileteam/domain",
+  "colmugx/posoco-ext-agileteam/protocol",
+}
+
+supported_targets = "+native +js"

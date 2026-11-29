@@ -1,0 +1,84 @@
+import {
+  "colmugx/posoco-ext-agileteam" @board,
+  "colmugx/posoco-ext-agileteam/backend",
+  "colmugx/posoco-ext-agileteam/protocol",
+  "colmugx/posoco-ext-agileteam/runtime",
+  "colmugx/posoco-ext-agileteam/store",
+  "moonbitlang/async",
+  "moonbitlang/async/http",
+  "moonbitlang/async/process",
+  "moonbitlang/async/websocket",
+  "moonbitlang/core/async" @core_async,
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/moonback",
+  "moonbitlang/moonback/middlewares/unstable_static" @static,
+}
+
+import {
+  "moonbitlang/async/aqueue",
+  "moonbitlang/async/socket",
+  "moonbitlang/core/json",
+  "colmugx/posoco-ext-agileteam/domain",
+} for "wbtest"
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "random_stub.c" ],
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)
+
+rule(
+  name: "embed-assets",
+  command: "moon --target-dir _build/assets-builder run tools/embed-assets/build.mbtx --target native --output-json",
+)
+
+dev_build(
+  rule: "embed-assets",
+  input: [
+    "../tools/embed-assets",
+    "../tools/embed-assets/build.mbtx",
+    "../tools/embed-assets/generate.mbtx",
+    "../../posoco-ext-agileteam-web/moon.mod",
+    "../../posoco-ext-agileteam-web/index.html",
+    "../../posoco-ext-agileteam-web/package.json",
+    "../../posoco-ext-agileteam-web/bun.lock",
+    "../../posoco-ext-agileteam-web/vite.config.ts",
+    "../../posoco-ext-agileteam-web/styles",
+    "../../posoco-ext-agileteam-web/styles/app.css",
+    "../../posoco-ext-agileteam-web/public",
+    "../../posoco-ext-agileteam-web/public/board.css",
+    "../../posoco-ext-agileteam-web/cmd/browser",
+    "../../posoco-ext-agileteam-web/cmd/browser/main.mbt",
+    "../../posoco-ext-agileteam-web/cmd/browser/moon.pkg",
+    "../../posoco-ext-agileteam-web/src",
+    "../../posoco-ext-agileteam-web/src/moon.pkg",
+    "../../posoco-ext-agileteam-web/src/inspector.mbt",
+    "../../posoco-ext-agileteam-web/src/inspector_update.mbt",
+    "../../posoco-ext-agileteam-web/src/inspector_view.mbt",
+    "../../posoco-ext-agileteam-web/src/model.mbt",
+    "../../posoco-ext-agileteam-web/src/mutation.mbt",
+    "../../posoco-ext-agileteam-web/src/mutation_update.mbt",
+    "../../posoco-ext-agileteam-web/src/operational.mbt",
+    "../../posoco-ext-agileteam-web/src/presentation.mbt",
+    "../../posoco-ext-agileteam-web/src/transport.mbt",
+    "../../posoco-ext-agileteam-web/src/update.mbt",
+    "../../posoco-ext-agileteam-web/src/view.mbt",
+    "../../posoco-ext-board/moon.mod",
+    "../../posoco-ext-board/src/client",
+    "../../posoco-ext-board/src/client/moon.pkg",
+    "../../posoco-ext-board/src/client/commands.mbt",
+    "../../posoco-ext-board/src/client/decode.mbt",
+    "../../posoco-ext-board/src/client/replica.mbt",
+    "../../posoco-ext-board/src/client/types.mbt",
+    "../../posoco-ext-board/src/protocol",
+    "../../posoco-ext-board/src/protocol/moon.pkg",
+    "../../posoco-ext-board/src/protocol/codec.mbt",
+    "../../posoco-ext-board/src/protocol/command_decoder.mbt",
+    "../../posoco-ext-board/src/protocol/projection.mbt",
+    "../../posoco-ext-board/src/protocol/types.mbt",
+    "../../posoco-ext-board/src/protocol/version.mbt",
+  ],
+  output: "web_assets.generated.mbt",
+)

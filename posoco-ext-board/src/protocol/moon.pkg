@@ -1,7 +1,0 @@
-import {
-  "colmugx/posoco-ext-board/domain",
-  "moonbitlang/core/debug",
-  "moonbitlang/core/json",
-}
-
-supported_targets = "+native +js"

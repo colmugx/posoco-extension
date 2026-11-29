@@ -2,77 +2,191 @@
 package "colmugx/posoco-ext-board"
 
 import {
-  "colmugx/posoco-ext-board/backend",
-  "colmugx/posoco-ext-board/runtime",
-  "colmugx/posoco-ext-board/service",
   "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
   "colmugx/posoco/port",
-  "colmugx/posoco/types",
-  "moonbitlang/core/async",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
+pub const BOARD_EXTENSION_ID : String = "posoco_ext_board"
+
+pub const BOARD_RESOURCE_KEY : String = "board"
+
+pub const BOARD_SURFACE : String = "rail_page"
+
+pub fn board_resource_kind() -> @port.UiResourceKind
 
 // Errors
 
 // Types and methods
-#derive(Eq, @debug.Debug)
-pub(all) struct BoardConfig {
-  auto_start : Bool
-  auto_open : Bool
-  bind_host : String
-  event_buffer : Int32
-  client_queue_depth : Int32
-}
-pub fn BoardConfig::BoardConfig(auto_start? : Bool, auto_open? : Bool, bind_host? : String, event_buffer? : Int32, client_queue_depth? : Int32) -> Self
-pub fn BoardConfig::equal(Self, Self) -> Bool
-pub fn BoardConfig::not_equal(Self, Self) -> Bool
-pub fn BoardConfig::to_repr(Self) -> @debug.Repr
-
 pub struct BoardExtension {
-  config : BoardConfig
-  runtime_ : @runtime.BoardRuntime
+  // private fields
 }
-pub fn BoardExtension::BoardExtension(config? : BoardConfig) -> Self
-pub fn BoardExtension::attach(Self, @async.TaskGroup) -> Unit
-pub fn BoardExtension::backend(Self) -> @backend.BoardBackend
-pub fn BoardExtension::commands(Self) -> Array[@port.CommandDef]
-pub fn BoardExtension::config(Self) -> BoardConfig
+pub fn BoardExtension::BoardExtension(service? : BoardService) -> Self
+pub async fn BoardExtension::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn BoardExtension::extension_id(Self) -> String
-pub async fn BoardExtension::invoke(Self, String, @json.Json) -> @port.CommandOutcome raise @error.CommandError
+pub fn BoardExtension::list_tools(Self) -> Array[@kernel.ToolDef]
 pub fn BoardExtension::manifest(Self) -> @port.ExtensionManifest
 pub fn BoardExtension::on_compose(Self, @port.CompositionView) -> Unit raise @error.CompositionError
-pub fn BoardExtension::on_event(Self, @types.EventScope?, @types.TurnEvent) -> Unit
 pub async fn BoardExtension::on_shutdown(Self) -> Unit
 pub async fn BoardExtension::on_start(Self) -> Unit
-pub fn BoardExtension::runtime(Self) -> @runtime.BoardRuntime
-pub fn BoardExtension::with_runtime(runtime~ : @runtime.BoardRuntime, config? : BoardConfig) -> Self
-pub impl @port.CommandPort for BoardExtension
+pub fn BoardExtension::service(Self) -> BoardService
+pub fn BoardExtension::system_prompt(Self) -> String
 pub impl @port.Extension for BoardExtension
 pub impl @port.Lifecycle for BoardExtension
-pub impl @port.Observer for BoardExtension
+pub impl @port.SystemPromptContributor for BoardExtension
+pub impl @port.ToolProvider for BoardExtension
+
+pub struct BoardService {
+  // private fields
+}
+pub fn BoardService::apply_ui_action(Self, String, @json.Json?) -> Result[Unit, String]
+pub fn BoardService::create_task(Self, CreateTaskInput) -> Result[BoardTask, String]
+pub fn BoardService::delete_task(Self, String) -> Result[Unit, String]
+pub fn BoardService::list_tasks(Self, status? : TaskStatus, workspace? : String, assignee_id? : String) -> Array[BoardTask]
+pub fn BoardService::new(store? : &BoardStore, now_ms? : () -> Int64) -> Self
+pub fn BoardService::snapshot(Self) -> BoardSnapshot
+pub fn BoardService::subscribe(Self, (BoardSnapshot) -> Unit) -> Int32
+pub fn BoardService::transition_task(Self, String, to~ : TaskStatus) -> Result[BoardTask, String]
+pub fn BoardService::ui_resource_draft(Self) -> @port.UiResourceDraft
+pub fn BoardService::unsubscribe(Self, Int32) -> Unit
+pub fn BoardService::update_task(Self, UpdateTaskInput) -> Result[BoardTask, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BoardSnapshot {
+  revision : Int64
+  tasks : Array[BoardTask]
+}
+pub fn BoardSnapshot::active_count(Self) -> Int32
+pub fn BoardSnapshot::copy_detached(Self) -> Self
+pub fn BoardSnapshot::empty() -> Self
+pub fn BoardSnapshot::equal(Self, Self) -> Bool
+pub fn BoardSnapshot::not_equal(Self, Self) -> Bool
+pub fn BoardSnapshot::to_repr(Self) -> @debug.Repr
+pub fn BoardSnapshot::to_resource_body_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BoardTask {
+  id : String
+  title : String
+  description : String
+  status : TaskStatus
+  priority : TaskPriority
+  workspace : String?
+  session_id : String?
+  origin_session_id : String?
+  assignee_id : String?
+  parent_id : String?
+  dependencies : Array[String]
+  model : String?
+  schedule : TaskSchedule
+  result_summary : String?
+  metadata : @json.Json?
+  created_at_ms : Int64
+  updated_at_ms : Int64
+}
+pub fn BoardTask::copy_detached(Self) -> Self
+pub fn BoardTask::equal(Self, Self) -> Bool
+pub fn BoardTask::from_json(@json.Json) -> Result[Self, String]
+pub fn BoardTask::not_equal(Self, Self) -> Bool
+pub fn BoardTask::to_json(Self) -> @json.Json
+pub fn BoardTask::to_repr(Self) -> @debug.Repr
+
+pub(all) struct CreateTaskInput {
+  id : String?
+  title : String
+  description : String
+  status : TaskStatus
+  priority : TaskPriority
+  workspace : String?
+  session_id : String?
+  origin_session_id : String?
+  assignee_id : String?
+  parent_id : String?
+  dependencies : Array[String]
+  model : String?
+  schedule : TaskSchedule
+  result_summary : String?
+  metadata : @json.Json?
+}
+pub fn CreateTaskInput::new(title~ : String, description? : String, status? : TaskStatus, priority? : TaskPriority, id? : String, workspace? : String, session_id? : String, origin_session_id? : String, assignee_id? : String, parent_id? : String, dependencies? : Array[String], model? : String, schedule? : TaskSchedule, result_summary? : String, metadata? : @json.Json) -> Self
+
+pub struct MemoryBoardStore {
+  // private fields
+}
+pub fn MemoryBoardStore::MemoryBoardStore() -> Self
+pub impl BoardStore for MemoryBoardStore
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TaskPriority {
+  Low
+  Normal
+  High
+  Critical
+}
+pub fn TaskPriority::equal(Self, Self) -> Bool
+pub fn TaskPriority::not_equal(Self, Self) -> Bool
+pub fn TaskPriority::output(Self, &Logger) -> Unit
+pub fn TaskPriority::parse(String) -> Self?
+pub fn TaskPriority::rank(Self) -> Int32
+pub fn TaskPriority::to_repr(Self) -> @debug.Repr
+pub fn TaskPriority::to_string(Self) -> String
+pub impl Show for TaskPriority
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TaskSchedule {
+  Immediate
+  Deferred(run_at_ms~ : Int64)
+  Recurring(cron~ : String, next_run_ms~ : Int64?)
+}
+pub fn TaskSchedule::equal(Self, Self) -> Bool
+pub fn TaskSchedule::from_json(@json.Json?) -> Self
+pub fn TaskSchedule::not_equal(Self, Self) -> Bool
+pub fn TaskSchedule::to_json(Self) -> @json.Json
+pub fn TaskSchedule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TaskStatus {
+  Queued
+  Running
+  Blocked
+  Done
+  Cancelled
+}
+pub fn TaskStatus::equal(Self, Self) -> Bool
+pub fn TaskStatus::not_equal(Self, Self) -> Bool
+pub fn TaskStatus::output(Self, &Logger) -> Unit
+pub fn TaskStatus::parse(String) -> Self?
+pub fn TaskStatus::to_repr(Self) -> @debug.Repr
+pub fn TaskStatus::to_string(Self) -> String
+pub impl Show for TaskStatus
+
+pub(all) struct UpdateTaskInput {
+  id : String
+  title : String?
+  description : String?
+  status : TaskStatus?
+  priority : TaskPriority?
+  workspace : String?
+  clear_workspace : Bool
+  session_id : String?
+  origin_session_id : String?
+  assignee_id : String?
+  clear_assignee : Bool
+  dependencies : Array[String]?
+  model : String?
+  schedule : TaskSchedule?
+  result_summary : String?
+  metadata : @json.Json?
+}
+pub fn UpdateTaskInput::new(id~ : String, title? : String, description? : String, status? : TaskStatus, priority? : TaskPriority, workspace? : String, clear_workspace? : Bool, session_id? : String, origin_session_id? : String, assignee_id? : String, clear_assignee? : Bool, dependencies? : Array[String], model? : String, schedule? : TaskSchedule, result_summary? : String, metadata? : @json.Json) -> Self
 
 // Type aliases
-pub using @service {type BoardWorkflowControl}
-
-pub using @service {type BoardWorkflowControlResult}
-
-pub using @service {type BoardWorkflowError}
-
-pub using @service {type BoardWorkflowPolicy}
-
-pub using @service {type BoardWorkflowView}
-
-pub using @service {type BoardWorkflows}
-
-pub using @service {type WorkflowAgentComposition}
-
-pub using @service {type WorkflowAgentContext}
-
-pub using @service {type WorkflowAgentPurpose}
-
-pub using @service {trait WorkflowAgentFactory}
 
 // Traits
+pub(open) trait BoardStore {
+  fn load(Self) -> Result[BoardSnapshot, String]
+  fn save(Self, BoardSnapshot) -> Result[Unit, String]
+}
