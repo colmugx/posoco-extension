@@ -4,16 +4,21 @@
 /// `current_id` so slash consumers need no explicit session argument.
 
 ///|
-/// Rename a persisted session: load, set metadata `name`, save. Metadata
-/// rides along the whole round-trip, so messages are untouched.
 pub async fn JsonlSessionStore::set_session_name(
   self : JsonlSessionStore,
   id : String,
   name : String,
 ) -> Unit raise @posoco.SessionError {
-  let session = self.load(id)
+  let path = journal_path(self.root_dir, id, write=true)
+  self.lock_write()
+  defer self.unlock_write()
+  let session = load_journal(path)
   session.metadata["name"] = Json::string(name)
-  self.save(id, session)
+  self.ensure_root_dir()
+  replace_journal(path, session_to_jsonl(session))
+  self.current_id = Some(id)
+  self.written_stamp = None
+  self.publish_session_status(id)
 }
 
 ///|

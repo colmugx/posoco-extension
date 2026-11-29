@@ -28,6 +28,7 @@ pub(all) struct JsonlSessionStore {
   mut observed_selection_v2 : SessionSelectionV2?
   mut written_selection_v2 : SessionSelectionV2?
   mut written_session_id : String?
+  priv mut written_stamp : String?
   /// The active manager is read through its neutral control contract.
   selection_control : &@modelmgmt.ModelManagerControl?
   mut selection_revision : Int64
@@ -57,6 +58,7 @@ pub fn JsonlSessionStore::JsonlSessionStore(
     observed_selection_v2: None,
     written_selection_v2: None,
     written_session_id: None,
+    written_stamp: None,
     selection_control,
     selection_revision: 0L,
     cwd,
@@ -66,11 +68,14 @@ pub fn JsonlSessionStore::JsonlSessionStore(
 }
 
 ///|
-/// node:fs bindings. mkdirSync's 2nd argument is a JS options object, so the
-/// declared 2nd parameter is only a value-passing shape; the wrapper builds
-/// `{ recursive: true }` on the JS side.
-#module("node:fs")
-extern "js" fn fs_exists_sync(path : String) -> Bool = "existsSync"
+fn JsonlSessionStore::lock_write(_self : JsonlSessionStore) -> Unit {
+  ()
+}
+
+///|
+fn JsonlSessionStore::unlock_write(_self : JsonlSessionStore) -> Unit {
+  ()
+}
 
 ///|
 #module("node:fs")
@@ -78,7 +83,7 @@ extern "js" fn fs_read_text_sync(path : String, encoding : String) -> String = "
 
 ///|
 #module("node:fs")
-extern "js" fn fs_write_file_sync(path : String, data : String) -> Unit = "writeFileSync"
+extern "js" fn fs_mkdir_sync(path : String, options : Bool) -> Unit = "mkdirSync"
 
 ///|
 #module("node:fs")
@@ -122,32 +127,168 @@ extern "js" fn JsWriteResult::content(self : Self) -> String =
 extern "js" fn js_read_text_ffi(
   read_text : (String, String) -> String,
   path : String,
-) -> JsTextResult =
-  #| (readFile, path) => {
+  flags : String,
+  mode : Int32,
+) -> Int32 = "openSync"
+
+///|
+#module("node:fs")
+extern "js" fn fs_close_sync(fd : Int32) -> Unit = "closeSync"
+
+///|
+#module("node:fs")
+extern "js" fn fs_write_sync(fd : Int32, text : String) -> Unit = "writeFileSync"
+
+///|
+#module("node:fs")
+extern "js" fn fs_rename_sync(from : String, to_ : String) -> Unit = "renameSync"
+
+///|
+#module("node:fs")
+extern "js" fn fs_unlink_sync(path : String) -> Unit = "unlinkSync"
+
+///|
+#module("node:fs")
+extern "js" fn fs_stat_sync(path : String, options : Bool) -> Json = "statSync"
+
+///|
+#external
+priv type JsJournalResult
+
+///|
+extern "js" fn JsJournalResult::code(self : Self) -> Int32 =
+  #| (res) => res.code
+
+///|
+extern "js" fn JsJournalResult::text(self : Self) -> String =
+  #| (res) => res.text
+
+///|
+extern "js" fn js_read_journal(
+  read : (String, String) -> String,
+  path : String,
+) -> JsJournalResult =
+  #| (read, path) => {
+  #|   try { return { code: 0, text: read(path, "utf8") }; }
+  #|   catch (error) { return { code: error?.code === "ENOENT" ? 1 : 2, text: String(error) }; }
+  #| }
+
+///|
+fn read_journal(path : String) -> String? raise @posoco.SessionError {
+  let res = js_read_journal(fs_read_text_sync, path)
+  match res.code() {
+    0 => Some(res.text())
+    1 => None
+    _ =>
+      raise @posoco.SessionError::Load(
+        "jsonl: failed to read " + path + ": " + res.text(),
+      )
+  }
+}
+
+///|
+extern "js" fn js_journal_stamp(
+  stat : (String, Bool) -> Json,
+  path : String,
+) -> String =
+  #| (stat, path) => {
   #|   try {
-  #|     return { ok: true, content: readFile(path, "utf8") };
+  #|     const { ino, size, ctimeNs } = stat(path, { bigint: true });
+  #|     return `${ino}:${size}:${ctimeNs}`;
+  #|   } catch { return ""; }
+  #| }
+
+///|
+fn journal_stamp(path : String) -> String? {
+  match js_journal_stamp(fs_stat_sync, path) {
+    "" => None
+    stamp => Some(stamp)
+  }
+}
+
+///|
+extern "js" fn js_ensure_root(
+  mkdir : (String, Bool) -> Unit,
+  root : String,
+) -> String =
+  #| (mkdir, root) => {
+  #|   try { mkdir(root, { recursive: true }); return ""; }
+  #|   catch (error) { return String(error); }
+  #| }
+
+///|
+fn JsonlSessionStore::ensure_root_dir(
+  self : JsonlSessionStore,
+) -> Unit raise @posoco.SessionError {
+  let error = js_ensure_root(fs_mkdir_sync, self.root_dir)
+  if error != "" {
+    raise @posoco.SessionError::Save(
+      "jsonl: failed to create root " + self.root_dir + ": " + error,
+    )
+  }
+}
+
+///|
+extern "js" fn js_replace_journal(
+  open : (String, String, Int32) -> Int32,
+  close : (Int32) -> Unit,
+  write : (Int32, String) -> Unit,
+  rename : (String, String) -> Unit,
+  unlink : (String) -> Unit,
+  path : String,
+  text : String,
+) -> String =
+  #| (open, close, write, rename, unlink, path, text) => {
+  #|   const tmp = `${path}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  #|   let owned = false;
+  #|   try {
+  #|     const fd = open(tmp, "wx", 0o600);
+  #|     owned = true;
+  #|     try { write(fd, text); } finally { close(fd); }
+  #|     rename(tmp, path);
+  #|     return "";
   #|   } catch (error) {
-  #|     return { ok: false, content: String(error?.message ?? error) };
+  #|     if (owned) {
+  #|       try { unlink(tmp); }
+  #|       catch (cleanup) { return `${error}; staging cleanup: ${cleanup}`; }
+  #|     }
+  #|     return String(error);
   #|   }
   #| }
 
 ///|
-extern "js" fn js_write_file_ffi(
-  mkdir : (String, Bool) -> Unit,
-  write_file : (String, String) -> Unit,
-  root_dir : String,
+fn replace_journal(
   path : String,
-  data : String,
-) -> JsWriteResult =
-  #| (mkdir, writeFile, rootDir, path, data) => {
-  #|   try { mkdir(rootDir, { recursive: true }); } catch (e) {}
-  #|   try { writeFile(path, data); return { ok: true, content: "" }; }
-  #|   catch (error) { return { ok: false, content: String(error?.message ?? error) }; }
+  text : String,
+) -> Unit raise @posoco.SessionError {
+  let error = js_replace_journal(
+    fs_open_sync, fs_close_sync, fs_write_sync, fs_rename_sync, fs_unlink_sync, path,
+    text,
+  )
+  if error != "" {
+    raise @posoco.SessionError::Save(
+      "jsonl: replace failed for " + path + ": " + error,
+    )
+  }
+}
+
+///|
+extern "js" fn js_append_journal(
+  append : (String, String) -> Unit,
+  path : String,
+  text : String,
+) -> String =
+  #| (append, path, text) => {
+  #|   try { append(path, text); return ""; }
+  #|   catch (error) { return String(error); }
   #| }
 
 ///|
-extern "js" fn js_append_file_ffi(
-  append_file : (String, String) -> Unit,
+#module("node:fs")
+extern "js" fn fs_append_sync(path : String, text : String) -> Unit = "appendFileSync"
+
+///|
+fn append_journal(
   path : String,
   data : String,
 ) -> JsWriteResult =
@@ -220,28 +361,10 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn save(
   id : String,
   session : @posoco.Session,
 ) -> Unit raise @posoco.SessionError {
-  self.capture_selection()
-  let path = js_save_session_path(self.root_dir, id)
-  let jsonl = session_to_jsonl({
-    ..session,
-    metadata: metadata_with_observed_selection_v2(
-      metadata_with_selection(
-        metadata_with_cwd(session.metadata, self.cwd),
-        self.observed_selection,
-      ),
-      self.observed_selection_v2,
-    ),
-  })
-  let res = js_write_file_ffi(
-    fs_mkdir_sync,
-    fs_write_file_sync,
-    self.root_dir,
-    path,
-    jsonl,
-  )
-  if !res.is_ok() {
+  let error = js_append_journal(fs_append_sync, path, text)
+  if error != "" {
     raise @posoco.SessionError::Save(
-      "jsonl[js]: write failed for " + path + ": " + res.content(),
+      "jsonl: failed to append to " + path + ": " + error,
     )
   }
   self.publish_session_status(id)

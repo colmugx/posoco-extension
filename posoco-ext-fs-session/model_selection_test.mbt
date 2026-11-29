@@ -352,7 +352,7 @@ async test "io[native]: append without a change keeps the metadata line" {
 }
 
 ///|
-async test "io[native]: corrupt metadata line is skipped, not crashed on" {
+async test "io[native]: checkpoint rejects a corrupt metadata line without writing" {
   let root = fresh_root("selection-corrupt")
   let channel = selection_channel()
   let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(
@@ -371,12 +371,16 @@ async test "io[native]: corrupt metadata line is skipped, not crashed on" {
     _ => fail("seed corrupt failed")
   }
   publish_selection(channel, slot="a/b")
-  store.append_messages("sess_bad", 1, [selection_test_message("two")][:]) catch {
-    e => fail("append should not raise on corrupt line 1: \{e}")
+  defer @fs.remove(root, recursive=true)
+  let result : Result[Unit, @posoco.SessionError] = Ok(
+    store.append_messages("sess_bad", 1, [selection_test_message("two")][:]),
+  ) catch {
+    e => Err(e)
   }
-  @fs.remove(root, recursive=true) catch {
-    _ => ()
+  guard result is Err(@posoco.SessionError::Load(_)) else {
+    fail("append must reject corrupt metadata")
   }
+  assert_eq(@xfs.read_file_to_string(path), "not-json\n{corrupt")
 }
 
 ///|

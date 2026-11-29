@@ -1,19 +1,21 @@
 ///|
-/// JS-target IO tests for JsonlSessionStore (bun runtime).
-///
-/// `moon test --target js` runs under Node, where the store's Bun-based
-/// externs (`Bun.file` / `Bun.write`) do not exist; the tests self-skip there
-/// and execute only under a bun-driven run of the generated bundle, e.g.
-/// `bun _build/js/debug/test/colmugx/posoco-ext-fs-session/*.blackbox_test.js
-/// '{"file_and_index":[["jsonl_session_js_test.mbt",[{"start":0,"end":2}]]]}'`.
+#module("node:fs")
+extern "js" fn js_test_mkdtemp(path : String) -> String = "mkdtempSync"
 
 ///|
-extern "js" fn js_bun_available() -> Bool =
-  #| () => typeof Bun !== "undefined"
+#module("node:os")
+extern "js" fn js_test_tmpdir() -> String = "tmpdir"
 
 ///|
-extern "js" fn js_now_ms() -> Int32 =
-  #| () => Date.now()
+#module("node:fs")
+extern "js" fn js_test_rm(path : String, recursive : Bool) -> Unit = "rmSync"
+
+///|
+extern "js" fn js_test_rm_tree(
+  rm : (String, Bool) -> Unit,
+  path : String,
+) -> Unit =
+  #| (rm, path) => rm(path, { recursive: true })
 
 ///|
 priv struct StatusCapture {
@@ -77,10 +79,8 @@ fn selection_system() -> SelectionChannel {
 
 ///|
 async test "io[js]: save and append publish the session status register" {
-  if !js_bun_available() {
-    return
-  }
-  let root = "/tmp/posoco-fs-session-js-status-" + js_now_ms().to_string()
+  let root = js_test_mkdtemp(js_test_tmpdir() + "/posoco-fs-session-js-status-")
+  defer js_test_rm_tree(js_test_rm, root)
   let capture = StatusCapture::StatusCapture()
   let channel = capture_status_system(capture)
   let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(
@@ -100,26 +100,32 @@ async test "io[js]: save and append publish the session status register" {
     e => fail("append failed: \{e}")
   }
   assert_eq(capture.events.length(), 2)
-  debug_inspect(
+  assert_eq(
     capture.events[0],
-    content=(
-      #|Register(segment="session", label=None, priority=80, value=Some("sess_s"), color=None)
+    @kit_events.StatusOp::Register(
+      segment="session",
+      label=None,
+      priority=80,
+      value=Some("sess_s"),
+      color=None,
     ),
   )
-  debug_inspect(
+  assert_eq(
     capture.events[1],
-    content=(
-      #|Register(segment="session", label=None, priority=80, value=Some("sess_a"), color=None)
+    @kit_events.StatusOp::Register(
+      segment="session",
+      label=None,
+      priority=80,
+      value=Some("sess_a"),
+      color=None,
     ),
   )
 }
 
 ///|
 async test "io[js]: append_messages first write stores full jsonl" {
-  if !js_bun_available() {
-    return
-  }
-  let root = "/tmp/posoco-fs-session-js-first-" + js_now_ms().to_string()
+  let root = js_test_mkdtemp(js_test_tmpdir() + "/posoco-fs-session-js-first-")
+  defer js_test_rm_tree(js_test_rm, root)
   let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(root)
   let msgs : Array[@posoco.Message] = [
     @posoco.Message::UserMessage(content=[@posoco.Content::Text("hello")]),
@@ -149,10 +155,8 @@ async test "io[js]: append_messages first write stores full jsonl" {
 
 ///|
 async test "io[js]: append_messages on existing file appends only new lines" {
-  if !js_bun_available() {
-    return
-  }
-  let root = "/tmp/posoco-fs-session-js-append-" + js_now_ms().to_string()
+  let root = js_test_mkdtemp(js_test_tmpdir() + "/posoco-fs-session-js-append-")
+  defer js_test_rm_tree(js_test_rm, root)
   let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(root)
   let first : Array[@posoco.Message] = [
     @posoco.Message::UserMessage(content=[@posoco.Content::Text("one")]),
@@ -199,15 +203,13 @@ fn js_publish_selection(
 ///|
 /// First physical line of a stored journal.
 fn js_stored_metadata_line(path : String) -> String {
-  js_test_read_sync(path, "utf8")
+  js_test_read_sync(path, "utf8").split("\n").next().unwrap().to_owned()
 }
 
 ///|
 async test "io[js]: observed selection decorates save, append, and summary" {
-  if !js_bun_available() {
-    return
-  }
-  let root = "/tmp/posoco-fs-session-js-sel-" + js_now_ms().to_string()
+  let root = js_test_mkdtemp(js_test_tmpdir() + "/posoco-fs-session-js-sel-")
+  defer js_test_rm_tree(js_test_rm, root)
   let channel = selection_system()
   let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(
     root,
@@ -249,10 +251,10 @@ async test "io[js]: observed selection decorates save, append, and summary" {
 
 ///|
 async test "io[js]: append without a change keeps the metadata line" {
-  if !js_bun_available() {
-    return
-  }
-  let root = "/tmp/posoco-fs-session-js-selfast-" + js_now_ms().to_string()
+  let root = js_test_mkdtemp(
+    js_test_tmpdir() + "/posoco-fs-session-js-selfast-",
+  )
+  defer js_test_rm_tree(js_test_rm, root)
   let channel = selection_system()
   let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(
     root,
@@ -278,10 +280,8 @@ async test "io[js]: append without a change keeps the metadata line" {
 
 ///|
 async test "io[js]: v2 selection survives append metadata rewrite" {
-  if !js_bun_available() {
-    return
-  }
-  let root = "/tmp/posoco-fs-session-js-v2-" + js_now_ms().to_string()
+  let root = js_test_mkdtemp(js_test_tmpdir() + "/posoco-fs-session-js-v2-")
+  defer js_test_rm_tree(js_test_rm, root)
   let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(root)
   let first : @posoco-ext-fs-session.SessionSelectionV2 = {
     owner: "owned-manager",

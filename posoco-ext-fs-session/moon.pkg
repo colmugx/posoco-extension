@@ -17,6 +17,7 @@ import {
 import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/io",
+  "moonbitlang/core/async/os_error",
   "moonbitlang/x/fs" @xfs,
 }
 
@@ -30,6 +31,7 @@ options(
     "moonbitlang/core/async",
     "moonbitlang/core/async/fs",
     "moonbitlang/core/async/io",
+    "moonbitlang/core/async/os_error",
   ],
   targets: {
     "jsonl_session.mbt": [ "native", "wasm" ],
@@ -43,6 +45,7 @@ options(
     "name_command_test.mbt": [ "native" ],
     "jsonl_session_test.mbt": [ "native" ],
     "compact_replay_wbtest.mbt": [ "native" ],
+    "checkpoint_native_wbtest.mbt": [ "native" ],
     "jsonl_session_js_test.mbt": [ "js" ],
     "list_ids_test.mbt": [ "native" ],
     "model_selection_test.mbt": [ "native" ],

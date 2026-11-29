@@ -23,6 +23,8 @@ pub(all) struct JsonlSessionStore {
   mut observed_selection_v2 : SessionSelectionV2?
   mut written_selection_v2 : SessionSelectionV2?
   mut written_session_id : String?
+  priv mut written_stamp : String?
+  priv write_lock : @async.Mutex
   /// The active manager is read through its neutral control contract.
   selection_control : &@modelmgmt.ModelManagerControl?
   mut selection_revision : Int64
@@ -53,6 +55,8 @@ pub fn JsonlSessionStore::JsonlSessionStore(
     observed_selection_v2: None,
     written_selection_v2: None,
     written_session_id: None,
+    written_stamp: None,
+    write_lock: @async.Mutex(),
     selection_control,
     selection_revision: 0L,
     cwd,
@@ -65,28 +69,6 @@ pub fn JsonlSessionStore::JsonlSessionStore(
 fn xfs_error_detail(error : @xfs.IOError) -> String {
   match error {
     @xfs.IOError::IOError(detail) => detail
-  }
-}
-
-///|
-fn load_session_path(
-  root_dir : String,
-  id : String,
-) -> String raise @posoco.SessionError {
-  match validate_session_id(id) {
-    Ok(_) => jsonl_session_path(root_dir, id)
-    Err(reason) => raise @posoco.SessionError::Load("jsonl: " + reason)
-  }
-}
-
-///|
-fn save_session_path(
-  root_dir : String,
-  id : String,
-) -> String raise @posoco.SessionError {
-  match validate_session_id(id) {
-    Ok(_) => jsonl_session_path(root_dir, id)
-    Err(reason) => raise @posoco.SessionError::Save("jsonl: " + reason)
   }
 }
 
@@ -154,26 +136,34 @@ async fn JsonlSessionStore::raw_dir_entries(
 }
 
 ///|
-/// Missing file → empty session (not an error). Parse failure → SessionError::Load.
-pub impl @posoco.SessionPort for JsonlSessionStore with fn load(
-  self,
-  id : String,
-) -> @posoco.Session raise @posoco.SessionError {
-  let path = load_session_path(self.root_dir, id)
-  let exists = @xfs.path_exists(path)
-  if !exists {
-    return @posoco.Session::{ messages: [], metadata: Map::from_array([]), }
-  }
-  let content = @xfs.read_file_to_string(path) catch {
+async fn JsonlSessionStore::lock_write(
+  self : JsonlSessionStore,
+) -> Unit noraise {
+  self.write_lock.acquire()
+}
+
+///|
+fn JsonlSessionStore::unlock_write(self : JsonlSessionStore) -> Unit {
+  self.write_lock.release()
+}
+
+///|
+async fn read_journal(path : String) -> String? raise @posoco.SessionError {
+  let file = @fs.open(path, mode=ReadOnly) catch {
+    @os_error.OsError(NotFound, ..) => return None
     e =>
       raise @posoco.SessionError::Load(
-        "jsonl: failed to read " + path + ": " + xfs_error_detail(e),
+        "jsonl: failed to open " + path + ": " + e.to_string(),
       )
   }
-  match session_from_jsonl(content) {
-    Ok(s) => s
-    Err(e) => raise e
+  defer file.close()
+  let text = @utf8.decode(file.read_all()[:]) catch {
+    e =>
+      raise @posoco.SessionError::Load(
+        "jsonl: failed to read " + path + ": " + e.to_string(),
+      )
   }
+  Some(text)
 }
 
 ///|
@@ -235,144 +225,106 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn list(
 }
 
 ///|
-/// SessionPort::save — serialise session and replace the file contents.
-/// Directory is created lazily. The persisted metadata line is decorated
-/// with the latest observed model selection so the file remembers the
-/// model/effort behind its transcript tail.
-pub impl @posoco.SessionPort for JsonlSessionStore with fn save(
-  self,
-  id : String,
-  session : @posoco.Session,
+let journal_temp_sequence : Ref[Int32] = Ref(0)
+
+///|
+async fn replace_journal(
+  path : String,
+  text : String,
 ) -> Unit raise @posoco.SessionError {
-  self.capture_selection()
-  let path = save_session_path(self.root_dir, id)
-  self.ensure_root_dir()
-  let jsonl = session_to_jsonl({
-    ..session,
-    metadata: metadata_with_observed_selection_v2(
-      metadata_with_selection(
-        metadata_with_cwd(session.metadata, self.cwd),
-        self.observed_selection,
-      ),
-      self.observed_selection_v2,
-    ),
+  let mut staged : (@fs.File, String)? = None
+  defer (match staged {
+    Some((file, tmp)) => {
+      file.close()
+      @fs.remove(tmp, allow_missing=true) catch {
+        e =>
+          raise @posoco.SessionError::Save(
+            "jsonl: staging cleanup failed for " + path + ": " + e.to_string(),
+          )
+      }
+    }
+    None => ()
   })
-  @xfs.write_string_to_file(path, jsonl) catch {
-    e =>
+  @async.protect_from_cancel(() => {
+    for _ in 0..<128 {
+      journal_temp_sequence.val += 1
+      let tmp = "\{path}.tmp-\{journal_temp_sequence.val}"
+      let file = @fs.open(
+        tmp,
+        mode=WriteOnly,
+        create_mode=CreateNew,
+        permission=0o600,
+      ) catch {
+        @os_error.OsError(AlreadyExists, ..) => continue
+        e =>
+          raise @posoco.SessionError::Save(
+            "jsonl: staging create failed for " + path + ": " + e.to_string(),
+          )
+      }
+      staged = Some((file, tmp))
+      break
+    }
+  }) catch {
+    @posoco.SessionError::Save(_) as error => raise error
+    error =>
       raise @posoco.SessionError::Save(
-        "jsonl: failed to write " + path + ": " + xfs_error_detail(e),
+        "jsonl: staging create failed for " + path + ": " + error.to_string(),
       )
   }
-  self.publish_session_status(id)
-  self.current_id = Some(id)
-  self.mark_selection_written(self.observed_selection)
-  self.written_session_id = Some(id)
+  guard staged is Some((file, tmp)) else {
+    raise @posoco.SessionError::Save(
+      "jsonl: staging name collisions for " + path,
+    )
+  }
+  file.write(@utf8.encode(text)[:]) catch {
+    e =>
+      raise @posoco.SessionError::Save(
+        "jsonl: staging write failed for " +
+        path +
+        ": " +
+        @debug.Repr(e).to_string(),
+      )
+  }
+  file.close()
+  @async.pause()
+  @async.protect_from_cancel(() => {
+    @fs.rename(tmp, path, replace=true) catch {
+      e =>
+        raise @posoco.SessionError::Save(
+          "jsonl: replace failed for " + path + ": " + e.to_string(),
+        )
+    }
+    staged = None
+  }) catch {
+    @posoco.SessionError::Save(_) as error => raise error
+    error =>
+      raise @posoco.SessionError::Save(
+        "jsonl: replace failed for " + path + ": " + error.to_string(),
+      )
+  }
 }
 
 ///|
-/// SessionPort::append_messages — append just the new JSONL message lines to
-/// the file. If the session file does not exist yet, write a full JSONL file
-/// (metadata + messages) so the first append behaves like a save.
-pub impl @posoco.SessionPort for JsonlSessionStore with fn append_messages(
-  self,
-  id : String,
-  from_index : Int32,
-  messages : ArrayView[@posoco.Message],
+async fn append_journal(
+  path : String,
+  text : String,
 ) -> Unit raise @posoco.SessionError {
-  let _ = from_index
-  self.capture_selection()
-  let path = save_session_path(self.root_dir, id)
-  self.ensure_root_dir()
-  let exists = @xfs.path_exists(path)
-  if !exists {
-    let session : @posoco.Session = {
-      messages: messages.to_owned(),
-      metadata: metadata_with_observed_selection_v2(
-        metadata_with_selection(
-          metadata_with_cwd(Map::from_array([]), self.cwd),
-          self.observed_selection,
-        ),
-        self.observed_selection_v2,
-      ),
-    }
-    let jsonl = session_to_jsonl(session)
-    @xfs.write_string_to_file(path, jsonl) catch {
-      e =>
-        raise @posoco.SessionError::Save(
-          "jsonl: failed to write " + path + ": " + xfs_error_detail(e),
-        )
-    }
-    self.publish_session_status(id)
-    self.current_id = Some(id)
-    self.mark_selection_written(self.observed_selection)
-    self.written_session_id = Some(id)
-    return
-  }
-  // A selection change since the last persist is recorded by rewriting only
-  // the metadata line; unchanged selections keep the pure-append fast path.
-  let mut metadata_written = true
-  if self.written_session_id != Some(id) ||
-    self.observed_selection != self.written_selection ||
-    self.observed_selection_v2 != self.written_selection_v2 {
-    metadata_written = self.refresh_metadata_selection(path)
-  }
   let file = @fs.open(
     path,
-    mode=@fs.Mode::WriteOnly,
+    mode=WriteOnly,
     append=true,
-    create_mode=@fs.CreateMode::OpenExisting,
+    create_mode=OpenExisting,
   ) catch {
     e =>
       raise @posoco.SessionError::Save(
-        "jsonl: failed to open " + path + " for append: " + e.to_string(),
+        "jsonl: failed to open for append " + path + ": " + e.to_string(),
       )
   }
-  for msg in messages {
-    let line = "\n" + message_to_json(msg).stringify()
-    file.write(@utf8.encode(line)[:]) catch {
-      e => {
-        file.close()
-        raise @posoco.SessionError::Save(
-          "jsonl: failed to append to " +
-          path +
-          ": " +
-          @debug.Repr(e).to_string(),
-        )
-      }
-    }
+  defer file.close()
+  file.write(@utf8.encode(text)[:]) catch {
+    e =>
+      raise @posoco.SessionError::Save(
+        "jsonl: failed to append to " + path + ": " + @debug.Repr(e).to_string(),
+      )
   }
-  file.close()
-  self.publish_session_status(id)
-  self.current_id = Some(id)
-  if metadata_written {
-    self.mark_selection_written(self.observed_selection)
-    self.written_session_id = Some(id)
-  } else {
-    self.written_session_id = None
-  }
-}
-
-///|
-/// Best-effort metadata-line rewrite for the append fast path: records a
-/// freshly observed selection without disturbing appended history. I/O
-/// failures are swallowed — the next full save heals the file, and the
-/// caller marks the selection written only after the append itself succeeds.
-fn JsonlSessionStore::refresh_metadata_selection(
-  self : JsonlSessionStore,
-  path : String,
-) -> Bool noraise {
-  let content = @xfs.read_file_to_string(path) catch { _ => return false }
-  let updated_legacy = rewrite_metadata_line(content, self.observed_selection).unwrap_or(
-    content,
-  )
-  let updated = rewrite_metadata_line_v2(
-    updated_legacy,
-    self.observed_selection_v2,
-  ).unwrap_or(updated_legacy)
-  if updated != content {
-    @xfs.write_string_to_file(path, updated) catch {
-      _ => return false
-    }
-  }
-  true
 }
