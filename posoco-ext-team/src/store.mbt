@@ -1,7 +1,7 @@
 ///|
 pub(open) trait TeamStore {
-  load(Self) -> Result[TeamSnapshot, String]
-  save(Self, TeamSnapshot) -> Result[Unit, String]
+  fn load(Self) -> Result[TeamSnapshot, String]
+  fn save(Self, TeamSnapshot) -> Result[Unit, String]
 }
 
 ///|
@@ -11,13 +11,14 @@ pub struct MemoryTeamStore {
 
 ///|
 pub fn MemoryTeamStore::MemoryTeamStore() -> MemoryTeamStore {
-  { snapshot: TeamSnapshot::empty() }
+  { snapshot: TeamSnapshot::empty(), }
 }
 
 ///|
-pub impl TeamStore for MemoryTeamStore with fn load(
-  self : MemoryTeamStore,
-) -> Result[TeamSnapshot, String] {
+pub impl TeamStore for MemoryTeamStore with fn load(self : MemoryTeamStore) -> Result[
+  TeamSnapshot,
+  String,
+] {
   Ok(self.snapshot.copy_detached())
 }
 
@@ -85,8 +86,8 @@ pub struct TeamService {
   priv mut next_seq : Int64
   priv mut next_proposal_seq : Int64
   priv proposals : Map[String, RecruitProposal]
-  priv listeners : Array[(Int, (TeamSnapshot) -> Unit)]
-  priv mut next_listener_id : Int
+  priv listeners : Array[(Int32, (TeamSnapshot) -> Unit)]
+  priv mut next_listener_id : Int32
 }
 
 ///|
@@ -141,7 +142,7 @@ pub fn TeamService::snapshot(self : TeamService) -> TeamSnapshot {
 pub fn TeamService::subscribe(
   self : TeamService,
   listener : (TeamSnapshot) -> Unit,
-) -> Int {
+) -> Int32 {
   let id = self.next_listener_id
   self.next_listener_id += 1
   self.listeners.push((id, listener))
@@ -149,8 +150,8 @@ pub fn TeamService::subscribe(
 }
 
 ///|
-pub fn TeamService::unsubscribe(self : TeamService, id : Int) -> Unit {
-  let kept : Array[(Int, (TeamSnapshot) -> Unit)] = []
+pub fn TeamService::unsubscribe(self : TeamService, id : Int32) -> Unit {
+  let kept : Array[(Int32, (TeamSnapshot) -> Unit)] = []
   for pair in self.listeners {
     if pair.0 != id {
       kept.push(pair)
@@ -175,7 +176,7 @@ fn TeamService::commit(
   self : TeamService,
   members : Array[TeamMember],
 ) -> Result[TeamSnapshot, String] {
-  let next : TeamSnapshot = { revision: self.state.revision + 1L, members }
+  let next : TeamSnapshot = { revision: self.state.revision + 1L, members, }
   match self.store.save(next) {
     Ok(_) => {
       self.state = next
@@ -187,7 +188,7 @@ fn TeamService::commit(
 }
 
 ///|
-fn find_member_index(members : Array[TeamMember], id : String) -> Int {
+fn find_member_index(members : Array[TeamMember], id : String) -> Int32 {
   for i, m in members {
     if m.id == id {
       return i
@@ -219,7 +220,11 @@ pub fn TeamService::recruit_member(
   let entry : TeamMember = {
     id,
     name,
-    avatar: if input.avatar.trim().is_empty() { "sparkles" } else { input.avatar.trim().to_owned() },
+    avatar: if input.avatar.trim().is_empty() {
+      "sparkles"
+    } else {
+      input.avatar.trim().to_owned()
+    },
     role_title: input.role_title.trim().to_owned(),
     personality: input.personality,
     system_prompt: input.system_prompt,
@@ -323,7 +328,7 @@ pub fn TeamService::set_member_status(
     return Err("member '\{id}' not found")
   }
   let cur = self.state.members[idx]
-  let updated : TeamMember = { ..cur, status, updated_at_ms: (self.now_ms)() }
+  let updated : TeamMember = { ..cur, status, updated_at_ms: (self.now_ms)(), }
   let next = self.state.members.map(fn(m) { m.copy_detached() })
   next[idx] = updated
   match self.commit(next) {
@@ -444,7 +449,11 @@ pub fn TeamService::accept_proposal(
       }
     None =>
       RecruitMemberInput::{
-        id: if c.id.is_empty() { None } else { Some(c.id) },
+        id: if c.id.is_empty() {
+          None
+        } else {
+          Some(c.id)
+        },
         name: c.name,
         avatar: c.avatar,
         role_title: c.role_title,
@@ -492,17 +501,15 @@ pub fn TeamService::roster_ui_draft(
     title="Team",
     body=@posoco.UiResourceBody::Custom(self.snapshot().to_roster_body_json()),
     actions=[
-      { id: "member.recruit", label: "Recruit", payload: JsonPayload },
-      { id: "member.update", label: "Update", payload: JsonPayload },
-      { id: "member.remove", label: "Remove", payload: JsonPayload },
+      { id: "member.recruit", label: "Recruit", payload: JsonPayload, },
+      { id: "member.update", label: "Update", payload: JsonPayload, },
+      { id: "member.remove", label: "Remove", payload: JsonPayload, },
     ],
   )
 }
 
 ///|
-pub fn proposal_ui_draft(
-  proposal : RecruitProposal,
-) -> @posoco.UiResourceDraft {
+pub fn proposal_ui_draft(proposal : RecruitProposal) -> @posoco.UiResourceDraft {
   @posoco.UiResourceDraft::new(
     key=TEAM_PROPOSAL_KEY_PREFIX + proposal.proposal_id,
     kind=team_recruit_proposal_kind(),
@@ -511,8 +518,8 @@ pub fn proposal_ui_draft(
     title=proposal.headline,
     body=@posoco.UiResourceBody::Custom(proposal.to_card_body_json()),
     actions=[
-      { id: "proposal.accept", label: "Recruit", payload: JsonPayload },
-      { id: "proposal.dismiss", label: "Dismiss", payload: JsonPayload },
+      { id: "proposal.accept", label: "Recruit", payload: JsonPayload, },
+      { id: "proposal.dismiss", label: "Dismiss", payload: JsonPayload, },
     ],
   )
 }

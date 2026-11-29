@@ -2,7 +2,7 @@
 pub struct TeamExtension {
   priv service : TeamService
   priv mut ui_resources : @posoco.UiResources?
-  priv mut sub_id : Int?
+  priv mut sub_id : Int32?
   priv proposal_refs : Map[String, @posoco.UiResourceRef]
 }
 
@@ -78,7 +78,8 @@ pub impl @posoco.Lifecycle for TeamExtension with fn on_compose(
     Some(res) => {
       ignore(
         res.set_action_handler(handler=invocation => {
-          match self.service.apply_ui_action(invocation.action, invocation.payload) {
+          match
+            self.service.apply_ui_action(invocation.action, invocation.payload) {
             Ok(Some(withdrawn_key)) => {
               match self.proposal_refs.get(withdrawn_key) {
                 Some(r) => {
@@ -157,19 +158,45 @@ pub impl @posoco.ToolProvider for TeamExtension with fn list_tools(
       "team_propose_recruit",
       "Suggest recruiting a new specialized partner to the user via an interactive Transcript Card.",
       [
-        ("headline", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("reason", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("name", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("avatar", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("role_title", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("personality", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("system_prompt", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "headline",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "reason",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "name",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "avatar",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "role_title",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "personality",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "system_prompt",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
         (
           "skills",
           Json::object(
             Map::from_array([
               ("type", Json::string("array")),
-              ("items", Json::object(Map::from_array([("type", Json::string("string"))]))),
+              (
+                "items",
+                Json::object(
+                  Map::from_array([("type", Json::string("string"))]),
+                ),
+              ),
             ]),
           ),
         ),
@@ -178,11 +205,19 @@ pub impl @posoco.ToolProvider for TeamExtension with fn list_tools(
           Json::object(
             Map::from_array([
               ("type", Json::string("array")),
-              ("items", Json::object(Map::from_array([("type", Json::string("string"))]))),
+              (
+                "items",
+                Json::object(
+                  Map::from_array([("type", Json::string("string"))]),
+                ),
+              ),
             ]),
           ),
         ),
-        ("model", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "model",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
       ],
       ["headline", "reason", "name"],
     ),

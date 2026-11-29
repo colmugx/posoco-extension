@@ -9,14 +9,14 @@
 pub struct BoardExtension {
   priv service : BoardService
   priv mut ui_resources : @posoco.UiResources?
-  priv mut sub_id : Int?
+  priv mut sub_id : Int32?
 }
 
 ///|
 pub fn BoardExtension::BoardExtension(
   service~ : BoardService = BoardService::new(),
 ) -> BoardExtension {
-  { service, ui_resources: None, sub_id: None }
+  { service, ui_resources: None, sub_id: None, }
 }
 
 ///|
@@ -169,8 +169,14 @@ pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
       "List tasks currently on the Work Board, optionally filtered by status, workspace, or assignee_id.",
       [
         ("status", status_schema()),
-        ("workspace", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("assignee_id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "workspace",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "assignee_id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
       ],
       [],
     ),
@@ -178,18 +184,35 @@ pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
       "board_create",
       "Create a new task on the Work Board so both the user and agents can track and schedule it.",
       [
-        ("title", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("description", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "title",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "description",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
         ("status", status_schema()),
         ("priority", priority_schema()),
-        ("workspace", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("assignee_id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "workspace",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "assignee_id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
         (
           "dependencies",
           Json::object(
             Map::from_array([
               ("type", Json::string("array")),
-              ("items", Json::object(Map::from_array([("type", Json::string("string"))]))),
+              (
+                "items",
+                Json::object(
+                  Map::from_array([("type", Json::string("string"))]),
+                ),
+              ),
             ]),
           ),
         ),
@@ -200,13 +223,28 @@ pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
       "board_update",
       "Update fields of an existing Work Board task by id.",
       [
-        ("id", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("title", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("description", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "title",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "description",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
         ("status", status_schema()),
         ("priority", priority_schema()),
-        ("workspace", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("assignee_id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "workspace",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "assignee_id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
       ],
       ["id"],
     ),
@@ -214,7 +252,10 @@ pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
       "board_transition",
       "Move a Work Board task to a new scheduling status.",
       [
-        ("id", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
         ("status", status_schema()),
       ],
       ["id", "status"],
@@ -222,7 +263,12 @@ pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
     board_tool_def(
       "board_delete",
       "Delete a task from the Work Board by id.",
-      [("id", Json::object(Map::from_array([("type", Json::string("string"))])))],
+      [
+        (
+          "id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+      ],
       ["id"],
     ),
   ]
@@ -291,7 +337,7 @@ pub impl @posoco.ToolProvider for BoardExtension with fn execute(
           let snap = self.service.snapshot()
           @posoco.ToolOutcome::Success(
             content="Task created.\n" +
-            render_tasks_summary(snap.tasks, snap.revision),
+              render_tasks_summary(snap.tasks, snap.revision),
             structured=Some(snap.to_resource_body_json()),
           )
         }
@@ -307,7 +353,7 @@ pub impl @posoco.ToolProvider for BoardExtension with fn execute(
           let snap = self.service.snapshot()
           @posoco.ToolOutcome::Success(
             content="Task updated.\n" +
-            render_tasks_summary(snap.tasks, snap.revision),
+              render_tasks_summary(snap.tasks, snap.revision),
             structured=Some(snap.to_resource_body_json()),
           )
         }
@@ -323,7 +369,7 @@ pub impl @posoco.ToolProvider for BoardExtension with fn execute(
           let snap = self.service.snapshot()
           @posoco.ToolOutcome::Success(
             content="Task status updated.\n" +
-            render_tasks_summary(snap.tasks, snap.revision),
+              render_tasks_summary(snap.tasks, snap.revision),
             structured=Some(snap.to_resource_body_json()),
           )
         }
@@ -339,7 +385,7 @@ pub impl @posoco.ToolProvider for BoardExtension with fn execute(
           let snap = self.service.snapshot()
           @posoco.ToolOutcome::Success(
             content="Task deleted.\n" +
-            render_tasks_summary(snap.tasks, snap.revision),
+              render_tasks_summary(snap.tasks, snap.revision),
             structured=Some(snap.to_resource_body_json()),
           )
         }

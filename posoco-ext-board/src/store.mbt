@@ -2,8 +2,8 @@
 /// Pluggable persistence backend for `BoardService`.
 /// Scena plugs in a HawDB-backed store; tests default to `MemoryBoardStore`.
 pub(open) trait BoardStore {
-  load(Self) -> Result[BoardSnapshot, String]
-  save(Self, BoardSnapshot) -> Result[Unit, String]
+  fn load(Self) -> Result[BoardSnapshot, String]
+  fn save(Self, BoardSnapshot) -> Result[Unit, String]
 }
 
 ///|
@@ -13,13 +13,14 @@ pub struct MemoryBoardStore {
 
 ///|
 pub fn MemoryBoardStore::MemoryBoardStore() -> MemoryBoardStore {
-  { snapshot: BoardSnapshot::empty() }
+  { snapshot: BoardSnapshot::empty(), }
 }
 
 ///|
-pub impl BoardStore for MemoryBoardStore with fn load(
-  self : MemoryBoardStore,
-) -> Result[BoardSnapshot, String] {
+pub impl BoardStore for MemoryBoardStore with fn load(self : MemoryBoardStore) -> Result[
+  BoardSnapshot,
+  String,
+] {
   Ok(self.snapshot.copy_detached())
 }
 
@@ -157,8 +158,8 @@ pub struct BoardService {
   priv now_ms : () -> Int64
   priv mut state : BoardSnapshot
   priv mut next_seq : Int64
-  priv listeners : Array[(Int, (BoardSnapshot) -> Unit)]
-  priv mut next_listener_id : Int
+  priv listeners : Array[(Int32, (BoardSnapshot) -> Unit)]
+  priv mut next_listener_id : Int32
 }
 
 ///|
@@ -212,7 +213,7 @@ pub fn BoardService::snapshot(self : BoardService) -> BoardSnapshot {
 pub fn BoardService::subscribe(
   self : BoardService,
   listener : (BoardSnapshot) -> Unit,
-) -> Int {
+) -> Int32 {
   let id = self.next_listener_id
   self.next_listener_id += 1
   self.listeners.push((id, listener))
@@ -220,8 +221,8 @@ pub fn BoardService::subscribe(
 }
 
 ///|
-pub fn BoardService::unsubscribe(self : BoardService, id : Int) -> Unit {
-  let kept : Array[(Int, (BoardSnapshot) -> Unit)] = []
+pub fn BoardService::unsubscribe(self : BoardService, id : Int32) -> Unit {
+  let kept : Array[(Int32, (BoardSnapshot) -> Unit)] = []
   for pair in self.listeners {
     if pair.0 != id {
       kept.push(pair)
@@ -261,7 +262,7 @@ fn BoardService::commit(
 }
 
 ///|
-fn find_task_index(tasks : Array[BoardTask], id : String) -> Int {
+fn find_task_index(tasks : Array[BoardTask], id : String) -> Int32 {
   for i, task in tasks {
     if task.id == id {
       return i
@@ -354,7 +355,8 @@ pub fn BoardService::create_task(
   if find_task_index(self.state.tasks, id) >= 0 {
     return Err("task '\{id}' already exists")
   }
-  let deps = match validate_dependencies(self.state.tasks, id, input.dependencies) {
+  let deps = match
+    validate_dependencies(self.state.tasks, id, input.dependencies) {
     Ok(d) => d
     Err(err) => return Err(err)
   }
@@ -418,7 +420,12 @@ pub fn BoardService::update_task(
     None
   } else {
     match input.workspace {
-      Some(v) => if v.trim().is_empty() { None } else { Some(v.trim().to_owned()) }
+      Some(v) =>
+        if v.trim().is_empty() {
+          None
+        } else {
+          Some(v.trim().to_owned())
+        }
       None => cur.workspace
     }
   }
@@ -426,7 +433,12 @@ pub fn BoardService::update_task(
     None
   } else {
     match input.assignee_id {
-      Some(v) => if v.trim().is_empty() { None } else { Some(v.trim().to_owned()) }
+      Some(v) =>
+        if v.trim().is_empty() {
+          None
+        } else {
+          Some(v.trim().to_owned())
+        }
       None => cur.assignee_id
     }
   }
@@ -501,7 +513,7 @@ pub fn BoardService::delete_task(
         cleaned_deps.push(dep)
       }
     }
-    next_tasks.push({ ..task.copy_detached(), dependencies: cleaned_deps })
+    next_tasks.push({ ..task.copy_detached(), dependencies: cleaned_deps, })
   }
   match self.commit(next_tasks) {
     Ok(_) => Ok(())
@@ -686,10 +698,10 @@ pub fn BoardService::ui_resource_draft(
     title="Board",
     body=@posoco.UiResourceBody::Custom(snap.to_resource_body_json()),
     actions=[
-      { id: "task.create", label: "Create task", payload: JsonPayload },
-      { id: "task.update", label: "Update task", payload: JsonPayload },
-      { id: "task.transition", label: "Move task", payload: JsonPayload },
-      { id: "task.delete", label: "Delete task", payload: JsonPayload },
+      { id: "task.create", label: "Create task", payload: JsonPayload, },
+      { id: "task.update", label: "Update task", payload: JsonPayload, },
+      { id: "task.transition", label: "Move task", payload: JsonPayload, },
+      { id: "task.delete", label: "Delete task", payload: JsonPayload, },
     ],
   )
 }

@@ -3,8 +3,11 @@ package "colmugx/posoco-ext-agileteam"
 
 import {
   "colmugx/posoco-ext-agileteam/backend",
+  "colmugx/posoco-ext-agileteam/domain",
   "colmugx/posoco-ext-agileteam/runtime",
   "colmugx/posoco-ext-agileteam/service",
+  "colmugx/posoco-ext-board",
+  "colmugx/posoco-ext-team",
   "colmugx/posoco/error",
   "colmugx/posoco/port",
   "colmugx/posoco/types",
@@ -14,6 +17,11 @@ import {
 }
 
 // Values
+pub fn agile_task_to_core_board_task(@domain.BoardTask) -> @posoco-ext-board.BoardTask
+
+pub fn agile_team_member_presets() -> Array[@posoco-ext-team.RecruitMemberInput]
+
+pub fn bootstrap_agile_team(@posoco-ext-team.TeamService) -> Unit
 
 // Errors
 

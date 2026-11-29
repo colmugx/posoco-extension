@@ -88,7 +88,7 @@ pub impl Show for TaskPriority with fn to_string(self : TaskPriority) -> String 
 pub extend TaskPriority with Show::{output, to_string}
 
 ///|
-pub fn TaskPriority::rank(self : TaskPriority) -> Int {
+pub fn TaskPriority::rank(self : TaskPriority) -> Int32 {
   match self {
     Low => 0
     Normal => 1
@@ -214,7 +214,7 @@ pub extend BoardTask with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub fn BoardTask::copy_detached(self : BoardTask) -> BoardTask {
-  { ..self, dependencies: self.dependencies.copy() }
+  { ..self, dependencies: self.dependencies.copy(), }
 }
 
 ///|
@@ -259,8 +259,7 @@ pub fn BoardTask::to_json(self : BoardTask) -> Json {
     _ => ()
   }
   match self.result_summary {
-    Some(v) if !v.is_empty() =>
-      fields.push(("result_summary", Json::string(v)))
+    Some(v) if !v.is_empty() => fields.push(("result_summary", Json::string(v)))
     _ => ()
   }
   match self.metadata {
@@ -275,7 +274,11 @@ fn json_opt_string(fields : Map[String, Json], key : String) -> String? {
   match fields.get(key) {
     Some(Json::String(s)) => {
       let trimmed = s.trim().to_owned()
-      if trimmed.is_empty() { None } else { Some(trimmed) }
+      if trimmed.is_empty() {
+        None
+      } else {
+        Some(trimmed)
+      }
     }
     _ => None
   }
@@ -369,7 +372,7 @@ pub extend BoardSnapshot with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub fn BoardSnapshot::empty() -> BoardSnapshot {
-  { revision: 0L, tasks: [] }
+  { revision: 0L, tasks: [], }
 }
 
 ///|
@@ -381,7 +384,7 @@ pub fn BoardSnapshot::copy_detached(self : BoardSnapshot) -> BoardSnapshot {
 }
 
 ///|
-pub fn BoardSnapshot::active_count(self : BoardSnapshot) -> Int {
+pub fn BoardSnapshot::active_count(self : BoardSnapshot) -> Int32 {
   let mut count = 0
   for task in self.tasks {
     match task.status {
@@ -400,10 +403,7 @@ pub fn BoardSnapshot::to_resource_body_json(self : BoardSnapshot) -> Json {
       ("icon", Json::string("board")),
       ("badge_count", Json::number(self.active_count().to_double())),
       ("revision", Json::number(self.revision.to_double())),
-      (
-        "tasks",
-        Json::array(self.tasks.map(fn(task) { task.to_json() })),
-      ),
+      ("tasks", Json::array(self.tasks.map(fn(task) { task.to_json() }))),
     ]),
   )
 }

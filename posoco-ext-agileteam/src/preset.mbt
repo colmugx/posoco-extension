@@ -14,7 +14,9 @@ pub fn agile_team_member_presets() -> Array[@core_team.RecruitMemberInput] {
       personality="Clear, user-focused, prioritizes scope and acceptance criteria.",
       system_prompt="You clarify user stories, definition of done, and task priority for the agile team.",
       skills=["planning", "requirements"],
-      metadata=Json::object(Map::from_array([("agile_role", Json::string("PO"))])),
+      metadata=Json::object(
+        Map::from_array([("agile_role", Json::string("PO"))]),
+      ),
     ),
     @core_team.RecruitMemberInput::new(
       id="agile-sm",
@@ -24,7 +26,9 @@ pub fn agile_team_member_presets() -> Array[@core_team.RecruitMemberInput] {
       personality="Calm, systematic, unblocks dependencies and tracks sprint flow.",
       system_prompt="You coordinate dependencies, unblock stalled tickets, and keep board stages moving cleanly.",
       skills=["facilitation", "board"],
-      metadata=Json::object(Map::from_array([("agile_role", Json::string("SM"))])),
+      metadata=Json::object(
+        Map::from_array([("agile_role", Json::string("SM"))]),
+      ),
     ),
     @core_team.RecruitMemberInput::new(
       id="agile-rd",
@@ -34,7 +38,9 @@ pub fn agile_team_member_presets() -> Array[@core_team.RecruitMemberInput] {
       personality="Pragmatic, clean-code oriented, verifies changes thoroughly.",
       system_prompt="You implement scoped engineering tickets cleanly and supply clear verification notes.",
       skills=["coding", "refactoring"],
-      metadata=Json::object(Map::from_array([("agile_role", Json::string("RD"))])),
+      metadata=Json::object(
+        Map::from_array([("agile_role", Json::string("RD"))]),
+      ),
     ),
     @core_team.RecruitMemberInput::new(
       id="agile-set",
@@ -44,7 +50,9 @@ pub fn agile_team_member_presets() -> Array[@core_team.RecruitMemberInput] {
       personality="Detail-oriented, builds deterministic automated test coverage.",
       system_prompt="You design and run automated regression, integration, and edge-case tests.",
       skills=["testing", "automation"],
-      metadata=Json::object(Map::from_array([("agile_role", Json::string("SET"))])),
+      metadata=Json::object(
+        Map::from_array([("agile_role", Json::string("SET"))]),
+      ),
     ),
     @core_team.RecruitMemberInput::new(
       id="agile-te",
@@ -54,7 +62,9 @@ pub fn agile_team_member_presets() -> Array[@core_team.RecruitMemberInput] {
       personality="User-advocate, catches real-world usability and verification gaps.",
       system_prompt="You perform end-to-end acceptance review and report clear verification evidence.",
       skills=["qa", "review"],
-      metadata=Json::object(Map::from_array([("agile_role", Json::string("TE"))])),
+      metadata=Json::object(
+        Map::from_array([("agile_role", Json::string("TE"))]),
+      ),
     ),
   ]
 }
@@ -69,7 +79,9 @@ pub fn bootstrap_agile_team(service : @core_team.TeamService) -> Unit {
 }
 
 ///|
-fn map_agile_stage_to_core(stage : @domain.BoardStage) -> @core_board.TaskStatus {
+fn map_agile_stage_to_core(
+  stage : @domain.BoardStage,
+) -> @core_board.TaskStatus {
   match stage {
     Created | Refining | Ready => @core_board.TaskStatus::Queued
     Running | Verification => @core_board.TaskStatus::Running

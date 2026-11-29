@@ -186,7 +186,11 @@ fn opt_str(fields : Map[String, Json], key : String) -> String? {
   match fields.get(key) {
     Some(Json::String(s)) => {
       let trimmed = s.trim().to_owned()
-      if trimmed.is_empty() { None } else { Some(trimmed) }
+      if trimmed.is_empty() {
+        None
+      } else {
+        Some(trimmed)
+      }
     }
     _ => None
   }
@@ -304,7 +308,7 @@ pub extend TeamSnapshot with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub fn TeamSnapshot::empty() -> TeamSnapshot {
-  { revision: 0L, members: [] }
+  { revision: 0L, members: [], }
 }
 
 ///|

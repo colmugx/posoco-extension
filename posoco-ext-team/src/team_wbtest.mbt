@@ -21,10 +21,16 @@ async test "team extension supports manual recruit and auto-recruit Transcript C
     arguments=Json::object(
       Map::from_array([
         ("headline", Json::string("面试到一位前端调优乐手")),
-        ("reason", Json::string("帮你解决跨仓库 UI 布局与动效难题")),
+        (
+          "reason",
+          Json::string("帮你解决跨仓库 UI 布局与动效难题"),
+        ),
         ("name", Json::string("Yuzu")),
         ("role_title", Json::string("UI Craftsman")),
-        ("skills", Json::array([Json::string("impeccable"), Json::string("animate")])),
+        (
+          "skills",
+          Json::array([Json::string("impeccable"), Json::string("animate")]),
+        ),
       ]),
     ),
   )

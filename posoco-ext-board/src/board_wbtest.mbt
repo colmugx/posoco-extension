@@ -7,17 +7,17 @@ test "board service CRUD, dependency cycle guard, and persistence" {
     clock
   })
   let t1 = svc
-    .create_task(CreateTaskInput::new(title="Design UiHost bridge", workspace="/scena"))
+    .create_task(
+      CreateTaskInput::new(title="Design UiHost bridge", workspace="/scena"),
+    )
     .unwrap()
   assert_eq(t1.id, "task-1")
   assert_eq(t1.status, TaskStatus::Queued)
   let t2 = svc
     .create_task(
-      CreateTaskInput::new(
-        title="Wire Board UI",
-        priority=TaskPriority::High,
-        dependencies=[t1.id],
-      ),
+      CreateTaskInput::new(title="Wire Board UI", priority=TaskPriority::High, dependencies=[
+        t1.id,
+      ]),
     )
     .unwrap()
   assert_eq(t2.dependencies, [t1.id])

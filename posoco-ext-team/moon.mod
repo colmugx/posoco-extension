@@ -11,7 +11,14 @@ readme = "README.mbt.md"
 
 license = "Apache-2.0"
 
-keywords = [ "posoco", "team", "members", "recruit", "orchestrator", "ui-resource" ]
+keywords = [
+  "posoco",
+  "team",
+  "members",
+  "recruit",
+  "orchestrator",
+  "ui-resource",
+]
 
 description = "Fine-grained team member registry, persona/skill/workspace routing metadata, manual recruit, and auto-recruit Transcript Card extension for Posoco"
 
