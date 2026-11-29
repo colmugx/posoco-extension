@@ -89,6 +89,10 @@ extern "js" fn fs_mkdir_sync(path : String, recursive : Bool) -> Unit = "mkdirSy
 extern "js" fn fs_append_file_sync(path : String, data : String) -> Unit = "appendFileSync"
 
 ///|
+#module("node:fs")
+extern "js" fn fs_unlink_sync(path : String) -> Unit = "unlinkSync"
+
+///|
 /// Opaque ok/content results: "" cannot double as a failure sentinel
 /// (empty session files are valid content).
 #external
@@ -150,6 +154,21 @@ extern "js" fn js_append_file_ffi(
   #| (appendFile, path, data) => {
   #|   try { appendFile(path, data); return { ok: true, content: "" }; }
   #|   catch (error) { return { ok: false, content: String(error?.message ?? error) }; }
+  #| }
+
+///|
+extern "js" fn js_unlink_file_ffi(
+  unlink_file : (String) -> Unit,
+  path : String,
+) -> JsWriteResult =
+  #| (unlinkFile, path) => {
+  #|   try { unlinkFile(path); return { ok: true, content: "" }; }
+  #|   catch (error) {
+  #|     if (error && error.code === "ENOENT") {
+  #|       return { ok: true, content: "" };
+  #|     }
+  #|     return { ok: false, content: String(error?.message ?? error) };
+  #|   }
   #| }
 
 ///|
@@ -340,10 +359,56 @@ fn JsonlSessionStore::refresh_metadata_selection(
 }
 
 ///|
+/// SessionPort::delete — unlink the session JSONL file (idempotent on ENOENT).
+pub impl @posoco.SessionPort for JsonlSessionStore with fn delete(
+  self,
+  id : String,
+) -> Unit raise @posoco.SessionError {
+  let path = js_save_session_path(self.root_dir, id)
+  let res = js_unlink_file_ffi(fs_unlink_sync, path)
+  if !res.is_ok() {
+    raise @posoco.SessionError::Save(
+      "jsonl[js]: unlink failed for " + path + ": " + res.content(),
+    )
+  }
+  if self.current_id == Some(id) {
+    self.current_id = None
+  }
+  if self.written_session_id == Some(id) {
+    self.written_session_id = None
+  }
+}
+
+///|
+/// SessionPort::list — list persisted session headers (newest first by id).
+pub impl @posoco.SessionPort for JsonlSessionStore with fn list(
+  self,
+  limit? : Int32,
+) -> Array[@posoco.SessionItem] raise @posoco.SessionError {
+  let ids = self.list_ids()
+  let max_count = match limit {
+    Some(n) if n < 0 => 0
+    Some(n) => n
+    None => ids.length()
+  }
+  let items : Array[@posoco.SessionItem] = []
+  let mut idx = ids.length() - 1
+  while idx >= 0 && items.length() < max_count {
+    let id = ids[idx]
+    let session = self.load(id)
+    items.push({ id, metadata: session.metadata })
+    idx = idx - 1
+  }
+  items
+}
+
+///|
 pub extend JsonlSessionStore with @posoco.SessionPort::{
   checkpoint,
   save,
   append_messages,
   load,
   truncate,
+  delete,
+  list,
 }

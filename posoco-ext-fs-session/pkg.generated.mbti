@@ -91,8 +91,10 @@ pub fn JsonlSessionStore::JsonlSessionStore(String, events? : @events.Events, se
 pub async fn JsonlSessionStore::append_messages(Self, String, Int32, ArrayView[@kernel.Message]) -> Unit raise @error.SessionError
 pub async fn JsonlSessionStore::checkpoint(Self, String, @port.SessionCheckpoint) -> Unit raise @error.SessionError
 pub fn JsonlSessionStore::commands(Self) -> Array[@port.CommandDef]
+pub async fn JsonlSessionStore::delete(Self, String) -> Unit raise @error.SessionError
 pub fn JsonlSessionStore::extension_id(Self) -> String
 pub async fn JsonlSessionStore::invoke(Self, String, @json.Json) -> @port.CommandOutcome raise @error.CommandError
+pub async fn JsonlSessionStore::list(Self, limit? : Int32) -> Array[@port.SessionItem] raise @error.SessionError
 pub async fn JsonlSessionStore::list_ids(Self) -> Array[String] raise @error.SessionError
 pub async fn JsonlSessionStore::load(Self, String) -> @types.Session raise @error.SessionError
 pub fn JsonlSessionStore::manifest(Self) -> @port.ExtensionManifest

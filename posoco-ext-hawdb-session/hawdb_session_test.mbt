@@ -261,3 +261,84 @@ async test "hawdb: persisted session survives reopen" {
   assert_true(actual == original)
   reopened.close()
 }
+
+///|
+async test "hawdb: SessionPort list, delete, search, read_range and with_search" {
+  let store = match HawdbSessionStore::open_in_memory(cwd=Some("/proj/a")) {
+    Ok(value) => value
+    Err(error) => fail("open: " + error)
+  }
+  assert_true(@posoco.SessionPort::supports_search(store))
+  assert_false(@posoco.SessionPort::supports_search(store.with_search(false)))
+
+  store.save("s-1", {
+    messages: [
+      @posoco.Message::UserMessage(content=[
+        @posoco.Content::Text("Fix liquid glass blur radius"),
+      ]),
+      @posoco.Message::AssistantMessage(
+        content=[
+          @posoco.Content::Text("Calibrated liquid glass shader specular rim."),
+        ],
+        tool_calls=[],
+        reasoning=None,
+        finish_reason=@posoco.FinishReason::Stop,
+      ),
+      @posoco.Message::UserMessage(content=[
+        @posoco.Content::Text("Check sidebar tree sort order"),
+      ]),
+    ],
+    metadata: { "name": Json::string("Glass audit") },
+  }) catch {
+    error => fail("save s-1: \{error}")
+  }
+  store.save("s-2", {
+    messages: [
+      @posoco.Message::UserMessage(content=[
+        @posoco.Content::Text("Unrelated billing invoice note"),
+      ]),
+    ],
+    metadata: { "name": Json::string("Billing") },
+  }) catch {
+    error => fail("save s-2: \{error}")
+  }
+
+  let listed = @posoco.SessionPort::list(store) catch {
+    error => fail("list: \{error}")
+  }
+  assert_eq(listed.length(), 2)
+  let limited = @posoco.SessionPort::list(store, limit=1) catch {
+    error => fail("list limit: \{error}")
+  }
+  assert_eq(limited.length(), 1)
+
+  let hits = @posoco.SessionPort::search(
+    store,
+    query="liquid glass specular",
+    exclude_session_id="s-2",
+    top_k=3,
+  ) catch {
+    error => fail("search: \{error}")
+  }
+  assert_eq(hits.length(), 1)
+  assert_eq(hits[0].session_id, "s-1")
+  assert_eq(hits[0].message_index, 1)
+  assert_true(hits[0].snippet.contains("specular"))
+
+  let slice = @posoco.SessionPort::read_range(store, "s-1", 1, 2) catch {
+    error => fail("read_range: \{error}")
+  }
+  assert_eq(slice.total_messages, 3)
+  assert_eq(slice.from_index, 1)
+  assert_eq(slice.messages.length(), 2)
+
+  @posoco.SessionPort::delete(store, "s-1") catch {
+    error => fail("delete: \{error}")
+  }
+  let after = @posoco.SessionPort::list(store) catch {
+    error => fail("list after delete: \{error}")
+  }
+  assert_eq(after.length(), 1)
+  assert_eq(after[0].id, "s-2")
+  store.close()
+}

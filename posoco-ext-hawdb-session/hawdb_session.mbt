@@ -105,6 +105,7 @@ pub(all) struct HawdbSessionStore {
   mut current_id : String?
   command_session_id : String?
   cwd : String?
+  search_enabled : Bool
 }
 
 ///|
@@ -117,7 +118,14 @@ fn finish_session_open(
     Err(reason) => Err(reason)
   }
   match schema {
-    Ok(_) => Ok({ db, current_id: None, command_session_id: None, cwd, })
+    Ok(_) =>
+      Ok({
+        db,
+        current_id: None,
+        command_session_id: None,
+        cwd,
+        search_enabled: true,
+      })
     Err(reason) => {
       db.close()
       Err(reason)
@@ -135,7 +143,14 @@ pub fn HawdbSessionStore::from_database(
     Err(reason) => Err(reason)
   }
   match schema {
-    Ok(_) => Ok({ db, current_id: None, command_session_id: None, cwd })
+    Ok(_) =>
+      Ok({
+        db,
+        current_id: None,
+        command_session_id: None,
+        cwd,
+        search_enabled: true,
+      })
     Err(reason) => Err(reason)
   }
 }
@@ -174,7 +189,18 @@ pub fn HawdbSessionStore::for_session(
     current_id: None,
     command_session_id: Some(session_id),
     cwd: Some(cwd),
+    search_enabled: self.search_enabled,
   }
+}
+
+///|
+/// Return a shallow view over the same database with `supports_search` toggled
+/// (e.g. `with_search(false)` for subagents that should not mount session_search).
+pub fn HawdbSessionStore::with_search(
+  self : HawdbSessionStore,
+  enabled : Bool,
+) -> HawdbSessionStore {
+  { ..self, search_enabled: enabled }
 }
 
 ///|
@@ -572,6 +598,11 @@ pub extend HawdbSessionStore with @posoco.SessionPort::{
   checkpoint,
   truncate,
   fork,
+  delete,
+  list,
+  supports_search,
+  search,
+  read_range,
 }
 
 ///|
@@ -752,5 +783,176 @@ pub fn HawdbSessionStore::delete_session(
   match result {
     Ok(_) => Ok(())
     Err(error) => Err(error.describe())
+  }
+}
+
+///|
+pub impl @posoco.SessionPort for HawdbSessionStore with fn delete(
+  self,
+  id : String,
+) -> Unit raise @posoco.SessionError {
+  match self.delete_session(id) {
+    Ok(_) =>
+      if self.current_id == Some(id) {
+        self.current_id = None
+      }
+    Err(reason) => raise @posoco.SessionError::Save(reason)
+  }
+}
+
+///|
+pub impl @posoco.SessionPort for HawdbSessionStore with fn list(
+  self,
+  limit? : Int32,
+) -> Array[@posoco.SessionItem] raise @posoco.SessionError {
+  let max_count = match limit {
+    Some(n) if n < 0 => 0
+    Some(n) => n
+    None => 2147483647
+  }
+  match
+    self.db.query_sql(
+      "SELECT id, metadata FROM posoco_hawdb_sessions ORDER BY id DESC",
+      [],
+    ) {
+    Ok(rows) => {
+      let items : Array[@posoco.SessionItem] = []
+      for i in 0..<rows.rows.length() {
+        if items.length() >= max_count {
+          break
+        }
+        match (rows.get(i, "id"), rows.get(i, "metadata")) {
+          (Some(@hawdb.Value::Text(id)), Some(@hawdb.Value::Text(document))) =>
+            match
+              (HawdbSessionStore::check_id(id), hawdb_decode_metadata(document)) {
+              (Ok(_), Ok(metadata)) =>
+                if check_session_cwd(metadata, self.cwd) is Ok(_) {
+                  items.push({ id, metadata })
+                }
+              (Err(reason), _) | (_, Err(reason)) =>
+                raise @posoco.SessionError::Load(reason)
+            }
+          _ => raise @posoco.SessionError::Load("invalid session catalog row")
+        }
+      }
+      items
+    }
+    Err(error) => raise @posoco.SessionError::Load(error.describe())
+  }
+}
+
+///|
+pub impl @posoco.SessionPort for HawdbSessionStore with fn supports_search(
+  self,
+) -> Bool {
+  self.search_enabled
+}
+
+///|
+pub impl @posoco.SessionPort for HawdbSessionStore with fn search(
+  self,
+  query~ : String,
+  exclude_session_id? : String,
+  top_k? : Int32,
+) -> Array[@posoco.SessionSearchHit] raise @posoco.SessionError {
+  if !self.search_enabled {
+    raise @posoco.SessionError::Unsupported(
+      "SessionPort::search is disabled on this HawdbSessionStore",
+    )
+  }
+  let phrase = query.trim().to_lower().to_owned()
+  let terms = hawdb_query_terms(phrase)
+  if terms.is_empty() {
+    return []
+  }
+  let limit = match top_k {
+    Some(n) if n <= 0 => return []
+    Some(n) => n
+    None => 5
+  }
+  let sessions = self.list()
+  let scored : Array[(Int32, @posoco.SessionSearchHit)] = []
+  for item in sessions {
+    match exclude_session_id {
+      Some(excl) if excl == item.id => continue
+      _ => ()
+    }
+    let rows = match
+      self.db.query_sql(
+        "SELECT seq, document FROM posoco_hawdb_messages WHERE id = $1 ORDER BY seq",
+        [@hawdb.Value::Text(item.id)],
+      ) {
+      Ok(r) => r
+      Err(error) => raise @posoco.SessionError::Load(error.describe())
+    }
+    let mut best_score = 0
+    let mut best_seq = 0
+    let mut best_snippet = ""
+    for i in 0..<rows.rows.length() {
+      match (rows.get(i, "seq"), rows.get(i, "document")) {
+        (Some(@hawdb.Value::Int(seq)), Some(@hawdb.Value::Text(doc))) =>
+          match hawdb_decode_message(doc) {
+            Ok(msg) => {
+              let plain = hawdb_extract_message_text(msg)
+              let score = hawdb_score_text(plain.to_lower(), phrase, terms)
+              if score > best_score {
+                best_score = score
+                best_seq = seq.to_int()
+                best_snippet = hawdb_excerpt(plain, 280)
+              }
+            }
+            Err(_) => ()
+          }
+        _ => ()
+      }
+    }
+    if best_score > 0 {
+      scored.push(
+        (
+          best_score,
+          {
+            session_id: item.id,
+            message_index: best_seq,
+            snippet: best_snippet,
+          },
+        ),
+      )
+    }
+  }
+  scored.sort_by(fn(a, b) {
+    if a.0 != b.0 {
+      b.0.compare(a.0)
+    } else {
+      b.1.session_id.compare(a.1.session_id)
+    }
+  })
+  let out : Array[@posoco.SessionSearchHit] = []
+  let max_out = if scored.length() < limit { scored.length() } else { limit }
+  for i in 0..<max_out {
+    out.push(scored[i].1)
+  }
+  out
+}
+
+///|
+pub impl @posoco.SessionPort for HawdbSessionStore with fn read_range(
+  self,
+  id : String,
+  from_index : Int32,
+  limit : Int32,
+) -> @posoco.SessionSlice raise @posoco.SessionError {
+  match HawdbSessionStore::check_id(id) {
+    Ok(_) => ()
+    Err(reason) => raise @posoco.SessionError::Load(reason)
+  }
+  let result = self.db.with_read_transaction(fn(tx) {
+    match hawdb_read_slice(tx, id, from_index, limit, self.cwd) {
+      Ok(slice) => Ok(slice)
+      Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+    }
+  })
+  match result {
+    Ok(slice) => slice
+    Err(error) => raise @posoco.SessionError::Load(error.describe())
   }
 }

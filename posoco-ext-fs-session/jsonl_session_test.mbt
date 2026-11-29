@@ -759,3 +759,50 @@ test "serde: malformed v2 payload never falls back to lossy legacy" {
     _ => fail("malformed v2 outcome must fail load")
   }
 }
+
+///|
+async test "io[native]: SessionPort::delete removes file idempotently and updates list" {
+  let root = fresh_root("delete")
+  let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(root)
+  let msg = @posoco.Message::UserMessage(content=[@posoco.Content::Text("bye")])
+  store.save("sess_del_1", @posoco.Session::{
+    messages: [msg],
+    metadata: Map::from_array([("name", Json::string("First"))]),
+  }) catch {
+    e => fail("save 1 failed: \{e}")
+  }
+  store.save("sess_del_2", @posoco.Session::{
+    messages: [msg],
+    metadata: Map::from_array([("name", Json::string("Second"))]),
+  }) catch {
+    e => fail("save 2 failed: \{e}")
+  }
+  let before = @posoco.SessionPort::list(store) catch {
+    e => fail("list before delete failed: \{e}")
+  }
+  assert_eq(before.length(), 2)
+  assert_eq(before[0].id, "sess_del_2")
+  @posoco.SessionPort::delete(store, "sess_del_1") catch {
+    e => fail("delete failed: \{e}")
+  }
+  // Idempotent on missing file
+  @posoco.SessionPort::delete(store, "sess_del_1") catch {
+    e => fail("second delete should be idempotent: \{e}")
+  }
+  let after = @posoco.SessionPort::list(store) catch {
+    e => fail("list after delete failed: \{e}")
+  }
+  assert_eq(after.length(), 1)
+  assert_eq(after[0].id, "sess_del_2")
+  let loaded = store.load("sess_del_1") catch {
+    e => fail("load after delete should return empty: \{e}")
+  }
+  assert_eq(loaded.messages.length(), 0)
+  // Invalid id raises SessionError::Save
+  let bad : Result[Unit, @posoco.SessionError] = Ok(
+    @posoco.SessionPort::delete(store, "../escape"),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad is Err(@posoco.SessionError::Save(_)))
+}

@@ -183,6 +183,55 @@ pub extend JsonlSessionStore with @posoco.SessionPort::{
   load,
   truncate,
   checkpoint,
+  delete,
+  list,
+}
+
+///|
+/// SessionPort::delete — remove the session JSONL file from disk.
+/// Missing files succeed idempotently; invalid session ids raise SessionError::Save.
+pub impl @posoco.SessionPort for JsonlSessionStore with fn delete(
+  self,
+  id : String,
+) -> Unit raise @posoco.SessionError {
+  let path = save_session_path(self.root_dir, id)
+  if @xfs.path_exists(path) {
+    @xfs.remove_file(path) catch {
+      e =>
+        raise @posoco.SessionError::Save(
+          "jsonl: failed to delete " + path + ": " + xfs_error_detail(e),
+        )
+    }
+  }
+  if self.current_id == Some(id) {
+    self.current_id = None
+  }
+  if self.written_session_id == Some(id) {
+    self.written_session_id = None
+  }
+}
+
+///|
+/// SessionPort::list — list persisted session headers (newest first by id).
+pub impl @posoco.SessionPort for JsonlSessionStore with fn list(
+  self,
+  limit? : Int32,
+) -> Array[@posoco.SessionItem] raise @posoco.SessionError {
+  let ids = self.list_ids()
+  let max_count = match limit {
+    Some(n) if n < 0 => 0
+    Some(n) => n
+    None => ids.length()
+  }
+  let items : Array[@posoco.SessionItem] = []
+  let mut idx = ids.length() - 1
+  while idx >= 0 && items.length() < max_count {
+    let id = ids[idx]
+    let session = self.load(id)
+    items.push({ id, metadata: session.metadata })
+    idx = idx - 1
+  }
+  items
 }
 
 ///|

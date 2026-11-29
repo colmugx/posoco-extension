@@ -309,3 +309,33 @@ async test "io[js]: v2 selection survives append metadata rewrite" {
     Some(second),
   )
 }
+
+///|
+async test "io[js]: SessionPort::delete removes file idempotently and updates list" {
+  if !js_bun_available() {
+    return
+  }
+  let root = "/tmp/posoco-fs-session-js-delete-" + js_now_ms().to_string()
+  let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(root)
+  let msg = @posoco.Message::UserMessage(content=[@posoco.Content::Text("bye")])
+  store.save("sess_del_1", @posoco.Session::{
+    messages: [msg],
+    metadata: Map::from_array([("name", Json::string("First"))]),
+  }) catch {
+    e => fail("save failed: \{e}")
+  }
+  @posoco.SessionPort::delete(store, "sess_del_1") catch {
+    e => fail("delete failed: \{e}")
+  }
+  @posoco.SessionPort::delete(store, "sess_del_1") catch {
+    e => fail("second delete should be idempotent: \{e}")
+  }
+  let remaining = @posoco.SessionPort::list(store) catch {
+    e => fail("list failed: \{e}")
+  }
+  assert_eq(remaining.length(), 0)
+  let loaded = store.load("sess_del_1") catch {
+    e => fail("load after delete failed: \{e}")
+  }
+  assert_eq(loaded.messages.length(), 0)
+}
