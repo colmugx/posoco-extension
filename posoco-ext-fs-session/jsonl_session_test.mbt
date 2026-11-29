@@ -383,6 +383,14 @@ test "serde: malformed terminated final line is still corruption" {
   }
 }
 
+///|
+test "serde: a blank tail does not make the preceding malformed line recoverable" {
+  match @posoco-ext-fs-session.session_from_jsonl("{}\n{broken\n \t") {
+    Err(@posoco.SessionError::Load(_)) => ()
+    _ => fail("expected Load error for newline-terminated corruption")
+  }
+}
+
 // Native IO tests (async, use @fs.tmpdir for unique scratch dirs)
 
 ///|

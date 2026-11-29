@@ -66,68 +66,23 @@ pub fn JsonlSessionStore::JsonlSessionStore(
 }
 
 ///|
-fn xfs_error_detail(error : @xfs.IOError) -> String {
-  match error {
-    @xfs.IOError::IOError(detail) => detail
-  }
-}
-
-///|
-/// root_dir may be a nested path (e.g. `<home>/.cetas/sessions/--proj--`);
-/// @xfs.create_dir is single-level on native, so missing parents are created
-/// with the recursive mkdir from moonbitlang/core/async/fs.
 async fn JsonlSessionStore::ensure_root_dir(
   self : JsonlSessionStore,
 ) -> Unit raise @posoco.SessionError {
-  if @xfs.path_exists(self.root_dir) {
-    let root_is_dir : Bool = @xfs.is_dir(self.root_dir) catch {
-      e =>
-        raise @posoco.SessionError::Save(
-          "jsonl: failed to inspect session root " +
-          self.root_dir +
-          ": " +
-          xfs_error_detail(e),
-        )
-    }
-    if !root_is_dir {
+  @fs.mkdir(self.root_dir, recursive=true, allow_existing=true) catch {
+    e =>
       raise @posoco.SessionError::Save(
-        "jsonl: session root is not a directory " + self.root_dir,
+        "jsonl: failed to create root " + self.root_dir + ": " + e.to_string(),
       )
-    }
-  } else {
-    @fs.mkdir(self.root_dir, recursive=true) catch {
-      e =>
-        raise @posoco.SessionError::Save(
-          "jsonl: failed to create root " + self.root_dir + ": " + e.to_string(),
-        )
-    }
   }
 }
 
 ///|
-/// Directory entries of root_dir (native): an empty list when the root does
-/// not exist; a non-directory root is a load-side defect.
 async fn JsonlSessionStore::raw_dir_entries(
   self : JsonlSessionStore,
 ) -> Array[String] raise @posoco.SessionError {
-  if !@xfs.path_exists(self.root_dir) {
-    return []
-  }
-  let root_is_dir : Bool = @xfs.is_dir(self.root_dir) catch {
-    e =>
-      raise @posoco.SessionError::Load(
-        "jsonl: failed to inspect session root " +
-        self.root_dir +
-        ": " +
-        xfs_error_detail(e),
-      )
-  }
-  if !root_is_dir {
-    raise @posoco.SessionError::Load(
-      "jsonl: session root is not a directory " + self.root_dir,
-    )
-  }
   @fs.readdir(self.root_dir, include_hidden=false) catch {
+    @os_error.OsError(NotFound, ..) => []
     e =>
       raise @posoco.SessionError::Load(
         "jsonl: failed to list " + self.root_dir + ": " + e.to_string(),
@@ -157,71 +112,21 @@ async fn read_journal(path : String) -> String? raise @posoco.SessionError {
       )
   }
   defer file.close()
-  let text = @utf8.decode(file.read_all()[:]) catch {
+  let bytes = file.read_all() catch {
     e =>
       raise @posoco.SessionError::Load(
-        "jsonl: failed to read " + path + ": " + e.to_string(),
+        "jsonl: failed to read " + path + ": " + @debug.Repr(e).to_string(),
       )
   }
-  Some(text)
+  Some(decode_journal_bytes(path, bytes))
 }
 
 ///|
-pub extend JsonlSessionStore with @posoco.SessionPort::{
-  save,
-  append_messages,
-  load,
-  truncate,
-  checkpoint,
-  delete,
-  list,
-}
-
-///|
-/// SessionPort::delete — remove the session JSONL file from disk.
-/// Missing files succeed idempotently; invalid session ids raise SessionError::Save.
-pub impl @posoco.SessionPort for JsonlSessionStore with fn delete(
-  self,
-  id : String,
-) -> Unit raise @posoco.SessionError {
-  let path = save_session_path(self.root_dir, id)
-  if @xfs.path_exists(path) {
-    @xfs.remove_file(path) catch {
-      e =>
-        raise @posoco.SessionError::Save(
-          "jsonl: failed to delete " + path + ": " + xfs_error_detail(e),
-        )
-    }
-  }
-  if self.current_id == Some(id) {
-    self.current_id = None
-  }
-  if self.written_session_id == Some(id) {
-    self.written_session_id = None
-  }
-}
-
-///|
-/// SessionPort::list — list persisted session headers (newest first by id).
-pub impl @posoco.SessionPort for JsonlSessionStore with fn list(
-  self,
-  limit? : Int32,
-) -> Array[@posoco.SessionItem] raise @posoco.SessionError {
-  let ids = self.list_ids()
-  let max_count = match limit {
-    Some(n) if n < 0 => 0
-    Some(n) => n
-    None => ids.length()
-  }
-  let items : Array[@posoco.SessionItem] = []
-  let mut idx = ids.length() - 1
-  while idx >= 0 && items.length() < max_count {
-    let id = ids[idx]
-    let session = self.load(id)
-    items.push({ id, metadata: session.metadata })
-    idx = idx - 1
-  }
-  items
+fn journal_stamp(path : String) -> String? {
+  // Failure to verify a stamp disables the append fast path.
+  let size = @xfs.file_size(path) catch { _ => return None }
+  let ctime = @xfs.ctime(path) catch { _ => return None }
+  Some("\{size}:\{ctime.sec()}:\{ctime.nsec()}")
 }
 
 ///|

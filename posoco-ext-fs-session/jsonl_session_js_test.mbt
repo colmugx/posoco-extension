@@ -312,10 +312,8 @@ async test "io[js]: v2 selection survives append metadata rewrite" {
 
 ///|
 async test "io[js]: SessionPort::delete removes file idempotently and updates list" {
-  if !js_bun_available() {
-    return
-  }
-  let root = "/tmp/posoco-fs-session-js-delete-" + js_now_ms().to_string()
+  let root = js_test_mkdtemp(js_test_tmpdir() + "/posoco-fs-session-js-delete-")
+  defer js_test_rm_tree(js_test_rm, root)
   let store = @posoco-ext-fs-session.JsonlSessionStore::JsonlSessionStore(root)
   let msg = @posoco.Message::UserMessage(content=[@posoco.Content::Text("bye")])
   store.save("sess_del_1", @posoco.Session::{
@@ -338,4 +336,47 @@ async test "io[js]: SessionPort::delete removes file idempotently and updates li
     e => fail("load after delete failed: \{e}")
   }
   assert_eq(loaded.messages.length(), 0)
+}
+
+///|
+#module("node:fs")
+extern "js" fn js_test_write_bytes(path : String, bytes : Bytes) -> Unit = "writeFileSync"
+
+///|
+async test "io[js]: checkpoint recovers a partial UTF-8 tail but rejects complete corruption" {
+  let root = js_test_mkdtemp(js_test_tmpdir() + "/posoco-fs-session-js-torn-")
+  defer js_test_rm_tree(js_test_rm, root)
+  let store = @posoco-ext-fs-session.JsonlSessionStore(root)
+  let path = @posoco-ext-fs-session.jsonl_session_path(root, "s")
+  let first : @posoco.Message = UserMessage(content=[Text("first")])
+  let second : @posoco.Message = UserMessage(content=[Text("第二条")])
+  let clean = @posoco-ext-fs-session.session_to_jsonl({
+    messages: [first],
+    metadata: Map([("old", Json::boolean(true))]),
+  })
+  let torn = @utf8.encode(clean + "{\"text\":\"") + b"\xe4\xb8"
+  js_test_write_bytes(path, torn)
+  store.checkpoint("s", {
+    from_index: 1,
+    messages: [second],
+    metadata: Some(Map([])),
+  })
+  let reopened = @posoco-ext-fs-session.JsonlSessionStore(root)
+  let loaded = reopened.load("s")
+  assert_eq(loaded.messages, [first, second])
+  assert_true(loaded.metadata.is_empty())
+  let corrupt = torn + b"\n"
+  js_test_write_bytes(path, corrupt)
+  let result : Result[Unit, @posoco.SessionError] = Ok(
+    reopened.checkpoint("s", {
+      from_index: 1,
+      messages: [second],
+      metadata: None,
+    }),
+  ) catch {
+    error => Err(error)
+  }
+  guard result is Err(@posoco.SessionError::Load(_)) else {
+    fail("expected a complete corrupt record to fail")
+  }
 }

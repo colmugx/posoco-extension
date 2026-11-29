@@ -79,7 +79,7 @@ fn JsonlSessionStore::unlock_write(_self : JsonlSessionStore) -> Unit {
 
 ///|
 #module("node:fs")
-extern "js" fn fs_read_text_sync(path : String, encoding : String) -> String = "readFileSync"
+extern "js" fn fs_read_bytes_sync(path : String) -> Bytes = "readFileSync"
 
 ///|
 #module("node:fs")
@@ -87,45 +87,11 @@ extern "js" fn fs_mkdir_sync(path : String, options : Bool) -> Unit = "mkdirSync
 
 ///|
 #module("node:fs")
-extern "js" fn fs_mkdir_sync(path : String, recursive : Bool) -> Unit = "mkdirSync"
-
-///|
-#module("node:fs")
-extern "js" fn fs_append_file_sync(path : String, data : String) -> Unit = "appendFileSync"
-
-///|
-#module("node:fs")
 extern "js" fn fs_unlink_sync(path : String) -> Unit = "unlinkSync"
 
 ///|
-/// Opaque ok/content results: "" cannot double as a failure sentinel
-/// (empty session files are valid content).
-#external
-priv type JsTextResult
-
-///|
-#external
-priv type JsWriteResult
-
-///|
-extern "js" fn JsTextResult::is_ok(self : Self) -> Bool =
-  #| (res) => res.ok
-
-///|
-extern "js" fn JsTextResult::content(self : Self) -> String =
-  #| (res) => res.content
-
-///|
-extern "js" fn JsWriteResult::is_ok(self : Self) -> Bool =
-  #| (res) => res.ok
-
-///|
-extern "js" fn JsWriteResult::content(self : Self) -> String =
-  #| (res) => res.content
-
-///|
-extern "js" fn js_read_text_ffi(
-  read_text : (String, String) -> String,
+#module("node:fs")
+extern "js" fn fs_open_sync(
   path : String,
   flags : String,
   mode : Int32,
@@ -145,10 +111,6 @@ extern "js" fn fs_rename_sync(from : String, to_ : String) -> Unit = "renameSync
 
 ///|
 #module("node:fs")
-extern "js" fn fs_unlink_sync(path : String) -> Unit = "unlinkSync"
-
-///|
-#module("node:fs")
 extern "js" fn fs_stat_sync(path : String, options : Bool) -> Json = "statSync"
 
 ///|
@@ -164,20 +126,24 @@ extern "js" fn JsJournalResult::text(self : Self) -> String =
   #| (res) => res.text
 
 ///|
+extern "js" fn JsJournalResult::bytes(self : Self) -> Bytes =
+  #| (res) => res.bytes
+
+///|
 extern "js" fn js_read_journal(
-  read : (String, String) -> String,
+  read : (String) -> Bytes,
   path : String,
 ) -> JsJournalResult =
   #| (read, path) => {
-  #|   try { return { code: 0, text: read(path, "utf8") }; }
+  #|   try { return { code: 0, bytes: read(path) }; }
   #|   catch (error) { return { code: error?.code === "ENOENT" ? 1 : 2, text: String(error) }; }
   #| }
 
 ///|
 fn read_journal(path : String) -> String? raise @posoco.SessionError {
-  let res = js_read_journal(fs_read_text_sync, path)
+  let res = js_read_journal(fs_read_bytes_sync, path)
   match res.code() {
-    0 => Some(res.text())
+    0 => Some(decode_journal_bytes(path, res.bytes()))
     1 => None
     _ =>
       raise @posoco.SessionError::Load(
@@ -291,247 +257,11 @@ extern "js" fn fs_append_sync(path : String, text : String) -> Unit = "appendFil
 fn append_journal(
   path : String,
   data : String,
-) -> JsWriteResult =
-  #| (appendFile, path, data) => {
-  #|   try { appendFile(path, data); return { ok: true, content: "" }; }
-  #|   catch (error) { return { ok: false, content: String(error?.message ?? error) }; }
-  #| }
-
-///|
-extern "js" fn js_unlink_file_ffi(
-  unlink_file : (String) -> Unit,
-  path : String,
-) -> JsWriteResult =
-  #| (unlinkFile, path) => {
-  #|   try { unlinkFile(path); return { ok: true, content: "" }; }
-  #|   catch (error) {
-  #|     if (error && error.code === "ENOENT") {
-  #|       return { ok: true, content: "" };
-  #|     }
-  #|     return { ok: false, content: String(error?.message ?? error) };
-  #|   }
-  #| }
-
-///|
-fn js_load_session_path(
-  root_dir : String,
-  id : String,
-) -> String raise @posoco.SessionError {
-  match validate_session_id(id) {
-    Ok(_) => jsonl_session_path(root_dir, id)
-    Err(reason) => raise @posoco.SessionError::Load("jsonl[js]: " + reason)
-  }
-}
-
-///|
-fn js_save_session_path(
-  root_dir : String,
-  id : String,
-) -> String raise @posoco.SessionError {
-  match validate_session_id(id) {
-    Ok(_) => jsonl_session_path(root_dir, id)
-    Err(reason) => raise @posoco.SessionError::Save("jsonl[js]: " + reason)
-  }
-}
-
-///|
-pub impl @posoco.SessionPort for JsonlSessionStore with fn load(
-  self,
-  id : String,
-) -> @posoco.Session raise @posoco.SessionError {
-  let path = js_load_session_path(self.root_dir, id)
-  if !fs_exists_sync(path) {
-    return @posoco.Session::{ messages: [], metadata: Map::from_array([]), }
-  }
-  let res = js_read_text_ffi(fs_read_text_sync, path)
-  if !res.is_ok() {
-    raise @posoco.SessionError::Load(
-      "jsonl[js]: readFileSync failed for " + path + ": " + res.content(),
-    )
-  }
-  match session_from_jsonl(res.content()) {
-    Ok(s) => s
-    Err(e) => raise e
-  }
-}
-
-///|
-pub impl @posoco.SessionPort for JsonlSessionStore with fn save(
-  self,
-  id : String,
-  session : @posoco.Session,
 ) -> Unit raise @posoco.SessionError {
-  let error = js_append_journal(fs_append_sync, path, text)
+  let error = js_append_journal(fs_append_sync, path, data)
   if error != "" {
     raise @posoco.SessionError::Save(
       "jsonl: failed to append to " + path + ": " + error,
     )
   }
-  self.publish_session_status(id)
-  self.current_id = Some(id)
-  self.mark_selection_written(self.observed_selection)
-  self.written_session_id = Some(id)
-}
-
-///|
-/// A missing file gets a full JSONL write (metadata + messages) so the first
-/// append behaves like a save; an existing file only receives the new message
-/// lines. A selection change since the last persist is recorded by rewriting
-/// only the metadata line; unchanged selections keep the pure-append fast
-/// path.
-pub impl @posoco.SessionPort for JsonlSessionStore with fn append_messages(
-  self,
-  id : String,
-  from_index : Int32,
-  messages : ArrayView[@posoco.Message],
-) -> Unit raise @posoco.SessionError {
-  let _ = from_index
-  self.capture_selection()
-  let path = js_save_session_path(self.root_dir, id)
-  if !fs_exists_sync(path) {
-    let session : @posoco.Session = {
-      messages: messages.to_owned(),
-      metadata: metadata_with_observed_selection_v2(
-        metadata_with_selection(
-          metadata_with_cwd(Map::from_array([]), self.cwd),
-          self.observed_selection,
-        ),
-        self.observed_selection_v2,
-      ),
-    }
-    let res = js_write_file_ffi(
-      fs_mkdir_sync,
-      fs_write_file_sync,
-      self.root_dir,
-      path,
-      session_to_jsonl(session),
-    )
-    if !res.is_ok() {
-      raise @posoco.SessionError::Save(
-        "jsonl[js]: write failed for " + path + ": " + res.content(),
-      )
-    }
-    self.publish_session_status(id)
-    self.current_id = Some(id)
-    self.mark_selection_written(self.observed_selection)
-    self.written_session_id = Some(id)
-    return
-  }
-  let mut metadata_written = true
-  if self.written_session_id != Some(id) ||
-    self.observed_selection != self.written_selection ||
-    self.observed_selection_v2 != self.written_selection_v2 {
-    metadata_written = self.refresh_metadata_selection(path)
-  }
-  // Each line is prefixed with \n to terminate the previous line.
-  let buf = StringBuilder()
-  for msg in messages {
-    buf.write_char('\n')
-    buf.write_string(message_to_json(msg).stringify())
-  }
-  let res = js_append_file_ffi(fs_append_file_sync, path, buf.to_string())
-  if !res.is_ok() {
-    raise @posoco.SessionError::Save(
-      "jsonl[js]: appendFile failed for " + path + ": " + res.content(),
-    )
-  }
-  self.publish_session_status(id)
-  self.current_id = Some(id)
-  if metadata_written {
-    self.mark_selection_written(self.observed_selection)
-    self.written_session_id = Some(id)
-  } else {
-    self.written_session_id = None
-  }
-}
-
-///|
-/// Best-effort metadata-line rewrite for the append fast path: records a
-/// freshly observed selection without disturbing appended history. I/O
-/// failures are swallowed — the next full save heals the file, and the
-/// caller marks the selection written only after the append itself succeeds.
-fn JsonlSessionStore::refresh_metadata_selection(
-  self : JsonlSessionStore,
-  path : String,
-) -> Bool noraise {
-  let res = js_read_text_ffi(fs_read_text_sync, path)
-  if !res.is_ok() {
-    return false
-  }
-  let content = res.content()
-  let updated_legacy = rewrite_metadata_line(content, self.observed_selection).unwrap_or(
-    content,
-  )
-  let updated = rewrite_metadata_line_v2(
-    updated_legacy,
-    self.observed_selection_v2,
-  ).unwrap_or(updated_legacy)
-  if updated != content {
-    let write_res = js_write_file_ffi(
-      fs_mkdir_sync,
-      fs_write_file_sync,
-      self.root_dir,
-      path,
-      updated,
-    )
-    if !write_res.is_ok() {
-      return false
-    }
-  }
-  true
-}
-
-///|
-/// SessionPort::delete — unlink the session JSONL file (idempotent on ENOENT).
-pub impl @posoco.SessionPort for JsonlSessionStore with fn delete(
-  self,
-  id : String,
-) -> Unit raise @posoco.SessionError {
-  let path = js_save_session_path(self.root_dir, id)
-  let res = js_unlink_file_ffi(fs_unlink_sync, path)
-  if !res.is_ok() {
-    raise @posoco.SessionError::Save(
-      "jsonl[js]: unlink failed for " + path + ": " + res.content(),
-    )
-  }
-  if self.current_id == Some(id) {
-    self.current_id = None
-  }
-  if self.written_session_id == Some(id) {
-    self.written_session_id = None
-  }
-}
-
-///|
-/// SessionPort::list — list persisted session headers (newest first by id).
-pub impl @posoco.SessionPort for JsonlSessionStore with fn list(
-  self,
-  limit? : Int32,
-) -> Array[@posoco.SessionItem] raise @posoco.SessionError {
-  let ids = self.list_ids()
-  let max_count = match limit {
-    Some(n) if n < 0 => 0
-    Some(n) => n
-    None => ids.length()
-  }
-  let items : Array[@posoco.SessionItem] = []
-  let mut idx = ids.length() - 1
-  while idx >= 0 && items.length() < max_count {
-    let id = ids[idx]
-    let session = self.load(id)
-    items.push({ id, metadata: session.metadata })
-    idx = idx - 1
-  }
-  items
-}
-
-///|
-pub extend JsonlSessionStore with @posoco.SessionPort::{
-  checkpoint,
-  save,
-  append_messages,
-  load,
-  truncate,
-  delete,
-  list,
 }

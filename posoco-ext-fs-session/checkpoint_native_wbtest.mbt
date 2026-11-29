@@ -63,6 +63,19 @@ async test "checkpoint recovers torn and unterminated journals without appending
       [checkpoint_user("old"), checkpoint_user("new")],
     )
   }
+  @xfs.write_bytes_to_file(
+    path,
+    @utf8.encode(clean + "{\"text\":\"") + b"\xe4\xb8",
+  )
+  store.checkpoint("s", {
+    from_index: 1,
+    messages: [checkpoint_user("recovered")],
+    metadata: None,
+  })
+  assert_eq(store.load("s").messages, [
+    checkpoint_user("old"),
+    checkpoint_user("recovered"),
+  ])
   let corrupt = clean + "{broken\n"
   @xfs.write_string_to_file(path, corrupt)
   let result : Result[Unit, @posoco.SessionError] = Ok(

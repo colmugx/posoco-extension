@@ -414,6 +414,38 @@ pub fn session_to_jsonl(session : @posoco.Session) -> String {
 }
 
 ///|
+fn decode_journal_bytes(
+  path : String,
+  bytes : Bytes,
+) -> String raise @posoco.SessionError {
+  @utf8.decode(bytes[:]) catch {
+    error => {
+      // Only an unterminated record after the header can be a torn UTF-8 write.
+      if bytes.rev_find(b"\n"[:]) is Some(last) && last + 1 < bytes.length() {
+        let prefix = @utf8.decode(bytes[:last + 1]) catch {
+          e =>
+            raise @posoco.SessionError::Load(
+              "jsonl: invalid UTF-8 in " +
+              path +
+              ": " +
+              @debug.Repr(e).to_string(),
+            )
+        }
+        if !prefix.trim().is_empty() {
+          return prefix
+        }
+      }
+      raise @posoco.SessionError::Load(
+        "jsonl: invalid UTF-8 in " +
+        path +
+        ": " +
+        @debug.Repr(error).to_string(),
+      )
+    }
+  }
+}
+
+///|
 /// Parse a JSONL string back to a `Session`.
 ///
 /// Rules:
@@ -431,20 +463,18 @@ pub fn session_to_jsonl(session : @posoco.Session) -> String {
 pub fn session_from_jsonl(
   content : String,
 ) -> Result[@posoco.Session, @posoco.SessionError] {
-  let terminated = content.has_suffix("\n")
-  // String::split returns Iter[StringView]; collect non-empty lines.
-  let non_empty : Array[String] = []
-  for line in content.split("\n") {
-    let trimmed = line.trim(chars=" \t\r")
-    if trimmed.length() > 0 {
-      non_empty.push(line.to_owned())
+  let lines = content.split("\n").to_array()
+  let non_empty : Array[(Int32, StringView)] = []
+  for i, line in lines {
+    if !line.trim(chars=" \t\r").is_empty() {
+      non_empty.push((i, line))
     }
   }
   if non_empty.is_empty() {
     return Ok(@posoco.Session::{ messages: [], metadata: Map::from_array([]), })
   }
   // First non-empty line: metadata object. `@json.parse` raises ParseError.
-  let metadata_parse : Result[Json, Error] = Ok(@json.parse(non_empty[0])) catch {
+  let metadata_parse : Result[Json, Error] = Ok(@json.parse(non_empty[0].1)) catch {
     e => Err(e)
   }
   let metadata : Map[String, Json] = match metadata_parse {
@@ -460,14 +490,14 @@ pub fn session_from_jsonl(
   }
   let messages : Array[@posoco.Message] = []
   for i = 1; i < non_empty.length(); i = i + 1 {
-    let line = non_empty[i]
+    let (physical, line) = non_empty[i]
     let json_parse : Result[Json, Error] = Ok(@json.parse(line)) catch {
       e => Err(e)
     }
     let json = match json_parse {
       Ok(j) => j
       Err(e) =>
-        if i == non_empty.length() - 1 && !terminated {
+        if physical == lines.length() - 1 {
           return Ok(@posoco.Session::{ messages, metadata, })
         } else {
           return Err(
@@ -480,12 +510,12 @@ pub fn session_from_jsonl(
     match message_from_json(json) {
       Some(msg) => messages.push(msg)
       None =>
-        if i == non_empty.length() - 1 && !terminated {
+        if physical == lines.length() - 1 {
           return Ok(@posoco.Session::{ messages, metadata, })
         } else {
           return Err(
             @posoco.SessionError::Load(
-              "jsonl: malformed message at line \{i + 1}",
+              "jsonl: malformed message at line \{physical + 1}",
             ),
           )
         }

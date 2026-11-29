@@ -8,26 +8,12 @@ pub extend JsonlSessionStore with @posoco.SessionPort::{
 }
 
 ///|
-/// Keep these operations in the same journal namespace as load and save.
-fn managed_journal_path(root : String, id : String) -> Result[String, String] {
-  if id.contains("\u0000") {
-    return Err("session id must not contain a NUL character")
-  }
-  validate_session_id(id).map(fn(_) { jsonl_session_path(root, id) })
-}
-
-///|
 pub impl @posoco.SessionPort for JsonlSessionStore with fn read_range(
   self,
   id : String,
   from_index : Int32,
   limit : Int32,
 ) -> @posoco.SessionSlice raise @posoco.SessionError {
-  if id.contains("\u0000") {
-    raise @posoco.SessionError::Load(
-      "jsonl: session id must not contain a NUL character",
-    )
-  }
   let session = self.load(id)
   let total = session.messages.length()
   let start = from_index.max(0).min(total)
@@ -42,6 +28,8 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn read_range(
 ///|
 /// Read the first non-empty line, not the transcript. Use the same metadata
 /// parser as load, including its empty-file and non-object-header semantics.
+/// Newest first: `list_ids` sorts ascending, so walk it backwards and stop at
+/// the limit — the same order `SessionPort::list` promises on every store.
 pub impl @posoco.SessionPort for JsonlSessionStore with fn list(
   self,
   limit? : Int32,
@@ -51,15 +39,16 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn list(
   if cap <= 0 {
     return items
   }
-  for id in self.list_ids() {
+  let ids = self.list_ids()
+  let mut idx = ids.length() - 1
+  while idx >= 0 && items.length() < cap {
+    let id = ids[idx]
+    idx -= 1
     let path = jsonl_session_path(self.root_dir, id)
     guard journal_kind(path) is Regular else { continue }
     guard read_journal_header(path) is Some(header) else { continue }
     let metadata = decode_journal(header).metadata
     items.push({ id, metadata, })
-    if items.length() >= cap {
-      break
-    }
   }
   items
 }
@@ -70,10 +59,7 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn delete(
   self,
   id : String,
 ) -> Unit raise @posoco.SessionError {
-  let path = match managed_journal_path(self.root_dir, id) {
-    Ok(path) => path
-    Err(reason) => raise @posoco.SessionError::Save("jsonl: " + reason)
-  }
+  let path = journal_path(self.root_dir, id, write=true)
   self.lock_write()
   defer self.unlock_write()
   let kind = journal_kind(path) catch {

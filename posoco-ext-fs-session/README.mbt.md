@@ -8,7 +8,7 @@ per session under a root directory.
 
 | Port | Contribution |
 |------|--------------|
-| `SessionPort` | `load` / `save` / `append_messages`, async, raising typed `SessionError` values |
+| `SessionPort` | `load`, `save`, `append_messages`, `checkpoint`, `truncate`, `fork`, `list`, `delete`, `search`, `read_range` |
 | `Extension` | composes into `Agent(exts=[...])` as a session extension |
 
 ## Usage
@@ -24,24 +24,23 @@ moon add colmugx/posoco-ext-fs-session
 let store = @fs_session.JsonlSessionStore(home + "/.cetas/sessions")
 
 ///|
-let agent = @posoco.Agent(exts=[store, ..other_extensions], config~)
+let agent = @posoco.Agent(
+  exts=[store, ..other_extensions],
+  config~,
+  events=@posoco.EventSystem(),
+)
 ```
 
 ## File format
 
 The first line is the session metadata object; every following line is one
-message. Output always ends with `\n`, so a full rewrite is a single write
-call. Image content is written with kernel field names (`media_type`/`data`);
-the reader also accepts the legacy `url`/`mime` shape so older files keep
-loading.
+message. Records written by the store end with `\n`. Images use
+`media_type`/`data`; the reader also accepts the legacy `url`/`mime` shape.
 
 ## Target contract
 
-- **Native** implements the store with `moonbitlang/x/fs`.
-- **Bun/js** implements the same trait directly with Promise-based filesystem
-  APIs (`Bun.file` / `Bun.write` for load and full writes — writes
-  auto-create parent directories — and `fs.promises.appendFile` for
-  `append_messages` on an existing file).
+- **Native** uses MoonBit filesystem APIs.
+- **JS** uses `node:fs` and runs on Node and Bun.
 
 Both targets return an empty session when the requested file does not exist.
 Filesystem and codec failures remain observable as typed `SessionError`
@@ -56,6 +55,15 @@ character-lexicographically — clock-minted ids (`cetas-<ms>`) therefore sort
 chronologically. A missing root directory is an empty list, the same
 missing-means-empty rule `load` applies; entries that are not `<id>.jsonl`
 files or whose stem fails validation are ignored.
+
+`SessionPort::list(limit?)` reads only the metadata headers. `delete(id)`
+removes only the journal in this root and is a no-op if it is already absent;
+it never deletes host-owned companion files.
+
+`session_search` matches visible user and assistant text in this root, excluding
+the active session and synthetic context. Results use zero-based message indices
+for `session_read`, not physical line numbers. No cross-project scan or index is
+required.
 
 ## Session titles
 
@@ -78,24 +86,27 @@ manager type, provider name, model ID syntax, or upstream routing decision.
 
 The v2 owner is required during restoration: `selection_for_owner` refuses
 a mismatched owner even when the model ID happens to match. Existing legacy
-sessions remain readable. The historical bus-only recording path is retained
+sessions remain readable. The event-only recording path is retained
 for hosts that do not inject a control. An optional manual
 `observe_selection_v2` injection remains supported for existing callers.
 
-The append fast path also tracks the **journal ID**, not merely the last
-model value. A failed metadata rewrite remains pending for a later attempt;
-no session's model record is assumed to match a different journal.
+The append fast path verifies it is still writing the last committed journal
+and that no new model selection needs to be written.
 
 ## Model selection record
 
-When the store is composed with the shared `EventBus`, it subscribes to the
-ext-llm router's `model_selection` events and records the active slot id and
+When the store is composed with an event channel — the owner-bound `Events`
+capability passed as `JsonlSessionStore(events~)`, or the process default
+`EventSystem` registered before construction — it subscribes to the ext-llm
+router's `@kit_events.ModelSelection` events (filtered by the envelope's
+publisher namespace, `posoco_ext_llm`) and records the active slot id and
 explicit reasoning effort into the metadata line under
 `posoco.model_selection` (shape `{"slot_id": ..., "effort": ... | null}`).
 The record reflects the selection at the moment of the last persist — the
 model that produced the transcript's tail — so a switch that is never
-followed by a persist is not recorded. Stores composed without a bus never
-observe anything and never decorate, leaving legacy journals untouched.
+followed by a persist is not recorded. Stores composed without a channel never
+observe anything and never decorate, leaving journals written without a channel
+untouched.
 `summary()` projects the record as `model`/`effort` fields, and
 `model_selection_from_metadata()` reads it from an already-loaded session;
 hosts use these to restore the session's model on resume.
@@ -105,12 +116,14 @@ hosts use these to restore the session's model on resume.
 - **Session ids are filename stems** — validated at the storage boundary
   (`validate_session_id`): non-empty, no path separators, no `.`/`..`, so a
   caller cannot escape the root directory.
-- **`save`** rewrites the whole file; the root directory is created lazily
-  and must be a directory if it already exists.
-- **`append_messages`** appends only the new message lines to an existing
-  file; on first persistence for an id it writes a full JSONL file instead,
-  so the first append behaves like a save.
-- Malformed complete message lines abort the load loudly (`SessionError::Load`).
-  A malformed final physical line is ignored only when the file does not end
-  in `\n`, recovering the last complete checkpoint after a process dies
-  during an append.
+- **`checkpoint`** appends canonical messages and optionally replaces Agent
+  metadata in the same commit. A `None` metadata argument retains the existing
+  metadata. The store preserves the latest explicit `/name` and applies its cwd
+  and model-selection fields independently of the Agent snapshot.
+- **`save`**, `truncate`, and checkpoints that update both header and tail use
+  a same-directory replacement. A tail-only checkpoint can append directly to
+  an unchanged, verified journal. This is not a multi-writer protocol or a
+  power-loss durability guarantee.
+- Malformed complete lines fail with `SessionError::Load`. An unterminated
+  malformed final message is treated as a torn append; the next successful
+  write removes it before adding messages.

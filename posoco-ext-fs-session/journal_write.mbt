@@ -62,6 +62,8 @@ fn JsonlSessionStore::journal_metadata(
   self : JsonlSessionStore,
   requested : Map[String, Json],
   previous : Map[String, Json],
+  selection : (String, String?)?,
+  selection_v2 : SessionSelectionV2?,
 ) -> Map[String, Json] {
   let metadata = requested.copy()
   // A host rename and the last model selection may be newer than the Agent snapshot.
@@ -82,11 +84,8 @@ fn JsonlSessionStore::journal_metadata(
     }
   }
   metadata_with_observed_selection_v2(
-    metadata_with_selection(
-      metadata_with_cwd(metadata, self.cwd),
-      self.observed_selection,
-    ),
-    self.observed_selection_v2,
+    metadata_with_selection(metadata_with_cwd(metadata, self.cwd), selection),
+    selection_v2,
   )
 }
 
@@ -95,9 +94,12 @@ fn JsonlSessionStore::record_journal_write(
   self : JsonlSessionStore,
   id : String,
   path : String,
+  selection : (String, String?)?,
+  selection_v2 : SessionSelectionV2?,
 ) -> Unit {
   self.current_id = Some(id)
-  self.mark_selection_written(self.observed_selection)
+  self.written_selection = selection
+  self.written_selection_v2 = selection_v2
   self.written_session_id = Some(id)
   self.written_stamp = journal_stamp(path)
   self.publish_session_status(id)
@@ -119,10 +121,17 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn save(
   defer self.unlock_write()
   let previous = load_journal_header(path)
   self.capture_selection()
-  let metadata = self.journal_metadata(session.metadata, previous)
+  let selection = self.observed_selection
+  let selection_v2 = self.observed_selection_v2
+  let metadata = self.journal_metadata(
+    session.metadata,
+    previous,
+    selection,
+    selection_v2,
+  )
   self.ensure_root_dir()
   replace_journal(path, session_to_jsonl({ ..session, metadata, }))
-  self.record_journal_write(id, path)
+  self.record_journal_write(id, path, selection, selection_v2)
 }
 
 ///|
@@ -149,10 +158,12 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn checkpoint(
   self.lock_write()
   defer self.unlock_write()
   self.capture_selection()
+  let selection = self.observed_selection
+  let selection_v2 = self.observed_selection_v2
   if checkpoint.metadata is None &&
     self.written_session_id == Some(id) &&
-    self.observed_selection == self.written_selection &&
-    self.observed_selection_v2 == self.written_selection_v2 &&
+    selection == self.written_selection &&
+    selection_v2 == self.written_selection_v2 &&
     self.written_stamp is Some(stamp) &&
     journal_stamp(path) == Some(stamp) {
     let buf = StringBuilder()
@@ -169,6 +180,8 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn checkpoint(
     let metadata = self.journal_metadata(
       checkpoint.metadata.unwrap_or(session.metadata),
       session.metadata,
+      selection,
+      selection_v2,
     )
     for msg in checkpoint.messages {
       session.messages.push(msg)
@@ -176,7 +189,7 @@ pub impl @posoco.SessionPort for JsonlSessionStore with fn checkpoint(
     self.ensure_root_dir()
     replace_journal(path, session_to_jsonl({ ..session, metadata, }))
   }
-  self.record_journal_write(id, path)
+  self.record_journal_write(id, path, selection, selection_v2)
 }
 
 ///|
@@ -223,5 +236,4 @@ pub extend JsonlSessionStore with @posoco.SessionPort::{
   checkpoint,
   append_messages,
   truncate,
-  fork,
 }

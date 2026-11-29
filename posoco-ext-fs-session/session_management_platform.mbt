@@ -133,13 +133,13 @@ extern "js" fn journal_header_ffi(
   #|       let parts = [];
   #|       for (;;) {
   #|         const count = read(fd, buffer, 0, buffer.length, null);
-  #|         if (count === 0) return { code: 0, text: Buffer.concat(parts).toString("utf8") };
+  #|         if (count === 0) return { code: 0, bytes: Buffer.concat(parts) };
   #|         let start = 0;
   #|         for (let i = 0; i < count; i++) {
   #|           if (buffer[i] !== 10) continue;
   #|           parts.push(buffer.subarray(start, i));
-  #|           const line = Buffer.concat(parts).toString("utf8");
-  #|           if (/[^ \t\r]/.test(line)) return { code: 0, text: line };
+  #|           const line = Buffer.concat(parts);
+  #|           if (line.some(byte => byte !== 32 && byte !== 9 && byte !== 13)) return { code: 0, bytes: line };
   #|           parts = [];
   #|           start = i + 1;
   #|         }
@@ -167,7 +167,17 @@ fn read_journal_header(path : String) -> String? raise @posoco.SessionError {
   if res.code() == 1 {
     None
   } else {
-    Some(res.text())
+    Some(
+      @utf8.decode(res.bytes()[:]) catch {
+        e =>
+          raise @posoco.SessionError::Load(
+            "jsonl: invalid UTF-8 in header of " +
+            path +
+            ": " +
+            @debug.Repr(e).to_string(),
+          )
+      },
+    )
   }
 }
 

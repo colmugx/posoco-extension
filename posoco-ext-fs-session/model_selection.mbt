@@ -457,13 +457,3 @@ fn JsonlSessionStore::subscribe_model_selection(
     None => ()
   }
 }
-
-///|
-/// Record that the persisted metadata line now reflects `selection`.
-fn JsonlSessionStore::mark_selection_written(
-  self : JsonlSessionStore,
-  selection : (String, String?)?,
-) -> Unit {
-  self.written_selection = selection
-  self.written_selection_v2 = self.observed_selection_v2
-}
