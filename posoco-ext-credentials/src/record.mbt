@@ -1,14 +1,4 @@
 ///|
-/// record.mbt — Backend-neutral codec for the canonical tagged credential
-/// record.
-///
-/// Every `@oauth.ProviderCredentialStore` backend (files today, OS secret
-/// managers next) persists the same tagged JSON record; only the storage
-/// mechanism differs. Keeping the codec here guarantees all backends agree on
-/// the durable shape, and keeps the parsing semantics (typed error, never
-/// silent fallback) in one place.
-
-///|
 /// Encode a credential as the canonical tagged record string. The record
 /// carries an explicit method tag, so a provider which supports both OAuth
 /// and API keys has one durable source of truth across recomposition and
@@ -26,13 +16,34 @@ pub fn parse_provider_credential(
   json : Json,
   provider_id : String,
 ) -> @oauth.ProviderCredential raise @posoco.CompositionError {
+  parse_credential_shape(json, Some(provider_id))
+}
+
+///|
+fn record_schema_error(
+  message : String,
+  provider_id : String?,
+) -> @posoco.CompositionError {
+  let detail = match provider_id {
+    Some(id) => message + " for provider " + id
+    None => message
+  }
+  @posoco.CompositionError::ManifestSchemaError(
+    manifest_id="posoco-ext-credentials",
+    detail~,
+  )
+}
+
+///|
+fn parse_credential_shape(
+  json : Json,
+  provider_id : String?,
+) -> @oauth.ProviderCredential raise @posoco.CompositionError {
   match @oauth.ProviderCredential::from_json(json) {
     Some(value) => value
     None =>
-      raise @posoco.CompositionError::ManifestSchemaError(
-        manifest_id="posoco-ext-credentials",
-        detail="credential record has an invalid tagged shape for provider " +
-          provider_id,
+      raise record_schema_error(
+        "credential record has an invalid tagged shape", provider_id,
       )
   }
 }
@@ -45,12 +56,19 @@ pub fn parse_provider_credential_text(
   text : String,
   provider_id : String,
 ) -> @oauth.ProviderCredential raise @posoco.CompositionError {
+  parse_credential_record(text, Some(provider_id))
+}
+
+///|
+fn parse_credential_record(
+  text : String,
+  provider_id : String?,
+) -> @oauth.ProviderCredential raise @posoco.CompositionError {
   let json = @json.parse(text) catch {
     _ =>
-      raise @posoco.CompositionError::ManifestSchemaError(
-        manifest_id="posoco-ext-credentials",
-        detail="credential record is not valid JSON for provider " + provider_id,
+      raise record_schema_error(
+        "credential record is not valid JSON", provider_id,
       )
   }
-  parse_provider_credential(json, provider_id)
+  parse_credential_shape(json, provider_id)
 }

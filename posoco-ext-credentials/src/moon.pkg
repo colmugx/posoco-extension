@@ -2,12 +2,18 @@ import {
   "colmugx/posoco",
   "posoco/ext-oauth" @oauth,
   "colmugx/posoco-ext-workspace" @workspace,
+  "colmugx/posoco-kit-keychain" @keychain,
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
 
 import {
   "moonbitlang/core/async",
 } for "wbtest"
+
+import {
+  "moonbitlang/core/async",
+} for "test"
 
 options(
   "allow-experimental-packages": [ "moonbitlang/core/async" ],

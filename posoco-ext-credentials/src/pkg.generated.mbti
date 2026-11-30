@@ -4,20 +4,50 @@ package "colmugx/posoco-ext-credentials"
 import {
   "colmugx/posoco-ext-workspace",
   "colmugx/posoco/error",
+  "colmugx/posoco/port",
   "moonbitlang/core/json",
   "posoco/ext-oauth",
 }
 
 // Values
+pub const CREDENTIAL_BACKEND_SETTING : String = "credential_backend"
+
 pub fn encode_provider_credential(@ext-oauth.ProviderCredential) -> String
+
+pub fn parse_credential_backend(@json.Json) -> CredentialBackend raise CredentialBackendConfigError
 
 pub fn parse_provider_credential(@json.Json, String) -> @ext-oauth.ProviderCredential raise @error.CompositionError
 
 pub fn parse_provider_credential_text(String, String) -> @ext-oauth.ProviderCredential raise @error.CompositionError
 
 // Errors
+pub(all) suberror CredentialBackendConfigError {
+  InvalidSettingsObject
+  InvalidBackend
+}
+pub impl Show for CredentialBackendConfigError
 
 // Types and methods
+#derive(Eq)
+pub(all) enum CredentialBackend {
+  File
+  Keychain
+}
+pub fn CredentialBackend::equal(Self, Self) -> Bool
+pub fn CredentialBackend::id(Self) -> String
+pub fn CredentialBackend::not_equal(Self, Self) -> Bool
+
+pub struct CredentialBackendCommand {
+  // private fields
+}
+pub fn CredentialBackendCommand::CredentialBackendCommand(ui~ : &@port.UiPort, load~ : async () -> CredentialBackend, save~ : async (CredentialBackend) -> Unit, keychain_available~ : () -> Bool) -> Self
+pub fn CredentialBackendCommand::commands(Self) -> Array[@port.CommandDef]
+pub fn CredentialBackendCommand::extension_id(Self) -> String
+pub async fn CredentialBackendCommand::invoke(Self, String, @json.Json) -> @port.CommandOutcome raise @error.CommandError
+pub fn CredentialBackendCommand::manifest(Self) -> @port.ExtensionManifest
+pub impl @port.CommandPort for CredentialBackendCommand
+pub impl @port.Extension for CredentialBackendCommand
+
 pub struct FileProviderCredentialStore {
   fs : &@posoco-ext-workspace.WorkspaceFs
   dir : String
@@ -27,6 +57,16 @@ pub async fn FileProviderCredentialStore::delete(Self, String) -> Unit raise @ex
 pub async fn FileProviderCredentialStore::read(Self, String) -> @ext-oauth.ProviderCredential? raise @ext-oauth.OAuthError
 pub async fn FileProviderCredentialStore::write(Self, String, @ext-oauth.ProviderCredential) -> Unit raise @ext-oauth.OAuthError
 pub impl @ext-oauth.ProviderCredentialStore for FileProviderCredentialStore
+
+pub struct KeychainProviderCredentialStore {
+  // private fields
+}
+pub fn KeychainProviderCredentialStore::KeychainProviderCredentialStore(service~ : String) -> Self
+pub async fn KeychainProviderCredentialStore::delete(Self, String) -> Unit raise @ext-oauth.OAuthError
+pub async fn KeychainProviderCredentialStore::read(Self, String) -> @ext-oauth.ProviderCredential? raise @ext-oauth.OAuthError
+pub fn KeychainProviderCredentialStore::supported() -> Bool
+pub async fn KeychainProviderCredentialStore::write(Self, String, @ext-oauth.ProviderCredential) -> Unit raise @ext-oauth.OAuthError
+pub impl @ext-oauth.ProviderCredentialStore for KeychainProviderCredentialStore
 
 // Type aliases
 
