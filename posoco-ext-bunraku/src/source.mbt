@@ -8,7 +8,9 @@
 ///
 /// `ctx.call` keeps the model-facing contract: success yields the structured
 /// payload (falling back to the content string); failure yields
-/// { "error": code, "content": text } as a plain value.
+///|
+/// Success yields the structured payload (falling back to the content
+/// string); failure yields { "error": code, "content": text }.
 fn inline_guest_source(code : String) -> String {
   let prefix : String =
     #|----
@@ -31,6 +33,27 @@ fn inline_guest_source(code : String) -> String {
     #|    @ears.Success(content~, structured=None) => Json::string(content)
     #|    @ears.Failure(code~, content~, ..) => { "error": code, "content": content }
     #|  }
+    #|}
+    #|
+    #|/// Mark the start of a logical stage for segmented transcript card rendering.
+    #|async fn GuestContext::stage(
+    #|  self : GuestContext,
+    #|  id : String,
+    #|  title : String,
+    #|  detail~ : String = "",
+    #|) -> Unit {
+    #|  let payload : Json = { "event": "enter", "id": id, "title": title, "detail": detail }
+    #|  self.ears.log(level="bunraku.stage", payload.stringify())
+    #|}
+    #|
+    #|/// Optionally close or annotate a stage with a concise completion detail.
+    #|async fn GuestContext::stage_done(
+    #|  self : GuestContext,
+    #|  id : String,
+    #|  detail~ : String = "",
+    #|) -> Unit {
+    #|  let payload : Json = { "event": "done", "id": id, "detail": detail }
+    #|  self.ears.log(level="bunraku.stage", payload.stringify())
     #|}
     #|
     #|async fn main {

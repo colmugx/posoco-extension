@@ -14,6 +14,9 @@ async fn communicate(
   input : Json,
   tools : Array[String],
   on_call : (async (String, Json) -> Outcome)?,
+  on_call_started : ((Int32, String, Json) -> Unit)?,
+  on_call_settled : ((ToolCallTrace) -> Unit)?,
+  on_log : ((Diagnostic) -> Unit)?,
   frame_limit : Int32,
   max_pending : Int32,
   max_calls : Int32,
@@ -84,6 +87,10 @@ async fn communicate(
             }
             Call(id~, name~, arguments~) =>
               group.spawn_bg(() => {
+                match on_call_started {
+                  Some(cb) => cb(id, name, arguments)
+                  None => ()
+                }
                 let outcome = if !tools.contains(name) {
                   @protocol.Failure(
                     code="CapabilityDenied",
@@ -101,11 +108,27 @@ async fn communicate(
                     Some(handle) => handle(name, arguments)
                   }
                 }
-                calls.push({ request_id: id, name, arguments, outcome, })
+                let trace : ToolCallTrace = {
+                  request_id: id,
+                  name,
+                  arguments,
+                  outcome,
+                }
+                calls.push(trace)
+                match on_call_settled {
+                  Some(cb) => cb(trace)
+                  None => ()
+                }
                 send(session.reply(id, outcome))
               })
-            Diagnostic(level~, content~) =>
-              logs.push(Diagnostic::{ level, content, })
+            Diagnostic(level~, content~) => {
+              let diag = Diagnostic::{ level, content }
+              logs.push(diag)
+              match on_log {
+                Some(cb) => cb(diag)
+                None => ()
+              }
+            }
             Closing => ()
           }
         }
@@ -208,6 +231,10 @@ async fn Runtime::execute(
   invocation_id~ : String,
   tools~ : Array[String] = [],
   on_call? : async (String, Json) -> Outcome,
+  on_call_started? : (Int32, String, Json) -> Unit,
+  on_call_settled? : (ToolCallTrace) -> Unit,
+  on_log? : (Diagnostic) -> Unit,
+  on_phase? : (String) -> Unit,
   timeout_ms~ : Int32 = 120000,
   handshake_ms~ : Int32 = 5000,
   max_frame_bytes~ : Int32 = 65536,
@@ -290,6 +317,10 @@ async fn Runtime::execute(
             }
             let (command, args) = match launcher {
               Moon => {
+                match on_phase {
+                  Some(cb) => cb("compiling")
+                  None => ()
+                }
                 let artifact = match program {
                   Source(source) if self.build_cache is Some(_) =>
                     self.build_cached_source(source, directory, toolchain)
@@ -303,12 +334,20 @@ async fn Runtime::execute(
                     "moonx requires a .mbtx file; use the Moon launcher for a local package or Wasm artifact",
                   )
                 }
+                match on_phase {
+                  Some(cb) => cb("compiling")
+                  None => ()
+                }
                 (
                   toolchain.moonx,
                   ["--target", "wasm", "--experimental-policy", policy, path],
                 )
               }
               Auto => abort("unresolved launcher")
+            }
+            match on_phase {
+              Some(cb) => cb("running")
+              None => ()
             }
             with_process(
               command,
@@ -317,7 +356,8 @@ async fn Runtime::execute(
               true,
               process => {
                 communicate(
-                  process, input, tools, on_call, max_frame_bytes, max_pending, max_calls,
+                  process, input, tools, on_call, on_call_started, on_call_settled,
+                  on_log, max_frame_bytes, max_pending, max_calls,
                   max_output_bytes, handshake_ms,
                 )
               },

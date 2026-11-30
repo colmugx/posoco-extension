@@ -259,3 +259,49 @@ test "PTC compiler diagnostics bounded to avoid prompt growth" {
     "error: line 1",
   )
 }
+
+///|
+async test "PTC ctx.stage streams segmented stage snapshots with attached calls" {
+  let mock = BunrakuMockInvoker::{ calls: [], }
+  let snapshots : Array[@posoco-ext-bunraku.BunrakuStageEvent] = []
+  let ptc = @posoco-ext-bunraku.BunrakuExtension(
+    exposed=test_ptc_tools(),
+    scoped_invoker=mock,
+    stage_observers=[fn(ev) { snapshots.push(ev) }],
+  )
+  let result = ptc.execute(
+    @tk.tk_tool_call_ctx(name="run_code", arguments={
+      "description": "Segmented pipeline",
+      "code": (
+        #|ctx.stage("scan", "Scan files", detail="README")
+        #|let value = ctx.call("read", {"path": "README.md"})
+        #|ctx.stage_done("scan", detail="1 file read")
+        #|ctx.stage("summary", "Summarize")
+        #|value
+      ),
+    }),
+  )
+  guard result is @posoco.ToolOutcome::Success(..) else {
+    fail("segmented guest did not succeed")
+  }
+  assert_true(snapshots.length() >= 3)
+  let last = snapshots[snapshots.length() - 1]
+  assert_eq(last.status, "done")
+  let mut saw_scan = false
+  let mut saw_summary = false
+  for st in last.stages {
+    if st.id == "scan" {
+      saw_scan = true
+      assert_eq(st.title, "Scan files")
+      assert_eq(st.detail, "1 file read")
+      assert_eq(st.calls.length(), 1)
+      assert_eq(st.calls[0].name, "read")
+      assert_eq(st.calls[0].status, "done")
+    }
+    if st.id == "summary" {
+      saw_summary = true
+      assert_eq(st.status, "done")
+    }
+  }
+  assert_true(saw_scan && saw_summary)
+}

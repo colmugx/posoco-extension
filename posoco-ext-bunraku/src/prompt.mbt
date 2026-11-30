@@ -8,6 +8,7 @@ pub impl @posoco.SystemPromptContributor for BunrakuExtension with fn system_pro
     #|Choose run_code when several deterministic calls can be batched and intermediate results can stay out of the model context. Do not retry or promote run_code merely because it is available.
     #|code is the body of the run_code guest handler: statements over ctx and input; omit imports, signatures, and main.
     #|Use ctx.call("name", arguments). Success returns structured JSON or a content string; failure returns {"error": "CODE", "content": "message"} — branch on it, never assume success.
+    #|For multi-step scripts, call ctx.stage("id", "Short stage label") (and optional ctx.stage_done("id", detail="...")) before logical phases so the UI renders segmented live progress.
     #|When the program cannot continue, fail("reason") becomes the tool error. Return one concise final Json value; print only to diagnose.
     #|source accepts a complete .mbtx program: import "posoco/ears@0.1.0" @ears and call @ears.serve(wire=@ears.stdio(), run=(ears, input) => { ... }); ears.call returns an @ears.Outcome whose failures are values (outcome.is_error) — only a lost connection raises.
     #|

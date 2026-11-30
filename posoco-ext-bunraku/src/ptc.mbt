@@ -26,6 +26,7 @@ pub struct BunrakuExtension {
   priv tool_names : Array[String]
   priv scoped_invoker : &ToolInvoker?
   priv call_observers : Array[(NestedCallEvent) -> Unit]
+  priv stage_observers : Array[(BunrakuStageEvent) -> Unit]
   priv max_output_bytes : Int32
   priv traces : Map[String, Array[@mbtx.ToolCallTrace]]
   priv mut tasks : @posoco.Tasks?
@@ -45,6 +46,7 @@ pub fn BunrakuExtension::BunrakuExtension(
   exposed~ : Array[@posoco.ToolDef] = [],
   scoped_invoker? : &ToolInvoker,
   call_observers~ : Array[(NestedCallEvent) -> Unit] = [],
+  stage_observers~ : Array[(BunrakuStageEvent) -> Unit] = [],
   home? : String,
   max_output_bytes~ : Int32 = 65536,
   build_cache? : String,
@@ -72,6 +74,7 @@ pub fn BunrakuExtension::BunrakuExtension(
     tool_names,
     scoped_invoker,
     call_observers: call_observers.copy(),
+    stage_observers: stage_observers.copy(),
     max_output_bytes,
     traces: Map([]),
     tasks: None,
@@ -258,6 +261,11 @@ pub impl @posoco.ToolProvider for BunrakuExtension with fn execute(
           input,
           invocation_id,
           parent_call=ctx.call_id.to_string(),
+          description=label,
+          source_preview=match ctx.arguments {
+            { "code": String(c), .. } => c
+            _ => source
+          },
           on_call=None,
           face=self.tool_names,
         )
@@ -310,11 +318,21 @@ pub impl @posoco.ToolProvider for BunrakuExtension with fn execute(
   } else {
     kernel_face.map(fn(def) { def.name.to_string() })
   }
+  let description = match ctx.arguments {
+    { "description": String(d), .. } => d
+    _ => "Run code"
+  }
+  let source_preview = match ctx.arguments {
+    { "code": String(c), .. } => c
+    _ => source
+  }
   self.execute_source(
     source,
     input,
     invocation_id,
     parent_call=ctx.call_id.to_string(),
+    description~,
+    source_preview~,
     on_call~,
     face=guest_face,
   ) catch {
@@ -327,6 +345,312 @@ pub impl @posoco.ToolProvider for BunrakuExtension with fn execute(
 }
 
 ///|
+priv struct LiveStage {
+  id : String
+  mut title : String
+  mut status : String
+  mut detail : String
+  started_at : Int64
+  mut elapsed_ms : Int64
+  calls : Array[BunrakuStageCall]
+  call_starts : Map[Int32, Int64]
+}
+
+///|
+priv struct StageTracker {
+  parent_call : String
+  description : String
+  source_preview : String
+  started_at : Int64
+  mut status : String
+  mut result_summary : String
+  stages : Array[LiveStage]
+  mut active_stage_idx : Int
+  observers : Array[(BunrakuStageEvent) -> Unit]
+}
+
+///|
+fn compact_preview(text : String, max_chars : Int) -> String {
+  let buf = StringBuilder()
+  let mut n = 0
+  for ch in text.trim() {
+    if n >= max_chars {
+      return buf.to_string() + "…"
+    }
+    buf.write_char(ch)
+    n += 1
+  }
+  buf.to_string()
+}
+
+///|
+fn summarize_call_args(args : Json) -> String {
+  match args {
+    Json::Object(fields) => {
+      for key in ["path", "file_path", "pattern", "needle", "cmd", "command", "url", "query"] {
+        match fields.get(key) {
+          Some(Json::String(s)) if !s.trim().is_empty() =>
+            return compact_preview(s, 72)
+          _ => ()
+        }
+      }
+      compact_preview(args.stringify(), 72)
+    }
+    _ => compact_preview(args.stringify(), 72)
+  }
+}
+
+///|
+fn StageTracker::emit(self : StageTracker) -> Unit {
+  if self.observers.is_empty() {
+    return
+  }
+  let now = @async.now()
+  let snapshots : Array[BunrakuStageSnapshot] = []
+  for st in self.stages {
+    let elapsed = if st.status == "running" || st.status == "compiling" {
+      let d = now - st.started_at
+      if d > 0L { d } else { 0L }
+    } else {
+      st.elapsed_ms
+    }
+    snapshots.push({
+      id: st.id,
+      title: st.title,
+      status: st.status,
+      detail: st.detail,
+      elapsed_ms: elapsed,
+      calls: st.calls.copy(),
+    })
+  }
+  let total_elapsed = {
+    let d = now - self.started_at
+    if d > 0L { d } else { 0L }
+  }
+  let ev : BunrakuStageEvent = {
+    parent_call: self.parent_call,
+    description: self.description,
+    status: self.status,
+    elapsed_ms: total_elapsed,
+    source_preview: self.source_preview,
+    result_summary: self.result_summary,
+    stages: snapshots,
+  }
+  for obs in self.observers {
+    obs(ev)
+  }
+}
+
+///|
+fn StageTracker::enter_stage(
+  self : StageTracker,
+  id : String,
+  title : String,
+  detail : String,
+) -> Unit {
+  let now = @async.now()
+  if self.active_stage_idx >= 0 && self.active_stage_idx < self.stages.length() {
+    let prev = self.stages[self.active_stage_idx]
+    if prev.status == "running" || prev.status == "compiling" {
+      prev.status = "done"
+      let d = now - prev.started_at
+      prev.elapsed_ms = if d > 0L { d } else { 0L }
+    }
+  }
+  let clean_id = if id.trim().is_empty() {
+    "stage-" + (self.stages.length() + 1).to_string()
+  } else {
+    id.trim().to_owned()
+  }
+  let clean_title = if title.trim().is_empty() {
+    clean_id
+  } else {
+    title.trim().to_owned()
+  }
+  self.stages.push({
+    id: clean_id,
+    title: clean_title,
+    status: "running",
+    detail: detail.trim().to_owned(),
+    started_at: now,
+    elapsed_ms: 0L,
+    calls: [],
+    call_starts: Map([]),
+  })
+  self.active_stage_idx = self.stages.length() - 1
+  self.status = "running"
+  self.emit()
+}
+
+///|
+fn StageTracker::complete_stage(
+  self : StageTracker,
+  id : String,
+  detail : String,
+) -> Unit {
+  let now = @async.now()
+  let mut idx = self.active_stage_idx
+  if !id.trim().is_empty() {
+    for i, st in self.stages {
+      if st.id == id.trim().to_owned() {
+        idx = i
+        break
+      }
+    }
+  }
+  if idx >= 0 && idx < self.stages.length() {
+    let st = self.stages[idx]
+    st.status = "done"
+    if !detail.trim().is_empty() {
+      st.detail = detail.trim().to_owned()
+    }
+    let d = now - st.started_at
+    st.elapsed_ms = if d > 0L { d } else { 0L }
+    self.emit()
+  }
+}
+
+///|
+fn StageTracker::on_phase(self : StageTracker, phase : String) -> Unit {
+  let now = @async.now()
+  if phase == "compiling" {
+    self.status = "compiling"
+    self.stages.push({
+      id: "compile",
+      title: "Compile",
+      status: "compiling",
+      detail: "Wasm",
+      started_at: now,
+      elapsed_ms: 0L,
+      calls: [],
+      call_starts: Map([]),
+    })
+    self.active_stage_idx = self.stages.length() - 1
+    self.emit()
+  } else if phase == "running" {
+    if self.active_stage_idx >= 0 && self.active_stage_idx < self.stages.length() {
+      let prev = self.stages[self.active_stage_idx]
+      if prev.id == "compile" && prev.status == "compiling" {
+        prev.status = "done"
+        let d = now - prev.started_at
+        prev.elapsed_ms = if d > 0L { d } else { 0L }
+      }
+    }
+    self.status = "running"
+    self.emit()
+  }
+}
+
+///|
+fn StageTracker::on_log(self : StageTracker, diag : @mbtx.Diagnostic) -> Unit {
+  if diag.level != "bunraku.stage" {
+    return
+  }
+  let parsed = @json.parse(diag.content) catch { _ => return }
+  guard parsed is Json::Object(fields) else { return }
+  let ev = match fields.get("event") {
+    Some(Json::String(s)) => s
+    _ => "enter"
+  }
+  let id = match fields.get("id") {
+    Some(Json::String(s)) => s
+    _ => ""
+  }
+  let title = match fields.get("title") {
+    Some(Json::String(s)) => s
+    _ => ""
+  }
+  let detail = match fields.get("detail") {
+    Some(Json::String(s)) => s
+    _ => ""
+  }
+  if ev == "done" {
+    self.complete_stage(id, detail)
+  } else {
+    self.enter_stage(id, title, detail)
+  }
+}
+
+///|
+fn StageTracker::ensure_active_run_stage(self : StageTracker) -> LiveStage {
+  if self.active_stage_idx >= 0 &&
+    self.active_stage_idx < self.stages.length() &&
+    self.stages[self.active_stage_idx].id != "compile" {
+    return self.stages[self.active_stage_idx]
+  }
+  self.enter_stage("execute", "Execute", "")
+  self.stages[self.active_stage_idx]
+}
+
+///|
+fn StageTracker::on_call_started(
+  self : StageTracker,
+  id : Int32,
+  name : String,
+  args : Json,
+) -> Unit {
+  let st = self.ensure_active_run_stage()
+  let now = @async.now()
+  st.call_starts[id] = now
+  st.calls.push({
+    request_id: id,
+    name,
+    summary: summarize_call_args(args),
+    status: "running",
+    elapsed_ms: 0L,
+  })
+  self.emit()
+}
+
+///|
+fn StageTracker::on_call_settled(
+  self : StageTracker,
+  trace : @mbtx.ToolCallTrace,
+) -> Unit {
+  let now = @async.now()
+  let status = match trace.outcome {
+    @protocol.Success(..) => "done"
+    @protocol.Failure(..) => "failed"
+  }
+  for st in self.stages {
+    for i, call in st.calls {
+      if call.request_id == trace.request_id {
+        let elapsed = match st.call_starts.get(trace.request_id) {
+          Some(started) => {
+            let d = now - started
+            if d > 0L { d } else { 0L }
+          }
+          None => 0L
+        }
+        st.calls[i] = { ..call, status, elapsed_ms: elapsed }
+        self.emit()
+        return
+      }
+    }
+  }
+}
+
+///|
+fn StageTracker::finish(
+  self : StageTracker,
+  status : String,
+  summary : String,
+) -> Unit {
+  let now = @async.now()
+  if self.active_stage_idx >= 0 && self.active_stage_idx < self.stages.length() {
+    let st = self.stages[self.active_stage_idx]
+    if st.status == "running" || st.status == "compiling" {
+      st.status = if status == "failed" { "failed" } else { "done" }
+      let d = now - st.started_at
+      st.elapsed_ms = if d > 0L { d } else { 0L }
+    }
+  }
+  self.status = status
+  self.result_summary = compact_preview(summary, 240)
+  self.emit()
+}
+
+///|
 /// This helper is shared by foreground ToolProvider execution and Agent-owned
 /// background tasks; each receives a unique invocation ID.
 async fn BunrakuExtension::execute_source(
@@ -335,9 +659,22 @@ async fn BunrakuExtension::execute_source(
   input : Json,
   invocation_id : String,
   parent_call~ : String,
+  description~ : String = "Run code",
+  source_preview~ : String = "",
   on_call~ : (async (String, Json) -> @mbtx.Outcome)?,
   face~ : Array[String],
 ) -> @posoco.ToolOutcome {
+  let tracker : StageTracker = {
+    parent_call,
+    description,
+    source_preview: compact_preview(source_preview, 1200),
+    started_at: @async.now(),
+    status: "compiling",
+    result_summary: "",
+    stages: [],
+    active_stage_idx: -1,
+    observers: self.stage_observers,
+  }
   // The tool-agnostic runtime forwards the guest's call frames to this
   // handler; governance stays on this side of the seam. `on_call` is either
   // the host-injected bridge or the kernel child pipeline derived from the
@@ -357,57 +694,79 @@ async fn BunrakuExtension::execute_source(
     invocation_id~,
     tools=face,
     on_call?=effective_on_call,
+    on_call_started=fn(id, name, args) { tracker.on_call_started(id, name, args) },
+    on_call_settled=fn(trace) { tracker.on_call_settled(trace) },
+    on_log=fn(diag) { tracker.on_log(diag) },
+    on_phase=fn(phase) { tracker.on_phase(phase) },
     max_output_bytes=self.max_output_bytes,
   ) catch {
     // Error payloads (build diagnostics, stderr, reasons) are the model's
     // only self-correction signal, so each variant renders them verbatim;
     // `Error::to_string` renders only the constructor path.
-    @mbtx.RuntimeError::BuildFailed(diagnostics) =>
+    @mbtx.RuntimeError::BuildFailed(diagnostics) => {
+      tracker.finish("failed", "Build failed")
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code build failed — the program never ran; the output below is the compiler's:\n" +
           ptc_bounded_diagnostics(diagnostics),
         structured=None,
       )
-    @mbtx.RuntimeError::TimedOut(phase) =>
+    }
+    @mbtx.RuntimeError::TimedOut(phase) => {
+      tracker.finish("failed", "Timed out during " + phase)
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code timed out during the \{phase} phase — nothing partial is returned",
         structured=None,
       )
-    @mbtx.RuntimeError::GuestFailure(message) =>
+    }
+    @mbtx.RuntimeError::GuestFailure(message) => {
+      tracker.finish("failed", message)
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code guest process failed: " + message,
         structured=None,
       )
-    @mbtx.RuntimeError::ToolchainUnavailable(message) =>
+    }
+    @mbtx.RuntimeError::ToolchainUnavailable(message) => {
+      tracker.finish("failed", message)
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code toolchain unavailable: " + message,
         structured=None,
       )
-    @mbtx.RuntimeError::ProtocolFailure(reason) =>
+    }
+    @mbtx.RuntimeError::ProtocolFailure(reason) => {
+      tracker.finish("failed", reason)
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code protocol failure: " + reason,
         structured=None,
       )
-    @mbtx.RuntimeError::Invalid(reason) =>
+    }
+    @mbtx.RuntimeError::Invalid(reason) => {
+      tracker.finish("failed", reason)
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code invalid invocation: " + reason,
         structured=None,
       )
-    @mbtx.RuntimeError::Cancelled =>
+    }
+    @mbtx.RuntimeError::Cancelled => {
+      tracker.finish("failed", "Cancelled")
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code was cancelled before completing; no result was produced",
         structured=None,
       )
-    @mbtx.RuntimeError::Closed =>
+    }
+    @mbtx.RuntimeError::Closed => {
+      tracker.finish("failed", "Runtime closed")
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code runtime is closed",
         structured=None,
       )
-    error =>
+    }
+    error => {
+      tracker.finish("failed", error.to_string())
       return @posoco.ToolOutcome::ToolReportedError(
         content="run_code failed: " + error.to_string(),
         structured=None,
       )
+    }
   }
   self.traces[invocation_id] = result.calls.copy()
   // One append-only terminal fact per nested call: the enclosing run_code
@@ -426,13 +785,17 @@ async fn BunrakuExtension::execute_source(
     }
   }
   match result.outcome {
-    @protocol.Success(content~, structured~) =>
+    @protocol.Success(content~, structured~) => {
+      tracker.finish("done", content)
       @posoco.ToolOutcome::Success(content~, structured~)
-    @protocol.Failure(code~, content~, structured~) =>
+    }
+    @protocol.Failure(code~, content~, structured~) => {
+      tracker.finish("failed", code + ": " + content)
       @posoco.ToolOutcome::ToolReportedError(
         content=code + ": " + content,
         structured~,
       )
+    }
   }
 }
 

@@ -4,7 +4,9 @@ import {
   "colmugx/posoco/runtime",
   "colmugx/posoco-ext-mbtx" @mbtx,
   "colmugx/posoco-ext-mbtx/protocol",
+  "moonbitlang/core/async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "posoco/devkit",
   "posoco/kit-events" @kit_events,
 }
