@@ -122,7 +122,7 @@ async fn read_journal(path : String) -> String? raise @posoco.SessionError {
 }
 
 ///|
-async fn journal_stamp(path : String) -> String? {
+async fn journal_stamp(path : String) -> String? noraise {
   // Failure to verify a stamp disables the append fast path.
   // Use the same async fs API as journal_kind to avoid conflicting runtime FFI.
   guard (journal_kind(path) catch { _ => return None }) is Regular else {
