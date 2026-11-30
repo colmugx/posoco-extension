@@ -23,7 +23,7 @@ jobs:
       - name: moon update
         run: moon update
 
-      # The native host embeds `posoco-ext-board-web/dist` verbatim. Install
+      # The native host embeds `posoco-ext-agileteam-web/dist` verbatim. Install
       # Vite from the committed Bun lockfile so the embed step can rebuild
       # the frontend instead of accepting an out-of-date bundle.
       - name: setup node
@@ -38,7 +38,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: install board web dependencies
-        working-directory: posoco-ext-board-web
+        working-directory: posoco-ext-agileteam-web
         run: bun install --frozen-lockfile
 
       - name: moon check (native)

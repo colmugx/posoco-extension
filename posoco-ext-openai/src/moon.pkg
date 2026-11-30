@@ -29,7 +29,7 @@ import {
 #cfg(target = "native")
 import {
   "moonbitlang/core/async/websocket",
-  "moonbit-community/flate/gzip",
+  "moonbitlang/core/compress/gzip",
 }
 
 #cfg(target = "js")
@@ -47,6 +47,7 @@ options(
     "moonbitlang/core/async/js_async",
     "moonbitlang/core/async/socket",
     "moonbitlang/core/async/websocket",
+    "moonbitlang/core/compress/gzip",
   ],
   "native-stub": [ "identity_stub.c" ],
   targets: {

@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub fn board_extension(config? : @posoco-ext-board.BoardConfig) -> @posoco-ext-board.BoardExtension
+pub fn board_extension(config? : @posoco-ext-agileteam.BoardConfig) -> @posoco-ext-agileteam.BoardExtension
 
 pub fn default_board_runtime(Int32, client_queue_depth? : Int32) -> @runtime.BoardRuntime
 

@@ -14,7 +14,7 @@ source = "src"
 
 import {
   "colmugx/posoco@0.27.0",
-  "moonbitlang/x@0.5.5",
+  "moonbitlang/x@0.5.9",
   "posoco/kit-events@0.1.0",
   "moonbit-community/unicode-data@0.7.1",
 }

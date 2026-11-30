@@ -9,7 +9,7 @@ import {
   "colmugx/posoco-ext-askquestion@0.1.0",
   "colmugx/fuwaroid@0.4.0",
   "posoco/devkit@0.4.2",
-  "moonbitlang/x@0.5.5",
+  "moonbitlang/x@0.5.9",
 }
 
 readme = "README.mbt.md"

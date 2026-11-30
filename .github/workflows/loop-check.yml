@@ -27,7 +27,7 @@ jobs:
       - name: Install Bun
         uses: oven-sh/setup-bun@v2
       - name: Install Board Web dependencies
-        working-directory: posoco-ext-board-web
+        working-directory: posoco-ext-agileteam-web
         run: bun install --frozen-lockfile
       - name: Check native
         run: moon -C posoco-ext-loop check --target native --output-json

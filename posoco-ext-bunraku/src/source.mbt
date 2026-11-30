@@ -13,7 +13,7 @@ fn inline_guest_source(code : String) -> String {
   let prefix : String =
     #|----
     #|import {
-    #|  "moonbitlang/async@0.22.7",
+    #|  "moonbitlang/async@0.22.11",
     #|  "moonbitlang/core/json",
     #|  "posoco/ears@0.1.0" @ears,
     #|}

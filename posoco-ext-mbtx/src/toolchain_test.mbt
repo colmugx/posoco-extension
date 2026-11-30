@@ -3,8 +3,8 @@
 let script_source : String =
   #|----
   #|import {
-  #|  "moonbitlang/async@0.22.7",
-  #|  "moonbitlang/async@0.22.7/stdio",
+  #|  "moonbitlang/async@0.22.11",
+  #|  "moonbitlang/async@0.22.11/stdio",
   #|  "moonbitlang/core/json",
   #|}
   #|----
@@ -29,7 +29,7 @@ let script_source : String =
 let invalid_script_source : String =
   #|----
   #|import {
-  #|  "moonbitlang/async@0.22.7",
+  #|  "moonbitlang/async@0.22.11",
   #|}
   #|----
   #|fn main {

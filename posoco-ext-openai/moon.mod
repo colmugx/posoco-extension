@@ -6,13 +6,12 @@ import {
   "colmugx/posoco@0.27.0",
   "posoco/ext-llm@0.2.0",
   "posoco/ext-oauth@0.1.0",
-  "moonbitlang/x@0.5.5",
+  "moonbitlang/x@0.5.9",
   "posoco/devkit@0.4.1",
   "colmugx/posoco-kit-rate-limit@0.1.0",
   "posoco/kit-chat-completions@0.1.0",
   "posoco/kit-events@0.1.0",
   "colmugx/posoco-kit-responses@0.1.0",
-  "moonbit-community/flate@0.3.0",
 }
 
 readme = "README.mbt.md"

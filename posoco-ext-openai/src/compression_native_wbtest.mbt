@@ -1,6 +1,7 @@
 ///|
 /// Native-target compression seam tests: gzip through the pure-MoonBit
-/// moonbit-community/flate engine (wire probe confirmed backend acceptance).
+/// `moonbitlang/core/compress/gzip` codec (wire probe confirmed backend
+/// acceptance).
 
 ///|
 test "gzip codec output decompresses to the raw bytes" {
@@ -12,7 +13,7 @@ test "gzip codec output decompresses to the raw bytes" {
   assert_true(compressed.length() > 2)
   assert_eq(compressed[0], b'\x1f')
   assert_eq(compressed[1], b'\x8b')
-  assert_eq(@gzip.gunzip(compressed), raw)
+  assert_eq(@gzip.decompress(compressed), raw)
 }
 
 ///|

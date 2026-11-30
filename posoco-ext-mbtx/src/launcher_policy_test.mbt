@@ -30,9 +30,9 @@ async test "normal imports and embedded policy do not bypass host guest filesyst
   let source =
     #|----
     #|import {
-    #|  "moonbitlang/async@0.22.7",
-    #|  "moonbitlang/async@0.22.7/stdio",
-    #|  "moonbitlang/async@0.22.7/fs",
+    #|  "moonbitlang/async@0.22.11",
+    #|  "moonbitlang/async@0.22.11/stdio",
+    #|  "moonbitlang/async@0.22.11/fs",
     #|}
     #|----
     #|// policy:
