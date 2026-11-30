@@ -6,7 +6,7 @@ import {
   "colmugx/posoco-ext-agileteam@0.1.0",
   "colmugx/posoco@0.27.0",
   "moonbitlang/async@0.22.11",
-  "moonbitlang/moonback@0.8.6",
+  "moonbitlang/moonback@0.8.11",
 }
 
 readme = "README.mbt.md"

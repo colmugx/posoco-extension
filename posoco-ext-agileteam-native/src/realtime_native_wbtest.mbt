@@ -214,14 +214,28 @@ async test "native retained snapshot security gates and connection cleanup" {
         "token",
       ).unwrap()
       let url = endpoint.ws_url() + "?token=" + token
-      let bad_headers : Array[Map[@http.CaseInsensitiveString, String]] = [
-        { "Host": "evil.invalid" },
-        { "Origin": "http://evil.invalid" },
-      ]
-      for headers in bad_headers {
-        let denied = Some(@websocket.connect(url, headers~)) catch { _ => None }
-        assert_true(denied is None)
+      // The async HTTP client rewrites `Host` from the URL and drops
+      // user-supplied values, so a spoofed Host needs a raw handshake
+      // (same pattern as binding_security_wbtest.mbt).
+      let tcp = @socket.Tcp::connect(
+        @socket.Addr::parse(board_expected_host(endpoint)),
+      )
+      defer tcp.close()
+      tcp.write(
+        "GET /ws?token=" +
+        token +
+        " HTTP/1.1\r\nHost: evil.invalid\r\nConnection: Upgrade\r\n" +
+        "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n" +
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+      )
+      let raw = tcp.read_until("\r\n\r\n").unwrap()
+      assert_true(raw.has_prefix("HTTP/1.1 403"))
+      let denied = Some(
+        @websocket.connect(url, headers={ "Origin": "http://evil.invalid" }),
+      ) catch {
+        _ => None
       }
+      assert_true(denied is None)
       let missing = Some(@websocket.connect(endpoint.ws_url())) catch {
         _ => None
       }
