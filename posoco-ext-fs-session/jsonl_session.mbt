@@ -129,9 +129,7 @@ async fn journal_stamp(path : String) -> String? noraise {
     return None
   }
   let size = @fs.file_size(path) catch { _ => return None }
-  let ctime = @fs.ctime(path, follow_symlink=false) catch {
-    _ => return None
-  }
+  let ctime = @fs.ctime(path, follow_symlink=false) catch { _ => return None }
   Some("\{size}:\{ctime.sec()}:\{ctime.subsec_nanos()}")
 }
 

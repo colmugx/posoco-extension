@@ -1146,7 +1146,7 @@ impl @workspace.WorkspaceFs for MemoryFs with fn mkdir(
   recursive~ : Bool,
 ) -> Unit raise @workspace.WorkspaceFsError {
   ignore(recursive)
-  self.dirs.add(path)
+  self.dirs.insert(path)
 }
 
 ///|
