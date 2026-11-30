@@ -122,11 +122,17 @@ async fn read_journal(path : String) -> String? raise @posoco.SessionError {
 }
 
 ///|
-fn journal_stamp(path : String) -> String? {
+async fn journal_stamp(path : String) -> String? {
   // Failure to verify a stamp disables the append fast path.
-  let size = @xfs.file_size(path) catch { _ => return None }
-  let ctime = @xfs.ctime(path) catch { _ => return None }
-  Some("\{size}:\{ctime.sec()}:\{ctime.nsec()}")
+  // Use the same async fs API as journal_kind to avoid conflicting runtime FFI.
+  guard (journal_kind(path) catch { _ => return None }) is Regular else {
+    return None
+  }
+  let size = @fs.file_size(path) catch { _ => return None }
+  let ctime = @fs.ctime(path, follow_symlink=false) catch {
+    _ => return None
+  }
+  Some("\{size}:\{ctime.sec()}:\{ctime.subsec_nanos()}")
 }
 
 ///|

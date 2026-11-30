@@ -90,18 +90,22 @@ fn JsonlSessionStore::journal_metadata(
 }
 
 ///|
-fn JsonlSessionStore::record_journal_write(
+#warnings("-unused_async")
+async fn JsonlSessionStore::record_journal_write(
   self : JsonlSessionStore,
   id : String,
   path : String,
   selection : (String, String?)?,
   selection_v2 : SessionSelectionV2?,
 ) -> Unit {
+  // Invalidate the previous stamp before the native stat can suspend.
+  self.written_stamp = None
+  let stamp = journal_stamp(path)
   self.current_id = Some(id)
   self.written_selection = selection
   self.written_selection_v2 = selection_v2
   self.written_session_id = Some(id)
-  self.written_stamp = journal_stamp(path)
+  self.written_stamp = stamp
   self.publish_session_status(id)
 }
 
