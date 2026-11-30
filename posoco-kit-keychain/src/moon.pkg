@@ -1,0 +1,7 @@
+options(
+  "native-stub": [ "keychain_stub.c" ],
+  targets: {
+    "keychain.native.mbt": [ "native" ],
+    "keychain.unsupported.mbt": [ "not", "native" ],
+  },
+)

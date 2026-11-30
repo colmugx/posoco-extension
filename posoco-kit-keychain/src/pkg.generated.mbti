@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-kit-keychain"
+
+// Values
+pub fn delete(String, String) -> Unit raise KeychainError
+
+pub fn read(String, String) -> Bytes? raise KeychainError
+
+pub fn supported() -> Bool
+
+pub fn write(String, String, Bytes, label? : String, comment? : String) -> Unit raise KeychainError
+
+// Errors
+pub(all) suberror KeychainError {
+  UnsupportedPlatform(detail~ : String)
+  InvalidArgument(detail~ : String)
+  KeychainFailure(op~ : String, status~ : Int32)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits
