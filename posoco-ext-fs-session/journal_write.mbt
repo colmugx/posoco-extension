@@ -97,7 +97,7 @@ async fn JsonlSessionStore::record_journal_write(
   path : String,
   selection : (String, String?)?,
   selection_v2 : SessionSelectionV2?,
-) -> Unit {
+) -> Unit noraise {
   // Invalidate the previous stamp before the native stat can suspend.
   self.written_stamp = None
   let stamp = journal_stamp(path)
