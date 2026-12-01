@@ -23,9 +23,9 @@ pub fn routine_resource_kind() -> @posoco.UiResourceKind {
 #derive(Eq, Debug)
 pub(all) enum RoutineTrigger {
   Manual
-  Interval(every_minutes~ : Int)
-  Daily(hour~ : Int, minute~ : Int)
-  Weekly(weekday~ : Int, hour~ : Int, minute~ : Int)
+  Interval(every_minutes~ : Int32)
+  Daily(hour~ : Int32, minute~ : Int32)
+  Weekly(weekday~ : Int32, hour~ : Int32, minute~ : Int32)
   Cron(expr~ : String)
   Event(event_kind~ : String)
 }
@@ -39,8 +39,7 @@ pub extend RoutineTrigger with @moonbitlang/core/debug.Debug::{to_repr}
 ///|
 pub fn RoutineTrigger::to_json(self : RoutineTrigger) -> Json {
   match self {
-    Manual =>
-      Json::object(Map::from_array([("kind", Json::string("manual"))]))
+    Manual => Json::object(Map::from_array([("kind", Json::string("manual"))]))
     Interval(every_minutes~) =>
       Json::object(
         Map::from_array([
@@ -83,12 +82,22 @@ pub fn RoutineTrigger::to_json(self : RoutineTrigger) -> Json {
 }
 
 ///|
-fn clamp_int(v : Int, lo : Int, hi : Int) -> Int {
-  if v < lo { lo } else if v > hi { hi } else { v }
+fn clamp_int(v : Int32, lo : Int32, hi : Int32) -> Int32 {
+  if v < lo {
+    lo
+  } else if v > hi {
+    hi
+  } else {
+    v
+  }
 }
 
 ///|
-fn json_int(fields : Map[String, Json], key : String, fallback : Int) -> Int {
+fn json_int(
+  fields : Map[String, Json],
+  key : String,
+  fallback : Int32,
+) -> Int32 {
   match fields.get(key) {
     Some(Json::Number(n, ..)) => n.to_int()
     _ => fallback
@@ -100,7 +109,11 @@ fn json_opt_str(fields : Map[String, Json], key : String) -> String? {
   match fields.get(key) {
     Some(Json::String(s)) => {
       let trimmed = s.trim().to_owned()
-      if trimmed.is_empty() { None } else { Some(trimmed) }
+      if trimmed.is_empty() {
+        None
+      } else {
+        Some(trimmed)
+      }
     }
     _ => None
   }
@@ -128,11 +141,19 @@ pub fn RoutineTrigger::from_json(raw : Json?) -> RoutineTrigger {
           )
         "cron" => {
           let expr = json_opt_str(fields, "expr").unwrap_or("")
-          if expr.is_empty() { Manual } else { Cron(expr~) }
+          if expr.is_empty() {
+            Manual
+          } else {
+            Cron(expr~)
+          }
         }
         "event" => {
           let ek = json_opt_str(fields, "event_kind").unwrap_or("")
-          if ek.is_empty() { Manual } else { Event(event_kind=ek) }
+          if ek.is_empty() {
+            Manual
+          } else {
+            Event(event_kind=ek)
+          }
         }
         _ => Manual
       }
@@ -144,7 +165,7 @@ pub fn RoutineTrigger::from_json(raw : Json?) -> RoutineTrigger {
 /// Parse a lightweight 5-field cron expression (`min hour dom mon dow`) into a
 /// simple minute interval or daily/weekly schedule where possible, falling back
 /// to hourly polling for complex expressions.
-fn parse_simple_uint(s : String) -> Int? {
+fn parse_simple_uint(s : String) -> Int32? {
   let trimmed = s.trim().to_owned()
   if trimmed.is_empty() {
     return None
@@ -170,13 +191,13 @@ pub fn compute_next_run_ms(trigger : RoutineTrigger, now_ms : Int64) -> Int64? {
     Manual | Event(_) => None
     Interval(every_minutes~) => {
       let step = clamp_int(every_minutes, 1, 10080).to_int64() * minute_ms
-      Some(((now_ms / step) + 1L) * step)
+      Some((now_ms / step + 1L) * step)
     }
     Daily(hour~, minute~) => {
       let h = clamp_int(hour, 0, 23).to_int64()
       let m = clamp_int(minute, 0, 59).to_int64()
       let offset = (h * 60L + m) * minute_ms
-      let day_start = (now_ms / day_ms) * day_ms
+      let day_start = now_ms / day_ms * day_ms
       let candidate = day_start + offset
       if candidate > now_ms {
         Some(candidate)
@@ -314,7 +335,8 @@ pub fn Routine::to_json(self : Routine) -> Json {
     ("updated_at_ms", Json::number(self.updated_at_ms.to_double())),
   ]
   match self.target_member_id {
-    Some(v) if !v.is_empty() => fields.push(("target_member_id", Json::string(v)))
+    Some(v) if !v.is_empty() =>
+      fields.push(("target_member_id", Json::string(v)))
     _ => ()
   }
   match self.workspace {
@@ -330,7 +352,8 @@ pub fn Routine::to_json(self : Routine) -> Json {
     None => ()
   }
   match self.last_session_id {
-    Some(v) if !v.is_empty() => fields.push(("last_session_id", Json::string(v)))
+    Some(v) if !v.is_empty() =>
+      fields.push(("last_session_id", Json::string(v)))
     _ => ()
   }
   Json::object(Map::from_array(fields))
@@ -465,11 +488,13 @@ pub extend RoutineSnapshot with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub fn RoutineSnapshot::empty() -> RoutineSnapshot {
-  { revision: 0L, routines: [], runs: [] }
+  { revision: 0L, routines: [], runs: [], }
 }
 
 ///|
-pub fn RoutineSnapshot::copy_detached(self : RoutineSnapshot) -> RoutineSnapshot {
+pub fn RoutineSnapshot::copy_detached(
+  self : RoutineSnapshot,
+) -> RoutineSnapshot {
   {
     revision: self.revision,
     routines: self.routines.copy(),
@@ -478,7 +503,7 @@ pub fn RoutineSnapshot::copy_detached(self : RoutineSnapshot) -> RoutineSnapshot
 }
 
 ///|
-pub fn RoutineSnapshot::enabled_count(self : RoutineSnapshot) -> Int {
+pub fn RoutineSnapshot::enabled_count(self : RoutineSnapshot) -> Int32 {
   let mut count = 0
   for r in self.routines {
     if r.enabled {
@@ -495,10 +520,7 @@ pub fn RoutineSnapshot::to_resource_body_json(self : RoutineSnapshot) -> Json {
       ("surface", Json::string(ROUTINE_SURFACE)),
       ("revision", Json::number(self.revision.to_double())),
       ("enabled_count", Json::number(self.enabled_count().to_double())),
-      (
-        "routines",
-        Json::array(self.routines.map(fn(r) { r.to_json() })),
-      ),
+      ("routines", Json::array(self.routines.map(fn(r) { r.to_json() }))),
       ("runs", Json::array(self.runs.map(fn(run) { run.to_json() }))),
     ]),
   )

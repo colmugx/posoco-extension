@@ -5,14 +5,14 @@
 pub struct RoutineExtension {
   priv service : RoutineService
   priv mut ui_resources : @posoco.UiResources?
-  priv mut sub_id : Int?
+  priv mut sub_id : Int32?
 }
 
 ///|
 pub fn RoutineExtension::RoutineExtension(
   service~ : RoutineService = RoutineService::new(),
 ) -> RoutineExtension {
-  { service, ui_resources: None, sub_id: None }
+  { service, ui_resources: None, sub_id: None, }
 }
 
 ///|
@@ -132,13 +132,34 @@ pub impl @posoco.ToolProvider for RoutineExtension with fn list_tools(
       "routine_create",
       "Create a new scheduled or event-driven automation (Routine). `trigger` is an object like `{kind: \"daily\", hour: 9, minute: 0}`, `{kind: \"weekly\", weekday: 1, hour: 9, minute: 0}`, `{kind: \"interval\", every_minutes: 60}`, `{kind: \"cron\", expr: \"0 9 * * 1\"}`, `{kind: \"event\", event_kind: \"board.task.done\"}`, or `{kind: \"manual\"}`.",
       [
-        ("name", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("instruction", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("description", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("trigger", Json::object(Map::from_array([("type", Json::string("object"))]))),
-        ("target_member_id", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("workspace", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("report_policy", Json::object(Map::from_array([("type", Json::string("string"))]))),
+        (
+          "name",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "instruction",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "description",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "trigger",
+          Json::object(Map::from_array([("type", Json::string("object"))])),
+        ),
+        (
+          "target_member_id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "workspace",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "report_policy",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
       ],
       ["name", "instruction"],
     ),
@@ -146,21 +167,37 @@ pub impl @posoco.ToolProvider for RoutineExtension with fn list_tools(
       "routine_toggle",
       "Enable or pause an existing Routine by id.",
       [
-        ("id", Json::object(Map::from_array([("type", Json::string("string"))]))),
-        ("enabled", Json::object(Map::from_array([("type", Json::string("boolean"))]))),
+        (
+          "id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "enabled",
+          Json::object(Map::from_array([("type", Json::string("boolean"))])),
+        ),
       ],
       ["id", "enabled"],
     ),
     routine_tool_def(
       "routine_delete",
       "Delete an existing Routine by id.",
-      [("id", Json::object(Map::from_array([("type", Json::string("string"))])))],
+      [
+        (
+          "id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+      ],
       ["id"],
     ),
     routine_tool_def(
       "routine_run_now",
       "Trigger a Routine immediately in its own isolated execution session.",
-      [("id", Json::object(Map::from_array([("type", Json::string("string"))])))],
+      [
+        (
+          "id",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+      ],
       ["id"],
     ),
   ]
@@ -181,12 +218,15 @@ pub impl @posoco.ToolProvider for RoutineExtension with fn execute(
       )
     }
     "routine_create" =>
-      match self.service.apply_ui_action("routine.create", Some(ctx.arguments)) {
+      match
+        self.service.apply_ui_action("routine.create", Some(ctx.arguments)) {
         Ok(_) => {
           let snap = self.service.snapshot()
           let body = snap.to_resource_body_json()
           @posoco.ToolOutcome::Success(
-            content="Routine created (" + snap.routines.length().to_string() + " total).",
+            content="Routine created (" +
+              snap.routines.length().to_string() +
+              " total).",
             structured=Some(body),
           )
         }
@@ -197,9 +237,13 @@ pub impl @posoco.ToolProvider for RoutineExtension with fn execute(
           )
       }
     "routine_toggle" =>
-      match self.service.apply_ui_action("routine.toggle", Some(ctx.arguments)) {
+      match
+        self.service.apply_ui_action("routine.toggle", Some(ctx.arguments)) {
         Ok(_) =>
-          @posoco.ToolOutcome::Success(content="Routine toggled.", structured=None)
+          @posoco.ToolOutcome::Success(
+            content="Routine toggled.",
+            structured=None,
+          )
         Err(err) =>
           @posoco.ToolOutcome::ToolReportedError(
             content="routine_toggle: " + err,
@@ -207,9 +251,13 @@ pub impl @posoco.ToolProvider for RoutineExtension with fn execute(
           )
       }
     "routine_delete" =>
-      match self.service.apply_ui_action("routine.delete", Some(ctx.arguments)) {
+      match
+        self.service.apply_ui_action("routine.delete", Some(ctx.arguments)) {
         Ok(_) =>
-          @posoco.ToolOutcome::Success(content="Routine deleted.", structured=None)
+          @posoco.ToolOutcome::Success(
+            content="Routine deleted.",
+            structured=None,
+          )
         Err(err) =>
           @posoco.ToolOutcome::ToolReportedError(
             content="routine_delete: " + err,
@@ -217,7 +265,8 @@ pub impl @posoco.ToolProvider for RoutineExtension with fn execute(
           )
       }
     "routine_run_now" =>
-      match self.service.apply_ui_action("routine.run_now", Some(ctx.arguments)) {
+      match
+        self.service.apply_ui_action("routine.run_now", Some(ctx.arguments)) {
         Ok(_) =>
           @posoco.ToolOutcome::Success(
             content="Routine execution queued in an isolated session.",

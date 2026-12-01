@@ -1,8 +1,8 @@
 ///|
 /// Pluggable persistence backend for `RoutineService`.
 pub(open) trait RoutineStore {
-  load(Self) -> Result[RoutineSnapshot, String]
-  save(Self, RoutineSnapshot) -> Result[Unit, String]
+  fn load(Self) -> Result[RoutineSnapshot, String]
+  fn save(Self, RoutineSnapshot) -> Result[Unit, String]
 }
 
 ///|
@@ -12,7 +12,7 @@ pub struct MemoryRoutineStore {
 
 ///|
 pub fn MemoryRoutineStore::MemoryRoutineStore() -> MemoryRoutineStore {
-  { snapshot: RoutineSnapshot::empty() }
+  { snapshot: RoutineSnapshot::empty(), }
 }
 
 ///|
@@ -120,8 +120,8 @@ pub struct RoutineService {
   priv mut state : RoutineSnapshot
   priv mut next_seq : Int64
   priv mut run_seq : Int64
-  priv mut next_sub_id : Int
-  priv subscribers : Map[Int, (RoutineSnapshot) -> Unit]
+  priv mut next_sub_id : Int32
+  priv subscribers : Map[Int32, (RoutineSnapshot) -> Unit]
   priv mut on_run_now : ((String) -> Unit)?
 }
 
@@ -196,7 +196,7 @@ pub fn RoutineService::snapshot(self : RoutineService) -> RoutineSnapshot {
 pub fn RoutineService::subscribe(
   self : RoutineService,
   listener : (RoutineSnapshot) -> Unit,
-) -> Int {
+) -> Int32 {
   let id = self.next_sub_id
   self.next_sub_id += 1
   self.subscribers[id] = listener
@@ -204,7 +204,7 @@ pub fn RoutineService::subscribe(
 }
 
 ///|
-pub fn RoutineService::unsubscribe(self : RoutineService, id : Int) -> Unit {
+pub fn RoutineService::unsubscribe(self : RoutineService, id : Int32) -> Unit {
   self.subscribers.remove(id)
 }
 
@@ -244,7 +244,7 @@ fn RoutineService::commit(
 }
 
 ///|
-fn find_routine_idx(routines : Array[Routine], id : String) -> Int {
+fn find_routine_idx(routines : Array[Routine], id : String) -> Int32 {
   for i, r in routines {
     if r.id == id {
       return i
@@ -254,9 +254,16 @@ fn find_routine_idx(routines : Array[Routine], id : String) -> Int {
 }
 
 ///|
-pub fn RoutineService::get_routine(self : RoutineService, id : String) -> Routine? {
+pub fn RoutineService::get_routine(
+  self : RoutineService,
+  id : String,
+) -> Routine? {
   let idx = find_routine_idx(self.state.routines, id)
-  if idx < 0 { None } else { Some(self.state.routines[idx]) }
+  if idx < 0 {
+    None
+  } else {
+    Some(self.state.routines[idx])
+  }
 }
 
 ///|
@@ -337,11 +344,7 @@ pub fn RoutineService::update_routine(
   let enabled = input.enabled.unwrap_or(cur.enabled)
   let trigger = input.trigger.unwrap_or(cur.trigger)
   let now = (self.now_ms)()
-  let next_run = if enabled {
-    compute_next_run_ms(trigger, now)
-  } else {
-    None
-  }
+  let next_run = if enabled { compute_next_run_ms(trigger, now) } else { None }
   let target_member_id = if input.clear_target {
     None
   } else {
@@ -522,12 +525,7 @@ pub fn RoutineService::finish_run(
   for i, run in next_runs {
     if run.run_id == run_id {
       routine_id = run.routine_id
-      next_runs[i] = {
-        ..run,
-        status,
-        summary,
-        finished_at_ms: Some(now),
-      }
+      next_runs[i] = { ..run, status, summary, finished_at_ms: Some(now), }
       break
     }
   }
@@ -562,11 +560,11 @@ pub fn RoutineService::ui_resource_draft(
     title="Routines",
     body=@posoco.UiResourceBody::Custom(self.state.to_resource_body_json()),
     actions=[
-      { id: "routine.create", label: "Create Routine", payload: JsonPayload },
-      { id: "routine.update", label: "Update Routine", payload: JsonPayload },
-      { id: "routine.toggle", label: "Toggle Routine", payload: JsonPayload },
-      { id: "routine.delete", label: "Delete Routine", payload: JsonPayload },
-      { id: "routine.run_now", label: "Run Now", payload: JsonPayload },
+      { id: "routine.create", label: "Create Routine", payload: JsonPayload, },
+      { id: "routine.update", label: "Update Routine", payload: JsonPayload, },
+      { id: "routine.toggle", label: "Toggle Routine", payload: JsonPayload, },
+      { id: "routine.delete", label: "Delete Routine", payload: JsonPayload, },
+      { id: "routine.run_now", label: "Run Now", payload: JsonPayload, },
     ],
   )
 }

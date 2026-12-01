@@ -3558,3 +3558,35 @@ async test "cancelling a queued ask releases the child without delivering the qu
     assert_true(tools.inject_queued_questions([]).is_empty())
   })
 }
+
+///|
+async test "subagent contributes context-fork guidance to the parent system prompt" {
+  let composer = FakeComposer::FakeComposer(response_text="unused")
+  let tools = test_tools(composer=composer as &ChildComposer)
+  let model = @tk.ScriptedModel([Respond(@tk.tk_stop_response("ok"))])
+  let parent = build_parent_agent(
+    tools,
+    model as &@posoco.ModelPort,
+    @tk.RecordingSessionPort::RecordingSessionPort(),
+  )
+  ignore(
+    parent.run_scoped(async fn(agent) {
+      agent.run_turn(@tk.tk_user_msg("investigate a regression"), "parent")
+    }),
+  )
+  guard model.received_messages[0][0]
+    is @posoco.Message::SystemMessage(
+      content=[@posoco.Content::Text(prompt), ..],
+    ) else {
+    fail("expected the context-fork section in the model's system message")
+  }
+  for
+    hint in [
+      "multi-file exploration", "long-log diagnosis", "independent hypothesis checks",
+      "kind=\"explore\"", "file/line references", "small, well-scoped tasks", "deterministic bulk scans or filtering",
+      "`run_code` (Bunraku) when available",
+    ] {
+    assert_true(prompt.contains(hint))
+  }
+  assert_eq(composer.specs.length(), 0)
+}

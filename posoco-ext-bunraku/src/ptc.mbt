@@ -347,7 +347,7 @@ pub impl @posoco.ToolProvider for BunrakuExtension with fn execute(
 ///|
 priv struct LiveStage {
   id : String
-  mut title : String
+  title : String
   mut status : String
   mut detail : String
   started_at : Int64
@@ -365,12 +365,12 @@ priv struct StageTracker {
   mut status : String
   mut result_summary : String
   stages : Array[LiveStage]
-  mut active_stage_idx : Int
+  mut active_stage_idx : Int32
   observers : Array[(BunrakuStageEvent) -> Unit]
 }
 
 ///|
-fn compact_preview(text : String, max_chars : Int) -> String {
+fn compact_preview(text : String, max_chars : Int32) -> String {
   let buf = StringBuilder()
   let mut n = 0
   for ch in text.trim() {
@@ -387,7 +387,10 @@ fn compact_preview(text : String, max_chars : Int) -> String {
 fn summarize_call_args(args : Json) -> String {
   match args {
     Json::Object(fields) => {
-      for key in ["path", "file_path", "pattern", "needle", "cmd", "command", "url", "query"] {
+      for
+        key in [
+          "path", "file_path", "pattern", "needle", "cmd", "command", "url", "query",
+        ] {
         match fields.get(key) {
           Some(Json::String(s)) if !s.trim().is_empty() =>
             return compact_preview(s, 72)
@@ -410,7 +413,11 @@ fn StageTracker::emit(self : StageTracker) -> Unit {
   for st in self.stages {
     let elapsed = if st.status == "running" || st.status == "compiling" {
       let d = now - st.started_at
-      if d > 0L { d } else { 0L }
+      if d > 0L {
+        d
+      } else {
+        0L
+      }
     } else {
       st.elapsed_ms
     }
@@ -425,7 +432,11 @@ fn StageTracker::emit(self : StageTracker) -> Unit {
   }
   let total_elapsed = {
     let d = now - self.started_at
-    if d > 0L { d } else { 0L }
+    if d > 0L {
+      d
+    } else {
+      0L
+    }
   }
   let ev : BunrakuStageEvent = {
     parent_call: self.parent_call,
@@ -528,7 +539,8 @@ fn StageTracker::on_phase(self : StageTracker, phase : String) -> Unit {
     self.active_stage_idx = self.stages.length() - 1
     self.emit()
   } else if phase == "running" {
-    if self.active_stage_idx >= 0 && self.active_stage_idx < self.stages.length() {
+    if self.active_stage_idx >= 0 &&
+      self.active_stage_idx < self.stages.length() {
       let prev = self.stages[self.active_stage_idx]
       if prev.id == "compile" && prev.status == "compiling" {
         prev.status = "done"
@@ -618,11 +630,15 @@ fn StageTracker::on_call_settled(
         let elapsed = match st.call_starts.get(trace.request_id) {
           Some(started) => {
             let d = now - started
-            if d > 0L { d } else { 0L }
+            if d > 0L {
+              d
+            } else {
+              0L
+            }
           }
           None => 0L
         }
-        st.calls[i] = { ..call, status, elapsed_ms: elapsed }
+        st.calls[i] = { ..call, status, elapsed_ms: elapsed, }
         self.emit()
         return
       }
@@ -694,7 +710,9 @@ async fn BunrakuExtension::execute_source(
     invocation_id~,
     tools=face,
     on_call?=effective_on_call,
-    on_call_started=fn(id, name, args) { tracker.on_call_started(id, name, args) },
+    on_call_started=fn(id, name, args) {
+      tracker.on_call_started(id, name, args)
+    },
     on_call_settled=fn(trace) { tracker.on_call_settled(trace) },
     on_log=fn(diag) { tracker.on_log(diag) },
     on_phase=fn(phase) { tracker.on_phase(phase) },

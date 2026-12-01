@@ -92,6 +92,7 @@ pub fn SubagentTools::list_tools(Self) -> Array[@kernel.ToolDef]
 pub fn SubagentTools::manifest(Self) -> @port.ExtensionManifest
 pub fn SubagentTools::subscribe(Self, (@posoco-kit-subagent.SubagentEvent) -> Unit) -> Unit
 pub impl @port.Extension for SubagentTools
+pub impl @port.SystemPromptContributor for SubagentTools
 pub impl @port.ToolProvider for SubagentTools
 
 // Type aliases

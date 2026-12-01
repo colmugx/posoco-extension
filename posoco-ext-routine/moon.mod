@@ -11,7 +11,14 @@ readme = "README.mbt.md"
 
 license = "Apache-2.0"
 
-keywords = [ "posoco", "routine", "automation", "schedule", "cron", "ui-resource" ]
+keywords = [
+  "posoco",
+  "routine",
+  "automation",
+  "schedule",
+  "cron",
+  "ui-resource",
+]
 
 description = "Domain-agnostic scheduled and event-driven automation (Routines) extension for Posoco with UiResources, Agent tools, and sleep-safe coalesce scheduling"
 

@@ -122,7 +122,7 @@ async fn communicate(
                 send(session.reply(id, outcome))
               })
             Diagnostic(level~, content~) => {
-              let diag = Diagnostic::{ level, content }
+              let diag = Diagnostic::{ level, content, }
               logs.push(diag)
               match on_log {
                 Some(cb) => cb(diag)
@@ -357,8 +357,8 @@ async fn Runtime::execute(
               process => {
                 communicate(
                   process, input, tools, on_call, on_call_started, on_call_settled,
-                  on_log, max_frame_bytes, max_pending, max_calls,
-                  max_output_bytes, handshake_ms,
+                  on_log, max_frame_bytes, max_pending, max_calls, max_output_bytes,
+                  handshake_ms,
                 )
               },
               extra_env=mbtx_env(toolchain),

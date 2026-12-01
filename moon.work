@@ -39,6 +39,7 @@ members = [
   "./posoco-ext-opencode-zen",
   "./posoco-ext-opencode-go",
   "./posoco-ext-openrouter",
+  "./posoco-ext-peer",
   "./posoco-ext-permission",
   "./posoco-ext-pi-adaptor",
   "./posoco-ext-plan",

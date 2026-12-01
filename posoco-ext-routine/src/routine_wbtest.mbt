@@ -27,14 +27,14 @@ test "routine service CRUD, coalesce next_run, and event matching" {
   // Event trigger matches case-insensitively.
   ignore(
     svc
-      .create_routine(
-        CreateRoutineInput::new(
-          name="Review on Done",
-          instruction="Run review",
-          trigger=Event(event_kind="board.task.done"),
-        ),
-      )
-      .unwrap(),
+    .create_routine(
+      CreateRoutineInput::new(
+        name="Review on Done",
+        instruction="Run review",
+        trigger=Event(event_kind="board.task.done"),
+      ),
+    )
+    .unwrap(),
   )
   assert_eq(svc.matching_event_routines("board.task.done").length(), 1)
 
@@ -52,34 +52,34 @@ test "routine ui action roundtrip and run_now callback" {
   let svc = RoutineService::new(now_ms=fn() { 1000L })
   svc.set_run_handler(fn(id) { ran.push(id) })
   svc
-    .apply_ui_action(
-      "routine.create",
-      Some(
-        Json::object(
-          Map::from_array([
-            ("name", Json::string("Check inbox")),
-            ("instruction", Json::string("Check pending items")),
-            (
-              "trigger",
-              Json::object(
-                Map::from_array([
-                  ("kind", Json::string("daily")),
-                  ("hour", Json::number(9.0)),
-                  ("minute", Json::number(30.0)),
-                ]),
-              ),
+  .apply_ui_action(
+    "routine.create",
+    Some(
+      Json::object(
+        Map::from_array([
+          ("name", Json::string("Check inbox")),
+          ("instruction", Json::string("Check pending items")),
+          (
+            "trigger",
+            Json::object(
+              Map::from_array([
+                ("kind", Json::string("daily")),
+                ("hour", Json::number(9.0)),
+                ("minute", Json::number(30.0)),
+              ]),
             ),
-          ]),
-        ),
+          ),
+        ]),
       ),
-    )
-    .unwrap()
+    ),
+  )
+  .unwrap()
   assert_eq(svc.snapshot().routines.length(), 1)
   svc
-    .apply_ui_action(
-      "routine.run_now",
-      Some(Json::object(Map::from_array([("id", Json::string("routine-1"))]))),
-    )
-    .unwrap()
+  .apply_ui_action(
+    "routine.run_now",
+    Some(Json::object(Map::from_array([("id", Json::string("routine-1"))]))),
+  )
+  .unwrap()
   assert_eq(ran, ["routine-1"])
 }

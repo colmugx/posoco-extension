@@ -8,6 +8,7 @@
 ///
 /// `ctx.call` keeps the model-facing contract: success yields the structured
 /// payload (falling back to the content string); failure yields
+
 ///|
 /// Success yields the structured payload (falling back to the content
 /// string); failure yields { "error": code, "content": text }.
