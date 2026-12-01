@@ -302,6 +302,7 @@ pub(all) struct Routine {
   trigger : RoutineTrigger
   target_member_id : String?
   workspace : String?
+  workflow_id : String?
   instruction : String
   report_policy : ReportPolicy
   next_run_at_ms : Int64?
@@ -341,6 +342,10 @@ pub fn Routine::to_json(self : Routine) -> Json {
   }
   match self.workspace {
     Some(v) if !v.is_empty() => fields.push(("workspace", Json::string(v)))
+    _ => ()
+  }
+  match self.workflow_id {
+    Some(v) if !v.is_empty() => fields.push(("workflow_id", Json::string(v)))
     _ => ()
   }
   match self.next_run_at_ms {
@@ -391,6 +396,7 @@ pub fn Routine::from_json(raw : Json) -> Result[Routine, String] {
     trigger: RoutineTrigger::from_json(fields.get("trigger")),
     target_member_id: json_opt_str(fields, "target_member_id"),
     workspace: json_opt_str(fields, "workspace"),
+    workflow_id: json_opt_str(fields, "workflow_id"),
     instruction: json_opt_str(fields, "instruction").unwrap_or(""),
     report_policy: ReportPolicy::parse(
       json_opt_str(fields, "report_policy").unwrap_or("always_report"),

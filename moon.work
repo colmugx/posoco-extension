@@ -10,6 +10,7 @@ members = [
   "./posoco-ext-board",
   "./posoco-ext-team",
   "./posoco-ext-routine",
+  "./posoco-ext-workflow",
   "./posoco-ext-context",
   "./posoco-ext-credentials",
   "./posoco-ext-deepseek",

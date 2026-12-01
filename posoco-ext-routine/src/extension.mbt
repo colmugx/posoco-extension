@@ -161,7 +161,7 @@ pub impl @posoco.ToolProvider for RoutineExtension with fn list_tools(
           Json::object(Map::from_array([("type", Json::string("string"))])),
         ),
       ],
-      ["name", "instruction"],
+      ["name"],
     ),
     routine_tool_def(
       "routine_toggle",

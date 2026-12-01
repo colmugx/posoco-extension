@@ -1,0 +1,6 @@
+import {
+  "colmugx/posoco",
+  "moonbitlang/core/debug",
+}
+
+supported_targets = "native + js"

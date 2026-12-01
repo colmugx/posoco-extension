@@ -40,6 +40,7 @@ pub(all) struct CreateRoutineInput {
   trigger : RoutineTrigger
   target_member_id : String?
   workspace : String?
+  workflow_id : String?
   instruction : String
   report_policy : ReportPolicy
 }
@@ -54,6 +55,7 @@ pub fn CreateRoutineInput::new(
   id? : String,
   target_member_id? : String,
   workspace? : String,
+  workflow_id? : String,
   report_policy~ : ReportPolicy = AlwaysReport,
 ) -> CreateRoutineInput {
   {
@@ -64,6 +66,7 @@ pub fn CreateRoutineInput::new(
     trigger,
     target_member_id,
     workspace,
+    workflow_id,
     instruction,
     report_policy,
   }
@@ -80,6 +83,8 @@ pub(all) struct UpdateRoutineInput {
   clear_target : Bool
   workspace : String?
   clear_workspace : Bool
+  workflow_id : String?
+  clear_workflow : Bool
   instruction : String?
   report_policy : ReportPolicy?
 }
@@ -95,6 +100,8 @@ pub fn UpdateRoutineInput::new(
   clear_target~ : Bool = false,
   workspace? : String,
   clear_workspace~ : Bool = false,
+  workflow_id? : String,
+  clear_workflow~ : Bool = false,
   instruction? : String,
   report_policy? : ReportPolicy,
 ) -> UpdateRoutineInput {
@@ -108,6 +115,8 @@ pub fn UpdateRoutineInput::new(
     clear_target,
     workspace,
     clear_workspace,
+    workflow_id,
+    clear_workflow,
     instruction,
     report_policy,
   }
@@ -276,8 +285,12 @@ pub fn RoutineService::create_routine(
     return Err("routine name must not be empty")
   }
   let instruction = input.instruction.trim().to_owned()
-  if instruction.is_empty() {
-    return Err("routine instruction must not be empty")
+  let workflow_id = match input.workflow_id {
+    Some(v) if !v.trim().is_empty() => Some(v.trim().to_owned())
+    _ => None
+  }
+  if instruction.is_empty() && workflow_id is None {
+    return Err("routine requires an instruction or workflow_id")
   }
   let id = match input.id {
     Some(custom) if !custom.trim().is_empty() => custom.trim().to_owned()
@@ -303,6 +316,7 @@ pub fn RoutineService::create_routine(
     trigger: input.trigger,
     target_member_id: input.target_member_id,
     workspace: input.workspace,
+    workflow_id,
     instruction,
     report_policy: input.report_policy,
     next_run_at_ms: next_run,
@@ -336,8 +350,18 @@ pub fn RoutineService::update_routine(
     Some(_) => return Err("routine name must not be empty")
     None => cur.name
   }
+  let workflow_id = if input.clear_workflow {
+    None
+  } else {
+    match input.workflow_id {
+      Some(v) if !v.trim().is_empty() => Some(v.trim().to_owned())
+      Some(_) => None
+      None => cur.workflow_id
+    }
+  }
   let instruction = match input.instruction {
     Some(v) if !v.trim().is_empty() => v.trim().to_owned()
+    Some(_) if workflow_id is Some(_) => ""
     Some(_) => return Err("routine instruction must not be empty")
     None => cur.instruction
   }
@@ -371,6 +395,7 @@ pub fn RoutineService::update_routine(
     trigger,
     target_member_id,
     workspace,
+    workflow_id,
     instruction,
     report_policy: input.report_policy.unwrap_or(cur.report_policy),
     next_run_at_ms: next_run,
@@ -601,6 +626,7 @@ pub fn RoutineService::apply_ui_action(
             trigger~,
             target_member_id?=json_opt_str(fields, "target_member_id"),
             workspace?=json_opt_str(fields, "workspace"),
+            workflow_id?=json_opt_str(fields, "workflow_id"),
             report_policy~,
           ),
         ) {
@@ -641,6 +667,11 @@ pub fn RoutineService::apply_ui_action(
             },
             workspace?=json_opt_str(fields, "workspace"),
             clear_workspace=match fields.get("clear_workspace") {
+              Some(Json::True) => true
+              _ => false
+            },
+            workflow_id?=json_opt_str(fields, "workflow_id"),
+            clear_workflow=match fields.get("clear_workflow") {
               Some(Json::True) => true
               _ => false
             },
