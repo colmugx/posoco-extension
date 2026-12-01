@@ -196,16 +196,14 @@ pub fn process_chat_completions_sse(
                       "\{provider} SSE parse failure (stage=tool.index, category=missing)",
                     )
                 }
+                // Some compatible servers serialize the absent id of a
+                // continuation chunk as explicit "id": null or as "id": "".
+                // Both carry no update: the accumulator merges by index and
+                // `to_completion` validates the assembled call, so neither is
+                // a protocol violation on its own.
                 let id : String? = match o.get("id") {
                   Some(String(s)) if s != "" => Some(s)
-                  Some(String(_)) =>
-                    raise @posoco.ModelError::ResponseParse(
-                      "\{provider} SSE parse failure (stage=tool.id, category=empty)",
-                    )
-                  // Some compatible servers serialize the absent id of a
-                  // continuation chunk as explicit "id": null; treat null
-                  // like a missing key (the accumulator merges by index).
-                  Some(Null) | None => None
+                  Some(Null) | Some(String(_)) | None => None
                   Some(_) =>
                     raise @posoco.ModelError::ResponseParse(
                       "\{provider} SSE parse failure (stage=tool.id, category=wrong_type)",
@@ -214,15 +212,10 @@ pub fn process_chat_completions_sse(
                 let (name, args_delta) : (String?, String?) = match
                   o.get("function") {
                   Some(Object(f)) => {
+                    // Same empty/null tolerance as tool.id.
                     let n : String? = match f.get("name") {
                       Some(String(s)) if s != "" => Some(s)
-                      Some(String(_)) =>
-                        raise @posoco.ModelError::ResponseParse(
-                          "\{provider} SSE parse failure (stage=tool.name, category=empty)",
-                        )
-                      // Same null-tolerance as tool.id: continuation chunks
-                      // from some servers carry explicit "name": null.
-                      Some(Null) | None => None
+                      Some(Null) | Some(String(_)) | None => None
                       Some(_) =>
                         raise @posoco.ModelError::ResponseParse(
                           "\{provider} SSE parse failure (stage=tool.name, category=wrong_type)",
@@ -237,21 +230,16 @@ pub fn process_chat_completions_sse(
                           "\{provider} SSE parse failure (stage=tool.arguments, category=wrong_type)",
                         )
                     }
-                    if n is None && a is None {
-                      raise @posoco.ModelError::ResponseParse(
-                        "\{provider} SSE parse failure (stage=tool.function, category=empty)",
-                      )
-                    }
                     (n, a)
                   }
+                  Some(Null) | None => (None, None)
                   Some(_) =>
                     raise @posoco.ModelError::ResponseParse(
                       "\{provider} SSE parse failure (stage=tool.function, category=wrong_type)",
                     )
-                  None =>
-                    raise @posoco.ModelError::ResponseParse(
-                      "\{provider} SSE parse failure (stage=tool.function, category=missing)",
-                    )
+                }
+                if id is None && name is None && args_delta is None {
+                  continue
                 }
                 let chunk = @posoco.StreamChunk::ToolCallDelta(
                   index=idx,

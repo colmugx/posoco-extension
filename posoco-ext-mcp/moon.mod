@@ -5,7 +5,7 @@ version = "0.6.1"
 import {
   "colmugx/posoco@0.27.0",
   "posoco/devkit@0.4.1",
-  "colmugx/mcp@0.20.0",
+  "colmugx/mcp@0.21.0",
   "colmugx/fuwaroid@0.4.0",
 }
 

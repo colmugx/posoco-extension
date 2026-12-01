@@ -2,11 +2,9 @@
 /// peer_protocol.mbt — the host-neutral Cetas M7 (`cetas.peer/1`) wire
 /// contract.
 ///
-/// This package is protocol only. It owns the versioned descriptor and message
-/// frames, their strict NDJSON line codec, and the bounded validators both
-/// sides must agree on. It ships no transport, no lease, no endpoint, no inbox,
-/// and no host wiring: registering, connecting, waking, and delegating belong
-/// to the Go and JS adapters in later slices. Decoding a descriptor never
+/// This package owns the versioned descriptor and message frames, their strict
+/// NDJSON codec and validators, and the agent-side peer turn guard. It ships
+/// no transport, lease, inbox, or host wiring. Decoding a descriptor never
 /// proves a peer is reachable, authenticated, or trustworthy.
 
 ///|

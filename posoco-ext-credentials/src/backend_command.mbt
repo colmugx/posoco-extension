@@ -236,7 +236,7 @@ async fn CredentialBackendCommand::change_backend(
           )
       }
       credential_backend_feedback(
-        "Credential storage set to \{backend.id()}.",
+        "Credential storage set to \{backend.id()}. Restart Cetas to use it.",
         backend,
         true,
       )

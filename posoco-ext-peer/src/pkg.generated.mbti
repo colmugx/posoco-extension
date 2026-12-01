@@ -3,6 +3,7 @@ package "colmugx/posoco-ext-peer"
 
 import {
   "colmugx/posoco/kernel",
+  "colmugx/posoco/port",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -132,6 +133,7 @@ pub(all) struct PeerMessage {
   text : String
   timeout_ms : Int32?
 }
+pub fn PeerMessage::context_envelope(Self) -> String
 pub fn PeerMessage::decode_line(String) -> Result[Self, PeerError]
 pub fn PeerMessage::encode_line(Self) -> Result[String, PeerError]
 pub fn PeerMessage::ensure_deliverable(Self, String) -> Result[Unit, PeerError]
@@ -179,6 +181,16 @@ pub(all) enum PeerSurface {
 }
 pub fn PeerSurface::code(Self) -> String
 pub fn PeerSurface::from_code(String) -> Self?
+
+pub struct PeerTurnGuard {
+  // private fields
+}
+pub async fn PeerTurnGuard::check_tool(Self, @kernel.ToolCall) -> Unit
+pub fn PeerTurnGuard::confirm_delivery(Self, String, String) -> Bool
+pub fn PeerTurnGuard::discard_delivery(Self, String) -> Unit
+pub fn PeerTurnGuard::new(validate_readonly~ : async (@kernel.ToolCall) -> Bool) -> Self
+pub fn PeerTurnGuard::register_delivery(Self, String, PeerMessage, String) -> Bool
+pub impl @port.PipelineHook for PeerTurnGuard
 
 // Type aliases
 

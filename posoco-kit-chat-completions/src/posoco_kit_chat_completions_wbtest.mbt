@@ -144,6 +144,59 @@ test "explicit nulls in tool-call continuation chunks are treated as absent" {
 }
 
 ///|
+test "empty-string tool-call fields carry no update" {
+  let acc = @posoco.StreamAccumulator::StreamAccumulator()
+  let chunks : Array[@posoco.StreamChunk] = []
+  let on_chunk = fn(chunk : @posoco.StreamChunk) -> Unit { chunks.push(chunk) }
+  let first = "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"echo\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}"
+  assert_false(
+    process_chat_completions_sse(provider="testprov", first, acc, on_chunk),
+  )
+  // Some compatible servers re-send the unchanged identity fields as empty
+  // strings on every continuation chunk instead of omitting them.
+  let cont = "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"name\":\"\",\"arguments\":\"{\\\"text\\\":\\\"hi\\\"}\"}}]},\"finish_reason\":null}]}"
+  assert_false(
+    process_chat_completions_sse(provider="testprov", cont, acc, on_chunk),
+  )
+  let completion = acc.to_completion()
+  assert_eq(completion.message.tool_calls.length(), 1)
+  let tc = completion.message.tool_calls[0]
+  assert_eq(tc.call_id.to_string(), "call_1")
+  assert_eq(tc.name.to_string(), "echo")
+  assert_eq(tc.arguments.stringify(), "{\"text\":\"hi\"}")
+}
+
+///|
+test "a tool-call delta that carries no field emits no chunk" {
+  let (_, _, chunks) = run_sse(
+    "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"name\":\"\",\"arguments\":null}}]},\"finish_reason\":null}]}",
+  )
+  assert_eq(chunks.length(), 0)
+}
+
+///|
+test "a tool call that never carries a name still fails at assembly" {
+  // Tolerating empty deltas must not silence real incompleteness: the
+  // accumulated call is validated when the stream is assembled.
+  let acc = @posoco.StreamAccumulator::StreamAccumulator()
+  let chunks : Array[@posoco.StreamChunk] = []
+  let on_chunk = fn(chunk : @posoco.StreamChunk) -> Unit { chunks.push(chunk) }
+  let _ = process_chat_completions_sse(
+    provider="testprov",
+    "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}",
+    acc,
+    on_chunk,
+  )
+  let failed = try {
+    let _ = acc.to_completion()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
+}
+
+///|
 test "content-free chunks are skipped without emitting chunks" {
   // Keepalive / preamble object with no choices, usage, or error.
   let (done1, _, chunks1) = run_sse(
@@ -255,16 +308,8 @@ test "loud failures keep their stage labels" {
       "stage=tool.id, category=wrong_type",
     ),
     (
-      "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"name\":\"x\"}}]},\"finish_reason\":null}]}",
-      "stage=tool.id, category=empty",
-    ),
-    (
-      "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c\"}]},\"finish_reason\":null}]}",
-      "stage=tool.function, category=missing",
-    ),
-    (
-      "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":null}}]},\"finish_reason\":null}]}",
-      "stage=tool.function, category=empty",
+      "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"function\":\"x\"}]},\"finish_reason\":null}]}",
+      "stage=tool.function, category=wrong_type",
     ),
     ("{\"usage\":42}", "stage=usage, category=wrong_type"),
     ("{\"choices\":[],\"usage\":42}", "stage=usage, category=wrong_type"),

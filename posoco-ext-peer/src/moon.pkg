@@ -2,4 +2,14 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "colmugx/posoco",
+  "posoco/devkit",
 }
+
+import {
+  "moonbitlang/core/async",
+  "posoco/devkit/testkit" @tk,
+} for "wbtest"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)
