@@ -31,10 +31,11 @@ pub(all) struct CreateRoutineInput {
   trigger : RoutineTrigger
   target_member_id : String?
   workspace : String?
+  workflow_id : String?
   instruction : String
   report_policy : ReportPolicy
 }
-pub fn CreateRoutineInput::new(name~ : String, instruction~ : String, description? : String, enabled? : Bool, trigger? : RoutineTrigger, id? : String, target_member_id? : String, workspace? : String, report_policy? : ReportPolicy) -> Self
+pub fn CreateRoutineInput::new(name~ : String, instruction~ : String, description? : String, enabled? : Bool, trigger? : RoutineTrigger, id? : String, target_member_id? : String, workspace? : String, workflow_id? : String, report_policy? : ReportPolicy) -> Self
 
 pub struct MemoryRoutineStore {
   // private fields
@@ -64,6 +65,7 @@ pub(all) struct Routine {
   trigger : RoutineTrigger
   target_member_id : String?
   workspace : String?
+  workflow_id : String?
   instruction : String
   report_policy : ReportPolicy
   next_run_at_ms : Int64?
@@ -173,10 +175,12 @@ pub(all) struct UpdateRoutineInput {
   clear_target : Bool
   workspace : String?
   clear_workspace : Bool
+  workflow_id : String?
+  clear_workflow : Bool
   instruction : String?
   report_policy : ReportPolicy?
 }
-pub fn UpdateRoutineInput::new(id~ : String, name? : String, description? : String, enabled? : Bool, trigger? : RoutineTrigger, target_member_id? : String, clear_target? : Bool, workspace? : String, clear_workspace? : Bool, instruction? : String, report_policy? : ReportPolicy) -> Self
+pub fn UpdateRoutineInput::new(id~ : String, name? : String, description? : String, enabled? : Bool, trigger? : RoutineTrigger, target_member_id? : String, clear_target? : Bool, workspace? : String, clear_workspace? : Bool, workflow_id? : String, clear_workflow? : Bool, instruction? : String, report_policy? : ReportPolicy) -> Self
 
 // Type aliases
 

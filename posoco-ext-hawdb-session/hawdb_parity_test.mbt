@@ -226,10 +226,11 @@ async test "hawdb: shared handle keeps workspace and command ownership separate"
   defer store.close()
   let first = store.for_session("/work/first/", "first")
   let second = store.for_session("/work/second", "second")
-  let empty : @posoco.Session = { messages: [], metadata: Map([]) }
+  let empty : @posoco.Session = { messages: [], metadata: Map([]), }
   second.save("second", empty)
   first.save("fork", empty)
-  guard first.invoke("name", Json::string("First")) is @posoco.CommandOutcome::Success(..) else {
+  guard first.invoke("name", Json::string("First"))
+    is @posoco.CommandOutcome::Success(..) else {
     fail("could not name the first session")
   }
   assert_eq(store.summary("first").name, Some("First"))
@@ -237,7 +238,8 @@ async test "hawdb: shared handle keeps workspace and command ownership separate"
   assert_eq(store.summary("fork").name, None)
   assert_eq(store.summary("second").cwd, Some("/work/second"))
   try first.save("second", empty) catch {
-    @posoco.SessionError::Save(reason) => assert_true(reason.contains("another workspace"))
+    @posoco.SessionError::Save(reason) =>
+      assert_true(reason.contains("another workspace"))
     error => fail("expected Save error: \{error}")
   } noraise {
     _ => fail("wrong workspace overwrote an existing session")

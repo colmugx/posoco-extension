@@ -200,7 +200,7 @@ pub fn HawdbSessionStore::with_search(
   self : HawdbSessionStore,
   enabled : Bool,
 ) -> HawdbSessionStore {
-  { ..self, search_enabled: enabled }
+  { ..self, search_enabled: enabled, }
 }
 
 ///|
@@ -792,10 +792,7 @@ pub impl @posoco.SessionPort for HawdbSessionStore with fn delete(
   id : String,
 ) -> Unit raise @posoco.SessionError {
   match self.delete_session(id) {
-    Ok(_) =>
-      if self.current_id == Some(id) {
-        self.current_id = None
-      }
+    Ok(_) => if self.current_id == Some(id) { self.current_id = None }
     Err(reason) => raise @posoco.SessionError::Save(reason)
   }
 }
@@ -827,7 +824,7 @@ pub impl @posoco.SessionPort for HawdbSessionStore with fn list(
               (HawdbSessionStore::check_id(id), hawdb_decode_metadata(document)) {
               (Ok(_), Ok(metadata)) =>
                 if check_session_cwd(metadata, self.cwd) is Ok(_) {
-                  items.push({ id, metadata })
+                  items.push({ id, metadata, })
                 }
               (Err(reason), _) | (_, Err(reason)) =>
                 raise @posoco.SessionError::Load(reason)
@@ -842,9 +839,7 @@ pub impl @posoco.SessionPort for HawdbSessionStore with fn list(
 }
 
 ///|
-pub impl @posoco.SessionPort for HawdbSessionStore with fn supports_search(
-  self,
-) -> Bool {
+pub impl @posoco.SessionPort for HawdbSessionStore with fn supports_search(self) -> Bool {
   self.search_enabled
 }
 

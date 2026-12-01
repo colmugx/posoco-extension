@@ -6,14 +6,14 @@
 pub struct WorkflowExtension {
   priv service : WorkflowService
   priv mut ui_resources : @posoco.UiResources?
-  priv mut sub_id : Int?
+  priv mut sub_id : Int32?
 }
 
 ///|
 pub fn WorkflowExtension::WorkflowExtension(
   service~ : WorkflowService = WorkflowService::new(),
 ) -> WorkflowExtension {
-  { service, ui_resources: None, sub_id: None }
+  { service, ui_resources: None, sub_id: None, }
 }
 
 ///|
@@ -64,7 +64,8 @@ pub impl @posoco.Lifecycle for WorkflowExtension with fn on_compose(
     Some(res) => {
       ignore(
         res.set_action_handler(handler=invocation => {
-          match self.service.apply_ui_action(invocation.action, invocation.payload) {
+          match
+            self.service.apply_ui_action(invocation.action, invocation.payload) {
             Ok(_) => Ok(())
             Err(e) => Err(e)
           }
@@ -134,17 +135,16 @@ pub impl @posoco.ToolProvider for WorkflowExtension with fn list_tools(
         "properties": {
           "action": {
             "type": "string",
-            "enum": ["list", "create", "save_from_script", "update", "delete", "run"],
+            "enum": [
+              "list", "create", "save_from_script", "update", "delete", "run",
+            ],
           },
           "id": { "type": "string" },
           "name": { "type": "string" },
           "description": { "type": "string" },
           "workspace": { "type": "string" },
           "code": { "type": "string" },
-          "stages": {
-            "type": "array",
-            "items": { "type": "object" },
-          },
+          "stages": { "type": "array", "items": { "type": "object" } },
         },
         "required": ["action"],
       },

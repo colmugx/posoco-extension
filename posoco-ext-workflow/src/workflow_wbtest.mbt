@@ -17,9 +17,24 @@ test "WorkflowExtension enforces Token Economy and CRUD + run lifecycle" {
       "name": "Release Check",
       "description": "Verify build and summarize diff",
       "stages": [
-        { "id": "scan", "title": "Scan repo", "kind": "script", "code": "ctx.call(\"glob\", {\"pattern\": \"*.mod\"})" },
-        { "id": "review", "title": "Summarize", "kind": "agent", "prompt": "Summarize changes" },
-        { "id": "gate", "title": "Approve release", "kind": "approval", "prompt": "Ship build?" },
+        {
+          "id": "scan",
+          "title": "Scan repo",
+          "kind": "script",
+          "code": "ctx.call(\"glob\", {\"pattern\": \"*.mod\"})",
+        },
+        {
+          "id": "review",
+          "title": "Summarize",
+          "kind": "agent",
+          "prompt": "Summarize changes",
+        },
+        {
+          "id": "gate",
+          "title": "Approve release",
+          "kind": "approval",
+          "prompt": "Ship build?",
+        },
       ],
     }),
   )
@@ -31,14 +46,18 @@ test "WorkflowExtension enforces Token Economy and CRUD + run lifecycle" {
   assert_eq(svc.snapshot().workflows.length(), 1)
   assert_eq(svc.snapshot().workflows[0].stages.length(), 3)
 
-  assert_true(svc.apply_ui_action("workflow.run", Some({ "id": wf_id })) is Ok(_))
+  assert_true(
+    svc.apply_ui_action("workflow.run", Some({ "id": wf_id })) is Ok(_),
+  )
   assert_eq(triggered, [wf_id])
 
   let run = match svc.begin_run(wf_id, "s-wf-1") {
     Ok(r) => r
     Err(e) => fail("begin_run failed: " + e)
   }
-  assert_true(svc.update_stage_run(run.run_id, "scan", "done", "4 files", 210L) is Ok(_))
+  assert_true(
+    svc.update_stage_run(run.run_id, "scan", "done", "4 files", 210L) is Ok(_),
+  )
   assert_true(svc.finish_run(run.run_id, "done", "All green") is Ok(_))
   assert_eq(svc.snapshot().workflows[0].last_status, "done")
   assert_eq(svc.snapshot().runs.length(), 1)

@@ -1,8 +1,8 @@
 ///|
 /// Pluggable persistence backend for `WorkflowService`.
 pub(open) trait WorkflowStore {
-  load(Self) -> Result[WorkflowSnapshot, String]
-  save(Self, WorkflowSnapshot) -> Result[Unit, String]
+  fn load(Self) -> Result[WorkflowSnapshot, String]
+  fn save(Self, WorkflowSnapshot) -> Result[Unit, String]
 }
 
 ///|
@@ -12,7 +12,7 @@ pub struct MemoryWorkflowStore {
 
 ///|
 pub fn MemoryWorkflowStore::MemoryWorkflowStore() -> MemoryWorkflowStore {
-  { snapshot: WorkflowSnapshot::empty() }
+  { snapshot: WorkflowSnapshot::empty(), }
 }
 
 ///|
@@ -38,8 +38,8 @@ pub struct WorkflowService {
   priv mut state : WorkflowSnapshot
   priv mut next_seq : Int64
   priv mut run_seq : Int64
-  priv mut next_sub_id : Int
-  priv subscribers : Map[Int, (WorkflowSnapshot) -> Unit]
+  priv mut next_sub_id : Int32
+  priv subscribers : Map[Int32, (WorkflowSnapshot) -> Unit]
   priv mut on_run : ((String, String?) -> Unit)?
 }
 
@@ -127,7 +127,7 @@ pub fn WorkflowService::get_workflow(
 pub fn WorkflowService::subscribe(
   self : WorkflowService,
   listener : (WorkflowSnapshot) -> Unit,
-) -> Int {
+) -> Int32 {
   self.next_sub_id += 1
   let id = self.next_sub_id
   self.subscribers[id] = listener
@@ -135,7 +135,7 @@ pub fn WorkflowService::subscribe(
 }
 
 ///|
-pub fn WorkflowService::unsubscribe(self : WorkflowService, id : Int) -> Unit {
+pub fn WorkflowService::unsubscribe(self : WorkflowService, id : Int32) -> Unit {
   self.subscribers.remove(id)
 }
 
@@ -350,11 +350,11 @@ pub fn WorkflowService::update_stage_run(
       let stages = r.stages.copy()
       for j, s in stages {
         if s.stage_id == stage_id {
-          stages[j] = { ..s, status, detail, elapsed_ms }
+          stages[j] = { ..s, status, detail, elapsed_ms, }
           break
         }
       }
-      let nr : WorkflowRun = { ..r, stages }
+      let nr : WorkflowRun = { ..r, stages, }
       next_runs[i] = nr
       updated = Some(nr)
       break
@@ -528,7 +528,8 @@ pub fn WorkflowService::apply_ui_action(
         None => return Err("workflow.delete requires id")
       }
       match self.delete_workflow(id) {
-        Ok(_) => Ok(Json::object(Map::from_array([("deleted", Json::string(id))])))
+        Ok(_) =>
+          Ok(Json::object(Map::from_array([("deleted", Json::string(id))])))
         Err(e) => Err(e)
       }
     }
@@ -572,11 +573,15 @@ pub fn WorkflowService::ui_resource_draft(
     title="Workflows",
     body=@posoco.UiResourceBody::Custom(self.state.to_resource_body_json()),
     actions=[
-      { id: "workflow.create", label: "New Workflow", payload: JsonPayload },
-      { id: "workflow.update", label: "Edit Workflow", payload: JsonPayload },
-      { id: "workflow.delete", label: "Delete Workflow", payload: JsonPayload },
-      { id: "workflow.run", label: "Run Workflow", payload: JsonPayload },
-      { id: "workflow.save_from_script", label: "Save as Workflow", payload: JsonPayload },
+      { id: "workflow.create", label: "New Workflow", payload: JsonPayload, },
+      { id: "workflow.update", label: "Edit Workflow", payload: JsonPayload, },
+      { id: "workflow.delete", label: "Delete Workflow", payload: JsonPayload, },
+      { id: "workflow.run", label: "Run Workflow", payload: JsonPayload, },
+      {
+        id: "workflow.save_from_script",
+        label: "Save as Workflow",
+        payload: JsonPayload,
+      },
     ],
   )
 }

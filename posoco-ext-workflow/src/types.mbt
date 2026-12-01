@@ -27,7 +27,11 @@ fn wf_opt_str(fields : Map[String, Json], key : String) -> String? {
   match fields.get(key) {
     Some(Json::String(s)) => {
       let trimmed = s.trim().to_owned()
-      if trimmed.is_empty() { None } else { Some(trimmed) }
+      if trimmed.is_empty() {
+        None
+      } else {
+        Some(trimmed)
+      }
     }
     _ => None
   }
@@ -106,7 +110,9 @@ pub fn WorkflowStepKind::to_json(self : WorkflowStepKind) -> Json {
 }
 
 ///|
-pub fn WorkflowStepKind::from_json(raw : Json) -> Result[WorkflowStepKind, String] {
+pub fn WorkflowStepKind::from_json(
+  raw : Json,
+) -> Result[WorkflowStepKind, String] {
   guard raw is Json::Object(fields) else {
     return Err("workflow stage step must be a JSON object")
   }
@@ -137,7 +143,9 @@ pub fn WorkflowStepKind::from_json(raw : Json) -> Result[WorkflowStepKind, Strin
       Ok(ToolStep(tool_name~, arguments~))
     }
     "approval" | "gate" => {
-      let prompt = wf_opt_str(fields, "prompt").unwrap_or("Approve to continue this workflow?")
+      let prompt = wf_opt_str(fields, "prompt").unwrap_or(
+        "Approve to continue this workflow?",
+      )
       Ok(ApprovalGate(prompt~))
     }
     other => Err("unsupported workflow stage kind: " + other)
@@ -174,12 +182,14 @@ pub fn WorkflowStageSpec::to_json(self : WorkflowStageSpec) -> Json {
 ///|
 pub fn WorkflowStageSpec::from_json(
   raw : Json,
-  index : Int,
+  index : Int32,
 ) -> Result[WorkflowStageSpec, String] {
   guard raw is Json::Object(fields) else {
     return Err("workflow stage must be a JSON object")
   }
-  let id = wf_opt_str(fields, "id").unwrap_or("stage-" + (index + 1).to_string())
+  let id = wf_opt_str(fields, "id").unwrap_or(
+    "stage-" + (index + 1).to_string(),
+  )
   let title = wf_opt_str(fields, "title").unwrap_or(id)
   let step_raw = match fields.get("step") {
     Some(v) => v
@@ -323,7 +333,9 @@ pub fn WorkflowStageRun::to_json(self : WorkflowStageRun) -> Json {
 }
 
 ///|
-pub fn WorkflowStageRun::from_json(raw : Json) -> Result[WorkflowStageRun, String] {
+pub fn WorkflowStageRun::from_json(
+  raw : Json,
+) -> Result[WorkflowStageRun, String] {
   guard raw is Json::Object(fields) else {
     return Err("workflow stage run must be a JSON object")
   }
@@ -424,11 +436,13 @@ pub extend WorkflowSnapshot with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub fn WorkflowSnapshot::empty() -> WorkflowSnapshot {
-  { revision: 0L, workflows: [], runs: [] }
+  { revision: 0L, workflows: [], runs: [], }
 }
 
 ///|
-pub fn WorkflowSnapshot::copy_detached(self : WorkflowSnapshot) -> WorkflowSnapshot {
+pub fn WorkflowSnapshot::copy_detached(
+  self : WorkflowSnapshot,
+) -> WorkflowSnapshot {
   {
     revision: self.revision,
     workflows: self.workflows.copy(),
