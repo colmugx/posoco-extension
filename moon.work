@@ -80,6 +80,7 @@ members = [
   "./posoco-kit-provider",
   "./posoco-kit-rate-limit",
   "./posoco-kit-responses",
+  "./posoco-kit-stream",
   "./posoco-kit-subagent",
   "./posoco-ext-zcode",
 ]
