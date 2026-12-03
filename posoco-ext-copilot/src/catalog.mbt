@@ -163,12 +163,13 @@ async fn CopilotOAuth::with_account_catalog(
   self : CopilotOAuth,
   credential : @oauth.Credential,
 ) -> @oauth.Credential raise @oauth.OAuthError {
-  let origin = match copilot_api_origin(credential.access_token) {
+  let origin = match copilot_credential_origin(credential) {
     Some(origin) => origin
     None => raise @oauth.OAuthError::ParseError("untrusted Copilot catalog origin")
   }
   let headers = copilot_headers()
   headers["Authorization"] = "Bearer " + credential.access_token
+  headers["X-GitHub-Api-Version"] = "2026-08-01"
   let response = self.transport.get(origin + "/models", headers)
   if response.status < 200 || response.status >= 300 {
     raise @oauth.OAuthError::HttpError("Copilot models HTTP status=" + response.status.to_string())
@@ -177,5 +178,10 @@ async fn CopilotOAuth::with_account_catalog(
   if models.is_empty() {
     raise @oauth.OAuthError::HttpError("No selectable Copilot chat model with tool calls and a supported endpoint")
   }
-  { ..credential, metadata: Map([("copilot_models_v1", copilot_catalog_snapshot(models))]), }
+  let metadata : Map[String, String] = Map([])
+  for key, value in credential.metadata {
+    metadata[key] = value
+  }
+  metadata["copilot_models_v1"] = copilot_catalog_snapshot(models)
+  { ..credential, metadata, }
 }

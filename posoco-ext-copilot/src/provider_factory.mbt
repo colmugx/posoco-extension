@@ -39,7 +39,7 @@ fn copilot_slot(
     candidate.id == info.id
   })
   let selected = available.get(0).unwrap_or(info)
-  let origin = copilot_api_origin(credential.access_token)
+  let origin = copilot_credential_origin(credential)
   let allowed = !available.is_empty() && origin is Some(_)
   let config = @custom.CustomConfig::CustomConfig(
     if allowed { credential.access_token } else { "" },
@@ -56,7 +56,10 @@ fn copilot_slot(
     copilot_provider_id,
     config,
     request_headers=fn() {
-      Map([("User-Agent", "posoco-ext-copilot")])
+      Map([
+        ("User-Agent", "posoco-ext-copilot"),
+        ("X-GitHub-Api-Version", "2026-08-01"),
+      ])
     },
   )
   let capabilities = if selected.supports_images {
@@ -86,7 +89,7 @@ fn CopilotProvider::catalog(
   credential : @oauth.Credential,
   source : @llm.ProviderConfigSource,
 ) -> @llm.ProviderBuildResult raise @posoco.CompositionError {
-  if copilot_api_origin(credential.access_token) is None {
+  if copilot_credential_origin(credential) is None {
     raise @posoco.CompositionError::ManifestSchemaError(
       manifest_id="posoco_ext_copilot",
       detail="GitHub Copilot credential has no trusted inference origin; log in again",
@@ -171,10 +174,8 @@ pub impl @llm.RefreshableProviderFactory for CopilotProvider with fn refresh(
     None => return @llm.ProviderBuildResult::Unconfigured
     Some(value) => value
   }
-  // Do not mint or persist a second session token here: credential refresh is
-  // owned by the router's OAuth lifecycle. This path refreshes the model
-  // snapshot against the active short-lived credential only.
-  let updated = self.oauth.with_account_catalog(credential) catch {
+  // Refresh entitlement and account endpoint without rotating the grant.
+  let updated = self.oauth.refresh(credential) catch {
     _ => raise @posoco.CompositionError::ManifestSchemaError(
       manifest_id="posoco_ext_copilot",
       detail="Copilot account model refresh failed; check credential validity and subscription access",
