@@ -1,0 +1,12 @@
+import {
+  "colmugx/posoco",
+  "posoco/ext-llm" @llm,
+  "posoco/ext-oauth" @oauth,
+  "colmugx/posoco-ext-custom" @custom,
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+}
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)
