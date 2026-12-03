@@ -1,6 +1,5 @@
 ///|
-/// Provider-owned OAuth and model routing. Host composition supplies the
-/// authorized client id; it is not a secret. No API-key auth contribution.
+/// Posoco-owned OAuth application identity, supplied by host composition.
 pub(all) struct CopilotProvider {
   oauth : CopilotOAuth
 }
@@ -32,18 +31,26 @@ fn copilot_setting(
 fn copilot_slot(
   auth : &@oauth.OAuthProvider,
   credential : @oauth.Credential,
-  model : String,
-  protocol : @custom.CustomProtocol,
-  context_window : Int32?,
+  info : CopilotModel,
 ) -> @llm.ModelSlot {
-  let base_url = copilot_api_origin(credential.access_token).unwrap_or("")
+  // A revoked or no-longer-selectable slot must not retain a usable token.
+  // The host reconciles slots on catalog refresh; until then fail closed.
+  let available = copilot_cached_models(credential).filter(fn(candidate) {
+    candidate.id == info.id
+  })
+  let selected = available.get(0).unwrap_or(info)
+  let origin = copilot_api_origin(credential.access_token)
+  let allowed = !available.is_empty() && origin is Some(_)
   let config = @custom.CustomConfig::CustomConfig(
-    credential.access_token,
-    base_url~,
-    model~,
-    protocol~,
+    if allowed { credential.access_token } else { "" },
+    base_url=if allowed { origin.unwrap_or("") } else { "" },
+    model=selected.id,
+    endpoint_prefix=selected.prefix,
+    protocol=selected.protocol,
     auth=@custom.CustomAuth::Bearer,
-    context_window~,
+    context_window=selected.context_window,
+    supports_images=selected.supports_images,
+    max_output_tokens=selected.max_output_tokens.unwrap_or(8192),
   )
   let port : &@posoco.ModelPort = @custom.CustomModelPort::CustomModelPort(
     copilot_provider_id,
@@ -52,21 +59,81 @@ fn copilot_slot(
       Map([("User-Agent", "posoco-ext-copilot")])
     },
   )
+  let capabilities = if selected.supports_images {
+    ["chat", "streaming", "oauth", "image_in"]
+  } else {
+    ["chat", "streaming", "oauth"]
+  }
   @llm.ModelSlot::ModelSlot(
-    id=copilot_provider_id + "/" + model,
-    label="GitHub Copilot / " + model,
+    id=copilot_provider_id + "/" + selected.id,
+    label="GitHub Copilot / " + selected.id,
     provider_id=copilot_provider_id,
-    model_id=model,
+    model_id=selected.id,
     port~,
     oauth=Some(auth),
-    context_window~,
-    capabilities=["chat", "streaming", "oauth"],
+    context_window=selected.context_window,
+    capabilities~,
     display_group=Some("GitHub Copilot"),
     rebuild_on_credential=Some(fn(updated) {
-      // Invalid refreshed endpoints fail closed rather than reusing old tokens.
-      copilot_slot(auth, updated, model, protocol, context_window)
+      copilot_slot(auth, updated, selected)
     }),
   )
+}
+
+///|
+fn CopilotProvider::catalog(
+  self : CopilotProvider,
+  credential : @oauth.Credential,
+  source : @llm.ProviderConfigSource,
+) -> @llm.ProviderBuildResult raise @posoco.CompositionError {
+  if copilot_api_origin(credential.access_token) is None {
+    raise @posoco.CompositionError::ManifestSchemaError(
+      manifest_id="posoco_ext_copilot",
+      detail="GitHub Copilot credential has no trusted inference origin; log in again",
+    )
+  }
+  let models = copilot_cached_models(credential)
+  if models.is_empty() {
+    raise @posoco.CompositionError::ManifestSchemaError(
+      manifest_id="posoco_ext_copilot",
+      detail="No account model catalog; log in again or refresh the provider",
+    )
+  }
+  let preferred = copilot_setting(source, "model")
+  let oauth : &@oauth.OAuthProvider = self.oauth
+  let slots : Array[@llm.ModelSlot] = []
+  // Preferred model only changes picker order. It does not grant access or
+  // override the wire declared by the account's catalog.
+  for info in models {
+    if preferred == Some(info.id) {
+      slots.push(copilot_slot(oauth, credential, info))
+    }
+  }
+  for info in models {
+    if preferred != Some(info.id) {
+      slots.push(copilot_slot(oauth, credential, info))
+    }
+  }
+  @llm.ProviderBuildResult::Ready(
+    @llm.ProviderModelCatalog::ProviderModelCatalog(
+      provider_id=copilot_provider_id,
+      slots~,
+      capabilities=["chat", "streaming", "oauth"],
+    ),
+  )
+}
+
+///|
+fn copilot_source_credential(source : @llm.ProviderConfigSource) -> @oauth.Credential? raise @posoco.CompositionError {
+  match source.effective_credential(copilot_provider_id) {
+    None => None
+    Some(@oauth.ProviderCredential::OAuth(value)) => Some(value)
+    Some(@oauth.ProviderCredential::ApiKey(_)) =>
+      raise @posoco.CompositionError::ManifestSchemaError(
+        manifest_id="posoco_ext_copilot",
+        detail="GitHub Copilot requires OAuth",
+      )
+  }
 }
 
 ///|
@@ -84,47 +151,45 @@ pub impl @llm.ProviderFactory for CopilotProvider with fn build(
   self : CopilotProvider,
   source : @llm.ProviderConfigSource,
 ) -> @llm.ProviderBuildResult raise @posoco.CompositionError {
-  let credential = match source.effective_credential(copilot_provider_id) {
-    None => return @llm.ProviderBuildResult::Unconfigured
-    Some(@oauth.ProviderCredential::OAuth(value)) => value
-    Some(@oauth.ProviderCredential::ApiKey(_)) =>
-      raise @posoco.CompositionError::ManifestSchemaError(
-        manifest_id="posoco_ext_copilot",
-        detail="GitHub Copilot requires OAuth",
-      )
+  match copilot_source_credential(source) {
+    None => @llm.ProviderBuildResult::Unconfigured
+    Some(credential) => self.catalog(credential, source)
   }
-  if copilot_api_origin(credential.access_token) is None {
-    raise @posoco.CompositionError::ManifestSchemaError(
+}
+
+///|
+pub impl @llm.RefreshableProviderFactory for CopilotProvider with fn provider_id(_self : CopilotProvider) -> String {
+  copilot_provider_id
+}
+
+///|
+pub impl @llm.RefreshableProviderFactory for CopilotProvider with fn refresh(
+  self : CopilotProvider,
+  source : @llm.ProviderConfigSource,
+) -> @llm.ProviderBuildResult raise @posoco.CompositionError {
+  let credential = match copilot_source_credential(source) {
+    None => return @llm.ProviderBuildResult::Unconfigured
+    Some(value) => value
+  }
+  // Do not mint or persist a second session token here: credential refresh is
+  // owned by the router's OAuth lifecycle. This path refreshes the model
+  // snapshot against the active short-lived credential only.
+  let updated = self.oauth.with_account_catalog(credential) catch {
+    _ => raise @posoco.CompositionError::ManifestSchemaError(
       manifest_id="posoco_ext_copilot",
-      detail="GitHub Copilot credential has no trusted inference origin; log in again",
+      detail="Copilot account model refresh failed; check credential validity and subscription access",
     )
   }
-  // Until account catalog discovery is implemented, require explicit model
-  // and wire settings; never assume all subscriptions expose the same models.
-  let model = match copilot_setting(source, "model") {
-    Some(value) => value
-    None => return @llm.ProviderBuildResult::Unconfigured
+  match source.credential_store {
+    Some(store) => store.write(copilot_provider_id, @oauth.ProviderCredential::OAuth(updated)) catch {
+      _ => raise @posoco.CompositionError::ManifestSchemaError(
+        manifest_id="posoco_ext_copilot",
+        detail="Copilot catalog persistence failed",
+      )
+    }
+    None => ()
   }
-  let protocol = match copilot_setting(source, "protocol") {
-    Some(value) =>
-      match @custom.custom_protocol_of_id(value) {
-        Some(kind) => kind
-        None => raise @posoco.CompositionError::ManifestSchemaError(
-          manifest_id="posoco_ext_copilot",
-          detail="unsupported Copilot protocol",
-        )
-      }
-    None => return @llm.ProviderBuildResult::Unconfigured
-  }
-  let context_window = source.context_window_setting(manifest_id="posoco_ext_copilot")
-  let oauth : &@oauth.OAuthProvider = self.oauth
-  @llm.ProviderBuildResult::Ready(
-    @llm.ProviderModelCatalog::ProviderModelCatalog(
-      provider_id=copilot_provider_id,
-      slots=[copilot_slot(oauth, credential, model, protocol, context_window)],
-      capabilities=["chat", "streaming", "oauth"],
-    ),
-  )
+  self.catalog(updated, source)
 }
 
 ///|
@@ -150,3 +215,6 @@ pub extend CopilotProvider with @llm.ProviderFactory::{provider_id, credential_i
 
 ///|
 pub extend CopilotProvider with @llm.OAuthFactory::{login}
+
+///|
+pub extend CopilotProvider with @llm.RefreshableProviderFactory::{refresh}
