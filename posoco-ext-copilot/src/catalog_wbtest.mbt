@@ -19,3 +19,14 @@ test "Copilot catalog exposes only selectable chat tool models on known wires" {
   assert_eq(restored[0].context_window, Some(128000))
   assert_eq(restored[1].prefix, "/v1")
 }
+
+///|
+test "Copilot partner catalog need not include capabilities.type" {
+  let body =
+    #|{"data":[{"id":"partner-model","name":"Partner Model","version":"2026-08-01","model_picker_enabled":true,"capabilities":{"family":"example","limits":{"max_prompt_tokens":64000,"max_output_tokens":8192},"supports":{"tool_calls":true}},"supported_endpoints":["/v1/messages","/responses"]}]}
+  let models = parse_copilot_models(copilot_json_object(body))
+  assert_eq(models.length(), 1)
+  assert_eq(models[0].context_window, Some(64000))
+  assert_eq(models[0].protocol.to_id(), "messages")
+  assert_eq(models[0].prefix, "/v1")
+}

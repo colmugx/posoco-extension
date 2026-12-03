@@ -26,10 +26,10 @@ fn copilot_wire(endpoints : Json?) -> (@custom.CustomProtocol, String)? {
     })
     _ => return None
   }
-  if paths.contains("/responses") {
-    Some((@custom.CustomProtocol::Responses, ""))
-  } else if paths.contains("/v1/messages") {
+  if paths.contains("/v1/messages") {
     Some((@custom.CustomProtocol::Messages, "/v1"))
+  } else if paths.contains("/responses") {
+    Some((@custom.CustomProtocol::Responses, ""))
   } else if paths.contains("/messages") {
     Some((@custom.CustomProtocol::Messages, ""))
   } else if paths.contains("/chat/completions") {
@@ -53,7 +53,7 @@ fn parse_copilot_models(payload : Map[String, Json]) -> Array[CopilotModel] rais
       Some(id) => id
       None => continue
     }
-    if seen.contains(id) || fields.get("model_picker_enabled") != Some(Json::True) {
+    if seen.contains(id) || !copilot_is_true(fields.get("model_picker_enabled")) {
       continue
     }
     let policy = copilot_object(fields.get("policy"))
@@ -63,13 +63,17 @@ fn parse_copilot_models(payload : Map[String, Json]) -> Array[CopilotModel] rais
       _ => continue
     }
     let capabilities = copilot_object(fields.get("capabilities"))
-    if copilot_string(capabilities.get("type")) != Some("chat") {
-      continue
+    // The current partner catalog does not require capabilities.type.
+    // Reject an explicit non-chat type, but accept absent type only with
+    // explicit tool support and a recognized chat endpoint below.
+    match capabilities.get("type") {
+      None | Some(Json::String("chat")) => ()
+      _ => continue
     }
     let supports = copilot_object(capabilities.get("supports"))
     // Posoco's agent loop needs tool calls. Do not expose classifiers or
     // unverified models, even when the subscription has another auto route.
-    if supports.get("tool_calls") != Some(Json::True) {
+    if !copilot_is_true(supports.get("tool_calls")) {
       continue
     }
     let (protocol, prefix) = match copilot_wire(fields.get("supported_endpoints")) {
@@ -81,8 +85,11 @@ fn parse_copilot_models(payload : Map[String, Json]) -> Array[CopilotModel] rais
       id,
       protocol,
       prefix,
-      context_window: copilot_positive_int(limits.get("max_context_window_tokens")),
-      supports_images: supports.get("vision") == Some(Json::True),
+      context_window: match copilot_positive_int(limits.get("max_context_window_tokens")) {
+        Some(value) => Some(value)
+        None => copilot_positive_int(limits.get("max_prompt_tokens"))
+      },
+      supports_images: copilot_is_true(supports.get("vision")),
       max_output_tokens: copilot_positive_int(limits.get("max_output_tokens")),
     })
     seen[id] = ()
@@ -101,7 +108,7 @@ fn copilot_catalog_snapshot(models : Array[CopilotModel]) -> String {
         Some(value) => Json::number(value.to_double())
         None => Json::null()
       }),
-      ("supports_images", if model.supports_images { Json::True } else { Json::False }),
+      ("supports_images", model.supports_images.to_json()),
       ("max_output_tokens", match model.max_output_tokens {
         Some(value) => Json::number(value.to_double())
         None => Json::null()
@@ -150,7 +157,7 @@ fn copilot_cached_models(credential : @oauth.Credential) -> Array[CopilotModel] 
       protocol,
       prefix,
       context_window: copilot_positive_int(fields.get("context_window")),
-      supports_images: fields.get("supports_images") == Some(Json::True),
+      supports_images: copilot_is_true(fields.get("supports_images")),
       max_output_tokens: copilot_positive_int(fields.get("max_output_tokens")),
     })
     seen[id] = ()

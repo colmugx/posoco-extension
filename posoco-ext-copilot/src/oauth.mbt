@@ -49,6 +49,14 @@ fn copilot_required_string(fields : Map[String, Json], key : String) -> String r
 }
 
 ///|
+fn copilot_is_true(value : Json?) -> Bool {
+  match value {
+    Some(Json::True) => true
+    _ => false
+  }
+}
+
+///|
 fn copilot_positive_int(value : Json?) -> Int32? {
   match value {
     Some(Json::Number(n, ..)) => {
@@ -99,7 +107,7 @@ fn copilot_user_credential(
   if github_token.length() == 0 {
     raise @oauth.OAuthError::InvalidGrant
   }
-  if fields.get("chat_enabled") != Some(Json::True) {
+  if !copilot_is_true(fields.get("chat_enabled")) {
     raise @oauth.OAuthError::HttpError("GitHub did not confirm Copilot chat entitlement for this account/application")
   }
   let endpoints = match fields.get("endpoints") {
