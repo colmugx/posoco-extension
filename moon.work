@@ -12,6 +12,7 @@ members = [
   "./posoco-ext-routine",
   "./posoco-ext-workflow",
   "./posoco-ext-context",
+  "./posoco-ext-copilot",
   "./posoco-ext-credentials",
   "./posoco-ext-deepseek",
   "./posoco-ext-edit",
