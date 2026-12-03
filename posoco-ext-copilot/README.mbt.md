@@ -1,83 +1,93 @@
-# posoco-ext-copilot (experimental)
+# posoco-ext-copilot
 
-Provider-level GitHub Copilot subscription integration for Posoco, not an agent
-subprocess, an ACP integration, or a GitHub Models API wrapper.
+GitHub Copilot as an OAuth subscription model provider for Posoco-native agents.
+Posoco owns the agent loop, conversation, tool execution and model selection.
+This is not an ACP adapter, an SDK agent subprocess, or GitHub Models.
 
-**Draft only.** GitHub documents per-user OAuth for the Copilot SDK, and has
-announced specific third-party harness integrations. This does not establish
-that arbitrary OAuth applications can call the internal Copilot inference
-service. This draft's session exchange and inference origin are compatibility
-interfaces, not a documented public API. Do not release or enable this
-provider by default until GitHub has confirmed the application's inference
-access and a real subscription smoke test succeeds.
+## Authorization and compatibility
 
-## Composition
+Third-party Copilot integration is supported: GitHub announced its formal
+OpenCode partnership on 2026-01-16, documents Pi using Copilot inference in
+GitHub Agentic Workflows, and documents user OAuth for independent applications
+using the Copilot SDK. The SDK accepts user tokens issued to the application's
+own OAuth App and attributes usage to the user's subscription.
 
-The MoonBit module is `colmugx/posoco-ext-copilot`; its provider and credential
-id are both `github-copilot`. Construct `CopilotProvider` with a Posoco-owned,
-device-flow-enabled OAuth App client ID authorized for Copilot inference.
-Register it as both `ProviderFactory` and `OAuthFactory` in the host. The host's
-credential store persists the tagged OAuth credential; no API-key login is
-registered. A host with only slot-based login needs to provide an initial
-login path through the factory before composing a catalog.
+The raw inference interface used by this provider is a compatibility interface,
+not the SDK's documented public API. Successful GitHub OAuth authorization
+does not itself prove that an application can exchange its token for a Copilot
+inference session. A 403/404 at that exchange is an access/compatibility
+failure to investigate, not a reason to borrow an editor identity or retry
+under another application. No client-ID spoofing, policy mutation, shared
+account tokens, or rate-limit circumvention.
 
-No editor's client ID or integration identity is embedded. No user secret
-belongs in settings or in this repository. GitHub Apps with rotating user
-grants and GitHub Enterprise custom domains are outside the initial scope.
+## Set up the application
 
-After a successful OAuth login, the initial static catalog requires explicit
-provider settings, for example:
+1. Register an OAuth App under GitHub Settings > Developer settings > OAuth
+   Apps. Use the Posoco application name, real project URL and a callback URL
+   owned by the application; enable Device Flow.
+2. Supply the application's public Client ID to `CopilotProvider(client_id)`
+   in the host composition root. Device login does not require distributing a
+   client secret. Do not use another integration's client ID.
+3. Register the factory as `ProviderFactory`, `OAuthFactory` and
+   `RefreshableProviderFactory` using the canonical provider/credential id
+   `github-copilot`. Use the host's credential store and interaction, not a
+   plaintext provider setting. First login must be exposed by the host's
+   factory-level login path even when no model slot exists yet.
+4. The user completes the GitHub device login. Verify that the exchange,
+   model catalog and a small inference request succeed with normal subscription
+   billing and policy enforcement.
 
-```json
-{
-  "model": "gpt-4.1",
-  "protocol": "chat_completions"
-}
-```
+A separate OAuth App registration is needed only once for a distributed
+Posoco client; end users authorize that app with their own accounts. A
+registration alone does not guarantee access to Copilot's internal endpoints.
 
-This model is illustrative, not a claim about availability on an account.
-Select an entitled model and its actual wire. The generic wire supports
-`chat_completions`, `responses`, and `messages`; their Copilot-specific
-request/stream compatibility is unverified. Do not assume all three work.
+## Catalog and lifecycle
 
-## Design
+Login exchanges the GitHub grant for a short-lived Copilot token and reads
+the account's /models catalog. Refresh repeats this against the user's grant;
+the normalized account model snapshot is persisted in credential metadata.
+Build is synchronous and consumes that snapshot. The explicit catalog refresh
+reads the account again and persists the new snapshot when the host supplies
+a credential store. No static list grants access to a model.
 
-- RFC 8628 device authorization on github.com, with polling interval,
-  slow-down, expiry, and cancellation checks.
-- The long-lived GitHub OAuth grant is stored as the refresh credential;
-  inference uses only the short-lived Copilot session token, with a five-minute
-  renewal margin and a strict origin allowlist.
-- Slot rebuild replaces the session token and derives the origin again.
-- Provider composition is synchronous and reuses CustomModelPort rather than
-  copying the Chat Completions, Responses, and Messages codecs.
-- No automatic model policy enabling, no quota bypass, no fallback to another
-  identity on 401/403, no arbitrary inference base URL.
-- No account model discovery yet; model capabilities are deliberately minimal.
+Only picker-enabled chat models with declared tool-call support, a supported
+endpoint, and an enabled or absent model policy are offered. The provider
+never enables models automatically. Accounts with only an auto selection
+route or unknown catalog shape may have no supported models; no policy
+fallback is assumed. The model's supported_endpoints determines the wire
+(Responses, Messages, or Chat Completions); context window, image support and
+output limit come from the account response when present. The optional
+`model` setting prefers an already-entitled model in the picker.
 
-## Release gates
+Use `CustomModelPort` for generic codecs and the host's ModelSlot rebuild
+contract; Posoco still owns tool execution. The GitHub grant is retained only
+as the renewal credential, not sent to inference. Inference and catalog
+origins are exact HTTPS allowlisted GitHub Copilot origins; the client
+identifies itself as Posoco. Refresh replaces the token and account snapshot.
+Removed models must be reconciled by the host on catalog refresh; stale
+slots are rebuilt without usable credentials.
 
-1. Obtain/confirm a Posoco OAuth client ID and authorized Copilot inference
-   contract. Validate scopes and permitted integration headers; do not emulate
-   another product. If unavailable, evaluate the official SDK/ACP route as a
-   separate agent-level integration, not a drop-in ModelPort.
-2. Run `moon check --target native`, `moon check --target js`,
-   `moon test --target native`, and `moon test --target js`.
-   Regenerate the public interface with `moon info` and format with `moon fmt`.
-3. Add scripted transport tests for exact device-flow form encoding,
-   cancellation/slow-down/expiry, entitlement failures, refresh and token
-   secrecy; test slot rebuild and credential-store integration.
-4. Discover entitled models from the account catalog; filter disabled models
-   and unsupported protocols, project context windows and supported efforts.
-   Never mutate account model policies without explicit user approval.
-5. Validate Copilot-specific wire behavior (headers, request initiator,
-   tool calls and replay, reasoning, SSE completion, images, compaction,
-   rate limits, and bounded refresh/retry on 401). Audit logging and redirect
-   handling before passing real credentials; verify billing with a live account.
-6. Register the provider in the actual Posoco host distribution and verify
-   login/model selection/logout across restarts.
+## Remaining verification
 
-References:
+- Validate Posoco-owned client ID, authorized direct inference access and real
+  subscription billing. If the direct route is unavailable, seek GitHub's
+  supported integration route rather than impersonating another application.
+- Run native and JS MoonBit checks/tests and generate the public interface
+  with moon info. Test OAuth polling timing, cancellation, slow-down, expiry,
+  entitlement failures, refresh, model catalog, and router slot lifecycle.
+- Validate actual wire-specific streaming, reasoning, tool replay, images,
+  compaction, quota and rate limits, and request identity/redirect/logging
+  behavior with real requests. No other editor's headers are embedded.
+- Integrate host composition and verify first login, model selection and
+  logout across restarts. GitHub App rotating grants and custom enterprise
+  domains are not covered by the initial implementation.
+
+## References
+
+- https://blog.github.com/changelog/2026-01-16-github-copilot-now-supports-opencode/
+- https://github.github.io/gh-aw/engines/pi/
 - https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/github-oauth
-- https://github.blog/changelog/2026-01-16-github-copilot-now-supports-opencode/
+- https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app
+- https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
 - https://github.com/earendil-works/pi/blob/main/packages/ai/src/auth/oauth/github-copilot.ts
 - https://github.com/earendil-works/pi/blob/main/packages/ai/src/providers/github-copilot.ts

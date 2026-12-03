@@ -136,14 +136,21 @@ async fn CopilotOAuth::exchange(
   if response.status == 401 {
     raise @oauth.OAuthError::InvalidGrant
   }
+  if response.status == 403 || response.status == 404 {
+    raise @oauth.OAuthError::HttpError(
+      "Copilot inference access unavailable for this account/application (HTTP " +
+      response.status.to_string() + "); check subscription, organization policy and OAuth application access",
+    )
+  }
   if response.status < 200 || response.status >= 300 {
     raise @oauth.OAuthError::HttpError("Copilot session exchange HTTP status=" + response.status.to_string())
   }
-  copilot_session_credential(
+  let credential = copilot_session_credential(
     copilot_json_object(response.body),
     github_token,
     (@async.now() / 1000L).to_int(),
   )
+  self.with_account_catalog(credential)
 }
 
 ///|
