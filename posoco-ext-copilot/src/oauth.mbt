@@ -19,7 +19,7 @@ pub fn CopilotOAuth::CopilotOAuth(
 let copilot_provider_id : String = "github-copilot"
 
 ///|
-let copilot_exchange_url : String = "https://api.github.com/copilot_internal/v2/token"
+let copilot_user_url : String = "https://api.github.com/copilot_internal/user"
 
 ///|
 fn copilot_json_object(body : String) -> Map[String, Json] raise @oauth.OAuthError {
@@ -63,46 +63,68 @@ fn copilot_positive_int(value : Json?) -> Int32? {
 }
 
 ///|
-/// Only these exact origins may receive the short-lived inference credential.
-fn copilot_api_origin(token : String) -> String? {
-  let mut origin : String? = None
-  for field in token.split(";") {
-    if field.has_prefix("proxy-ep=") {
-      if origin is Some(_) {
-        return None
-      }
-      origin = match field.to_owned() {
-        "proxy-ep=proxy.individual.githubcopilot.com" => Some("https://api.individual.githubcopilot.com")
-        "proxy-ep=proxy.business.githubcopilot.com" => Some("https://api.business.githubcopilot.com")
-        "proxy-ep=proxy.enterprise.githubcopilot.com" => Some("https://api.enterprise.githubcopilot.com")
-        _ => return None
-      }
-    }
+/// Accept only canonical HTTPS GitHub Copilot origins, never an arbitrary
+/// URL from account metadata. Custom enterprise domains need a separate
+/// explicit trust configuration.
+fn copilot_api_origin(value : String) -> String? {
+  let origin = match value.strip_suffix("/") {
+    Some(trimmed) => trimmed.to_owned()
+    None => value
   }
-  origin
+  match origin {
+    "https://api.githubcopilot.com"
+    | "https://api.individual.githubcopilot.com"
+    | "https://api.business.githubcopilot.com"
+    | "https://api.enterprise.githubcopilot.com" => Some(origin)
+    _ => None
+  }
 }
 
 ///|
-fn copilot_session_credential(
-  payload : Map[String, Json],
+fn copilot_credential_origin(credential : @oauth.Credential) -> String? {
+  if credential.metadata_value("copilot_auth_kind") != Some("direct_oauth_v1") {
+    return None
+  }
+  match credential.metadata_value("copilot_api_origin") {
+    Some(value) => copilot_api_origin(value)
+    None => None
+  }
+}
+
+///|
+fn copilot_user_credential(
+  fields : Map[String, Json],
   github_token : String,
-  now_secs : Int32,
 ) -> @oauth.Credential raise @oauth.OAuthError {
-  let token = copilot_required_string(payload, "token")
-  let expiry = match copilot_positive_int(payload.get("expires_at")) {
-    Some(value) if value.to_int64() > now_secs.to_int64() + 300L => value - 300
-    _ => raise @oauth.OAuthError::ParseError("invalid Copilot session expiry")
+  if github_token.length() == 0 {
+    raise @oauth.OAuthError::InvalidGrant
   }
-  match copilot_api_origin(token) {
-    None => raise @oauth.OAuthError::ParseError("missing or untrusted Copilot inference origin")
-    Some(_) => ()
+  if fields.get("chat_enabled") != Some(Json::True) {
+    raise @oauth.OAuthError::HttpError("GitHub did not confirm Copilot chat entitlement for this account/application")
   }
-  // refresh_token is the GitHub OAuth grant, not a Copilot session token.
-  // Only the short-lived token is passed to the model port.
+  let endpoints = match fields.get("endpoints") {
+    Some(Json::Object(value)) => value
+    _ => Map([])
+  }
+  let origin = match endpoints.get("api") {
+    None => "https://api.githubcopilot.com"
+    Some(Json::String(value)) =>
+      match copilot_api_origin(value) {
+        Some(value) => value
+        None => raise @oauth.OAuthError::ParseError("untrusted Copilot inference origin")
+      }
+    _ => raise @oauth.OAuthError::ParseError("invalid Copilot inference origin")
+  }
+  // OpenCode's direct user-OAuth contract: non-expiring OAuth App grant,
+  // no short-lived editor session token and no fabricated refresh token.
   @oauth.Credential::Credential(
-    access_token=token,
-    refresh_token=github_token,
-    expires_at=expiry,
+    access_token=github_token,
+    refresh_token="",
+    expires_at=0,
+    metadata=Map([
+      ("copilot_auth_kind", "direct_oauth_v1"),
+      ("copilot_api_origin", origin),
+    ]),
   )
 }
 
@@ -123,7 +145,10 @@ async fn CopilotOAuth::post_form(
 }
 
 ///|
-async fn CopilotOAuth::exchange(
+/// Probe entitlement and account endpoint using the Posoco application's
+/// user grant, then verify model discovery. Do not fall back to another
+/// application's identity or to the editor token exchange.
+async fn CopilotOAuth::authorize_account(
   self : CopilotOAuth,
   github_token : String,
 ) -> @oauth.Credential raise @oauth.OAuthError {
@@ -132,23 +157,22 @@ async fn CopilotOAuth::exchange(
   }
   let headers = copilot_headers()
   headers["Authorization"] = "Bearer " + github_token
-  let response = self.transport.get(copilot_exchange_url, headers)
+  headers["X-GitHub-Api-Version"] = "2025-04-01"
+  let response = self.transport.get(copilot_user_url, headers)
   if response.status == 401 {
     raise @oauth.OAuthError::InvalidGrant
   }
   if response.status == 403 || response.status == 404 {
     raise @oauth.OAuthError::HttpError(
       "Copilot inference access unavailable for this account/application (HTTP " +
-      response.status.to_string() + "); check subscription, organization policy and OAuth application access",
+      response.status.to_string() + "); check subscription, organization policy and Posoco application access",
     )
   }
   if response.status < 200 || response.status >= 300 {
-    raise @oauth.OAuthError::HttpError("Copilot session exchange HTTP status=" + response.status.to_string())
+    raise @oauth.OAuthError::HttpError("Copilot entitlement HTTP status=" + response.status.to_string())
   }
-  let credential = copilot_session_credential(
-    copilot_json_object(response.body),
-    github_token,
-    (@async.now() / 1000L).to_int(),
+  let credential = copilot_user_credential(
+    copilot_json_object(response.body), github_token,
   )
   self.with_account_catalog(credential)
 }
@@ -241,7 +265,7 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn login(
         if payload.get("refresh_token") is Some(_) || payload.get("expires_in") is Some(_) {
           raise @oauth.OAuthError::ParseError("rotating GitHub App grants are not supported yet")
         }
-        return self.exchange(copilot_required_string(payload, "access_token"))
+        return self.authorize_account(copilot_required_string(payload, "access_token"))
       }
     }
   }
@@ -253,7 +277,10 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn refresh(
   self : CopilotOAuth,
   credential : @oauth.Credential,
 ) -> @oauth.Credential raise @oauth.OAuthError {
-  self.exchange(credential.refresh_token)
+  if copilot_credential_origin(credential) is None {
+    raise @oauth.OAuthError::InvalidGrant
+  }
+  self.authorize_account(credential.access_token)
 }
 
 ///|
