@@ -12,9 +12,9 @@ test "Copilot account endpoint is a strict HTTPS allowlist" {
 
 ///|
 test "direct OAuth credential is scoped to entitlement and origin" {
-  let fields = copilot_json_object(
+  let body =
     #|{"chat_enabled":true,"endpoints":{"api":"https://api.business.githubcopilot.com/"}}
-  )
+  let fields = copilot_json_object(body)
   let credential = copilot_user_credential(fields, "fake-grant")
   assert_eq(credential.access_token, "fake-grant")
   assert_eq(credential.refresh_token, "")
@@ -43,10 +43,14 @@ pub impl @oauth.OAuthHttpTransport for CopilotTestTransport with fn post(
   request : @oauth.OAuthHttpRequest,
 ) -> @oauth.OAuthHttpResponse raise @oauth.OAuthError {
   self.posts.push(request)
-  let body = if request.url == "https://github.com/login/device/code" {
+  let device =
     #|{"device_code":"dev&code","user_code":"USER-CODE","verification_uri":"https://github.com/login/device","expires_in":900,"interval":1}
-  } else {
+  let grant =
     #|{"access_token":"fake-github-grant","token_type":"bearer","scope":"read:user"}
+  let body = if request.url == "https://github.com/login/device/code" {
+    device
+  } else {
+    grant
   }
   @oauth.OAuthHttpResponse::{ status: 200, body, }
 }
