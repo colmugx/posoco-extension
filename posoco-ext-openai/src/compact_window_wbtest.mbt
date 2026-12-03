@@ -309,3 +309,67 @@ test "openai_compact_latest_opaque_only_has_no_fabricated_text" {
   }
   assert_true(encode_window_input(window) == [item])
 }
+
+///|
+fn openai_test_image_tool_result() -> @posoco.Message {
+  @posoco.Message::ToolMessage(
+    call_id=@posoco.CallId::unchecked("call_image"),
+    tool_name=@posoco.ToolName::unchecked("read"),
+    outcome=@posoco.ToolOutcome::SuccessWithAttachments(
+      content="screenshot found",
+      structured=None,
+      attachments=[
+        @posoco.Content::Image(media_type="image/png", data="aGVsbG8="),
+      ],
+    ),
+  )
+}
+
+///|
+test "OpenAI chat request gates tool images on model capability" {
+  let base = OpenAIConfig("key", "model")
+  for supports_images in [true, false] {
+    let config = { ..base, supports_images, }
+    let body = openai_prepare_request(
+      config,
+      "session",
+      [openai_test_image_tool_result()],
+      [],
+      { temperature: None, max_output_tokens: None, },
+    ).stringify()
+    assert_true(body.contains("function_call_output"))
+    assert_true(body.contains("screenshot found"))
+    assert_eq(body.contains("input_image"), supports_images)
+    assert_eq(body.contains("data:image/png;base64,aGVsbG8="), supports_images)
+    assert_eq(
+      body.contains("omitted: this model does not accept image input"),
+      !supports_images,
+    )
+  }
+}
+
+///|
+test "OpenAI compact request preserves raw replay before new tool images" {
+  let raw = compact_latest_fixture()
+  let messages = compact_latest_window(raw)
+  messages.push(openai_test_image_tool_result())
+  let config = { ..OpenAIConfig("key", "model"), supports_images: true, }
+  let (body, history) = build_compact_v2_request(
+    config,
+    messages,
+    [],
+    { temperature: None, max_output_tokens: None, },
+    "session",
+  )
+  assert_eq(history.length(), raw.length() + 2)
+  assert_true(history[:raw.length()].to_owned() == raw)
+  assert_true(
+    history[raw.length()].stringify().contains("function_call_output"),
+  )
+  assert_true(
+    history[raw.length() + 1]
+    .stringify()
+    .contains("data:image/png;base64,aGVsbG8="),
+  )
+  assert_true(body.stringify().contains("data:image/png;base64,aGVsbG8="))
+}

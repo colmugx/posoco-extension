@@ -14,6 +14,7 @@ pub(all) struct OpenAIConfig {
   /// = unknown (API-key discovery reports no window); auto-compact stays
   /// off rather than guessing.
   context_window : Int32?
+  supports_images : Bool
   use_responses_lite : Bool
   /// Provider-owned hosted Web Search mode. `Cached` by default — the official
   /// client default, which still declares the hosted tool.
@@ -34,6 +35,7 @@ pub fn OpenAIConfig::OpenAIConfig(
     account_id: None,
     reasoning_effort: None,
     context_window: None,
+    supports_images: false,
     use_responses_lite: false,
     web_search: OpenAIWebSearchMode::Cached,
   }
@@ -58,6 +60,7 @@ pub fn OpenAIConfig::with_base_url(
     account_id: None,
     reasoning_effort: None,
     context_window: None,
+    supports_images: false,
     use_responses_lite: false,
     web_search: OpenAIWebSearchMode::Cached,
   }
@@ -534,7 +537,10 @@ fn openai_prepare_request(
   options : @posoco.ChatOptions,
   stream~ : Bool = false,
 ) -> Json raise @posoco.ModelError {
-  let input = openai_encode_window_items(messages)
+  let input = openai_encode_window_items(
+    messages,
+    supports_images=config.supports_images,
+  )
   let (history, instructions) = split_openai_base_instructions(input)
   openai_prepare_request_body(
     config,

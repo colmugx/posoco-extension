@@ -133,15 +133,11 @@ fn compact_projection_of(
 /// failure — never a silent stale replay or a lossy fallback.
 fn openai_encode_window_items(
   messages : Array[@posoco.Message],
+  supports_images~ : Bool = false,
 ) -> Array[Json] raise @posoco.ModelError {
-  // Tool-result attachments degrade to explicit placeholders until per-model
-  // image_input metadata lands in this provider (openai-compat has the
-  // config; the first-party catalog does not yet). The fold is
-  // length-preserving, so anchor/projection indices below are stable.
-  let folded = @responses.fold_tool_attachments(messages, false)
   let mut anchor_at = -1
   let mut anchor_output : Array[Json] = []
-  for i, m in folded {
+  for i, m in messages {
     match compact_anchor_output(m) {
       Some(output) => {
         if anchor_at >= 0 {
@@ -157,11 +153,7 @@ fn openai_encode_window_items(
   }
   let items : Array[Json] = []
   if anchor_at < 0 {
-    for m in folded {
-      for item in openai_message_to_responses_items(m) {
-        items.push(item)
-      }
-    }
+    openai_append_message_items(items, messages[:], supports_images)
     return items
   }
   if anchor_output.is_empty() {
@@ -173,30 +165,39 @@ fn openai_encode_window_items(
   }
   let projection = compact_projection_of(anchor_output)
   let projection_end = anchor_at + 1 + projection.length()
-  if folded.length() < projection_end {
+  if messages.length() < projection_end {
     raise @posoco.ModelError::ResponseParse(
       "OpenAI compact replay failure (stage=projection, category=incomplete)",
     )
   }
   for i in 1..<=projection.length() {
-    if folded[anchor_at + i] != projection[i - 1] {
+    if messages[anchor_at + i] != projection[i - 1] {
       raise @posoco.ModelError::ResponseParse(
         "OpenAI compact replay failure (stage=projection, category=mismatch)",
       )
     }
   }
-  for i in 0..<anchor_at {
-    for item in openai_message_to_responses_items(folded[i]) {
-      items.push(item)
-    }
-  }
+  openai_append_message_items(items, messages[:anchor_at], supports_images)
   for item in anchor_output {
     items.push(json_deep_copy(item))
   }
-  for i in projection_end..<folded.length() {
-    for item in openai_message_to_responses_items(folded[i]) {
+  openai_append_message_items(items, messages[projection_end:], supports_images)
+  items
+}
+
+///|
+fn openai_append_message_items(
+  items : Array[Json],
+  messages : ArrayView[@posoco.Message],
+  supports_images : Bool,
+) -> Unit raise @posoco.ModelError {
+  for
+    message in @responses.fold_tool_attachments(
+      messages.to_owned(),
+      supports_images,
+    ) {
+    for item in openai_message_to_responses_items(message) {
       items.push(item)
     }
   }
-  items
 }

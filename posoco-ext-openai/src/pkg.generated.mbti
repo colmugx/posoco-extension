@@ -143,6 +143,7 @@ pub(all) struct OpenAIConfig {
   account_id : String?
   reasoning_effort : String?
   context_window : Int32?
+  supports_images : Bool
   use_responses_lite : Bool
   web_search : OpenAIWebSearchMode
 }

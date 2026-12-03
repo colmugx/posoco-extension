@@ -12,7 +12,10 @@ fn build_compact_v2_request(
   options : @posoco.ChatOptions,
   session_id : String,
 ) -> (Json, Array[Json]) raise @posoco.ModelError {
-  let input = openai_encode_window_items(messages)
+  let input = openai_encode_window_items(
+    messages,
+    supports_images=config.supports_images,
+  )
   let (history, instructions) = split_openai_base_instructions(input)
   // The request input is deep-copied so later envelope mutation cannot alias
   // the retained-history snapshot; the trigger rides after the copied items.

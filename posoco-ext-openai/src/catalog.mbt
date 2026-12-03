@@ -47,6 +47,7 @@ fn openai_catalog_slot(
   if config.use_responses_lite && !capabilities.contains("use_responses_lite") {
     capabilities.push("use_responses_lite")
   }
+  let config = { ..config, supports_images: capabilities.contains("image_in"), }
   let port : &@posoco.ModelPort = OpenAIModelPort(config, quota_tracker~)
   let slot_id = "openai/" + config.model
   let rebuild_on_effort : ((String) -> @llm.ModelSlot)? = if thinking_efforts.is_empty() {
