@@ -2,8 +2,14 @@
 /// XML-escape text content so interpolated values cannot break out of the
 /// envelope or inject attributes. Single pass; only the five significant
 /// characters are rewritten.
+fn is_xml_special(ch : Char) -> Bool {
+  ch == '&' || ch == '<' || ch == '>' || ch == '"' || ch == '\''
+}
+
+///|
 fn escape_xml(s : String) -> String {
-  let sb = StringBuilder()
+  guard s.find_by(is_xml_special) is Some(_) else { return s }
+  let sb = StringBuilder(capacity=s.length() + 8)
   for ch in s {
     match ch {
       '&' => sb.write_string("&amp;")

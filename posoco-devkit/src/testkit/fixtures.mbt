@@ -73,22 +73,6 @@ pub fn tk_ok_result(content : String) -> @kernel.ToolOutcome {
 }
 
 ///|
-/// Build a successful ToolOutcome carrying media attachments (images today).
-pub fn tk_ok_attachments_result(
-  content : String,
-  attachments~ : Array[@kernel.Content],
-) -> @kernel.ToolOutcome {
-  SuccessWithAttachments(content~, structured=None, attachments~)
-}
-
-///|
-/// Build a business-error ToolOutcome (provider reports a tool-level failure
-/// the model should see, but the run continues).
-pub fn tk_error_result(content : String) -> @kernel.ToolOutcome {
-  ToolReportedError(content~, structured=None)
-}
-
-///|
 /// Build a default universal AgentConfig for scripted tests.
 pub fn tk_config() -> @posoco.AgentConfig {
   @posoco.agent_config(max_tool_rounds=Some(10))
@@ -293,28 +277,6 @@ pub impl @port.MemoryPort for ScriptedMemoryPort with fn delete(
 }
 
 ///|
-/// Build a `ManifestOnly` extension from labeled optional arguments.
-///
-/// Every port argument defaults to empty; pick the ones the test needs. The
-/// `model` parameter is `&ModelPort?` because at most one model is allowed
-/// per agent — `Some(m)` puts it in the manifest's `models` array, `None`
-/// leaves models empty (use a different extension to contribute the model).
-///
-/// Example:
-/// ```moonbit nocheck
-/// let model = ScriptedModel(..)
-/// let tools = RecordingToolProvider(..)
-/// let store = RecordingSessionPort()
-/// let observer = RecordingObserver()
-/// let agent = Agent(
-///   exts=[
-///     tk_ext("model", model=Some(model)),
-///     tk_ext("tools", tools=[tools]),
-///     tk_ext("io", sessions=[store], observers=[observer]),
-///   ],
-///   config=@posoco.agent_config(max_tool_rounds=Some(10)),
-/// )
-/// ```
 pub fn tk_ext(
   id~ : String,
   model~ : &@port.ModelPort? = None,
@@ -364,10 +326,6 @@ pub fn tk_ext(
 }
 
 ///|
-/// Build a `CompositionView` for unit-testing `Lifecycle::on_compose`
-/// implementations: `requires` plays the role of the fake manifest's
-/// declaration, and the composed ports stand in for what the composition
-/// would have delivered.
 pub fn tk_view(
   requires~ : Array[@port.Capability],
   model~ : &@port.ModelPort,
@@ -391,11 +349,6 @@ pub fn tk_view(
 }
 
 ///|
-/// RecordingLifecycle — records `Lifecycle` phase invocations for post-hoc
-/// assertions. Log entries are `"<id>:compose(model=<Bool>,ui=<Bool>)"`,
-/// `"<id>:start"`, `"<id>:shutdown"` in call order. Share one
-/// `Array[String]` across several fakes (and other recorders writing the
-/// same log) to assert interleaving and ordering.
 pub(all) struct RecordingLifecycle {
   id : String
   log : Array[String]
@@ -431,7 +384,6 @@ pub impl @port.Lifecycle for RecordingLifecycle with fn on_shutdown(self) {
 }
 
 ///|
-/// Expose Lifecycle methods on RecordingLifecycle for dot-syntax callers.
 pub extend RecordingLifecycle with @port.Lifecycle::{
   on_compose,
   on_start,

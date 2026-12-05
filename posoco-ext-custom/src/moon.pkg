@@ -19,23 +19,12 @@ import {
   "moonbitlang/core/async",
 } for "wbtest"
 
-warnings = "-unused_value-unused_constructor"
-
 options(
   "allow-experimental-packages": [
     "moonbitlang/core/async",
     "moonbitlang/core/async/http",
   ],
   targets: {
-    // HTTP-backed ports: native+wasm+js (moonbitlang/core/async/http is
-    // unavailable on wasm-gc). Config, protocol vocabulary, the chat-wire
-    // codec, the responses/messages request shapes, header construction,
-    // failure classification, the catalog/factory, and provider_config live
-    // in unrestricted core files so the package exports a complete mbti.
-    "port_native_js.mbt": [ "native", "wasm", "js" ],
-    "wire_chat_completions_native_js.mbt": [ "native", "wasm", "js" ],
-    "wire_responses_native_js.mbt": [ "native", "wasm", "js" ],
-    "wire_messages_native_js.mbt": [ "native", "wasm", "js" ],
     "wire_log.js.mbt": [ "js" ],
     "wire_log_native.mbt": [ "native", "wasm" ],
   },

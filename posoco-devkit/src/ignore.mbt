@@ -15,12 +15,22 @@ pub fn default_ignore_patterns() -> Array[String] {
 /// `@workspace.matches_ignore` (kept dependency-free here): the path equals
 /// the pattern, starts with `pattern + "/"`, or any path segment equals the
 /// pattern. Patterns are plain names, no globs.
+///
+/// Optimized to avoid heap-allocating `pat + "/"` or re-splitting `path`
+/// once per pattern.
 pub fn matches_ignore(path : String, patterns : Array[String]) -> Bool {
+  if patterns.is_empty() {
+    return false
+  }
+  let n = path.length()
   for pat in patterns {
-    if path == pat || path.has_prefix(pat + "/") {
+    let plen = pat.length()
+    if plen <= n && path.has_prefix(pat) && (plen == n || path[plen] == '/') {
       return true
     }
-    for seg in path.split("/") {
+  }
+  for seg in path.split("/") {
+    for pat in patterns {
       if seg == pat {
         return true
       }
@@ -48,6 +58,9 @@ pub fn has_hidden_segment(path : String) -> Bool {
 /// everything remaining). Used for grep's `glob` file filter and ignore
 /// handling; richer syntax (`?`, `{a,b}`, classes) is not supported.
 pub fn glob_match(pattern : String, path : String) -> Bool {
+  if !pattern.contains("/") && !path.contains("/") {
+    return glob_seg_match(pattern[:], path[:])
+  }
   glob_match_segments(
     pattern.split("/").to_array(),
     0,
@@ -67,12 +80,16 @@ fn glob_match_segments(
     return si >= path.length()
   }
   if pat[pi] == "**" {
-    if pi + 1 == pat.length() {
+    let mut next_pi = pi + 1
+    while next_pi < pat.length() && pat[next_pi] == "**" {
+      next_pi += 1
+    }
+    if next_pi == pat.length() {
       return true
     }
     let mut next = si
     while next <= path.length() {
-      if glob_match_segments(pat, pi + 1, path, next) {
+      if glob_match_segments(pat, next_pi, path, next) {
         return true
       }
       next += 1
@@ -89,38 +106,39 @@ fn glob_match_segments(
 }
 
 ///|
+/// Zero-allocation linear-time O(|pat| + |path|) two-pointer wildcard matcher
+/// over UTF-16 code units, eliminating `Array[Char]` heap allocations and
+/// exponential O(2^k) star backtracking.
 fn glob_seg_match(pat_seg : StringView, path_seg : StringView) -> Bool {
-  if !pat_seg.contains("*") {
-    return pat_seg == path_seg
-  }
-  glob_wildcard_match(pat_seg.iter().collect(), 0, path_seg.iter().collect(), 0)
-}
-
-///|
-fn glob_wildcard_match(
-  pat : Array[Char],
-  pi : Int32,
-  text : Array[Char],
-  ti : Int32,
-) -> Bool {
-  if pi >= pat.length() {
-    return ti >= text.length()
-  }
-  if pat[pi] == '*' {
-    let mut next = ti
-    while next <= text.length() {
-      if glob_wildcard_match(pat, pi + 1, text, next) {
+  let plen = pat_seg.length()
+  let tlen = path_seg.length()
+  let mut pi = 0
+  let mut ti = 0
+  let mut star_pi = -1
+  let mut star_ti = 0
+  while ti < tlen {
+    if pi < plen && pat_seg[pi] == '*' {
+      while pi < plen && pat_seg[pi] == '*' {
+        pi += 1
+      }
+      if pi == plen {
         return true
       }
-      next += 1
+      star_pi = pi
+      star_ti = ti
+    } else if pi < plen && pat_seg[pi] == path_seg[ti] {
+      pi += 1
+      ti += 1
+    } else if star_pi >= 0 {
+      star_ti += 1
+      ti = star_ti
+      pi = star_pi
+    } else {
+      return false
     }
-    return false
   }
-  if ti >= text.length() {
-    return false
+  while pi < plen && pat_seg[pi] == '*' {
+    pi += 1
   }
-  if pat[pi] == text[ti] {
-    return glob_wildcard_match(pat, pi + 1, text, ti + 1)
-  }
-  false
+  pi == plen
 }

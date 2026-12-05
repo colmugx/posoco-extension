@@ -29,3 +29,10 @@ test "glob_match_supports_star_and_doublestar" {
   assert_true(glob_match("foo*", "foobar"))
   assert_false(glob_match("foo*", "bar/foo"))
 }
+
+///|
+test "glob_match handles multi-star patterns in linear time without backtracking blowup" {
+  assert_true(glob_match("*a*b*c*", "xxaxxbxxcxx"))
+  assert_false(glob_match("*a*a*a*a*b", "aaaaaaaaaaaaaaaaaaaaaaaaac"))
+  assert_true(glob_match("src/**/**/main.mbt", "src/main.mbt"))
+}

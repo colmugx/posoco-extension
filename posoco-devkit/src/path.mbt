@@ -1,6 +1,7 @@
 ///|
 /// Strip a leading `./` (ripgrep spells relative results this way; the
 /// walkers do not) so both engines emit identical paths.
+#inline
 pub fn strip_dot_prefix(path : String) -> String {
   if path.has_prefix("./") {
     path[2:].to_owned()
@@ -26,16 +27,27 @@ pub fn relative_to_base(base : String, sub : String) -> String {
 }
 
 ///|
+/// Formally proven non-negative character bound: clamps negative capacities
+/// to 0 and bounds the result by both `len` (when non-negative) and `cap`.
+#inline
+pub fn effective_char_cap(len : Int32, cap : Int32) -> Int32 {
+  @proof.effective_char_cap(len, cap)
+}
+
+///|
 /// Truncate `s` to at most `cap` characters, cutting at a char boundary.
-/// Empty strings and short strings pass through unchanged.
+/// Non-positive capacities return `""`; short strings pass through unchanged.
 pub fn truncate_chars(s : String, cap : Int32) -> String {
+  if cap <= 0 {
+    return ""
+  }
   if s.length() <= cap {
     return s
   }
-  let out = StringBuilder()
+  let out = StringBuilder(capacity=effective_char_cap(s.length(), cap))
   let mut count = 0
   for c in s {
-    if count == cap {
+    if count >= cap {
       break
     }
     out.write_char(c)

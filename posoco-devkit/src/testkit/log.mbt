@@ -45,20 +45,6 @@ pub fn RecordingLogPort::writes(
 }
 
 ///|
-pub fn RecordingLogPort::flush_count(self : RecordingLogPort) -> Int32 {
-  self.flush_count_
-}
-
-///|
-pub async fn RecordingLogPort::write_direct(
-  self : RecordingLogPort,
-  record : @port.LogRecord,
-  durability : @port.LogDurability,
-) -> Unit raise @error.LogError {
-  (self as &@port.LogPort).write(record, durability)
-}
-
-///|
 pub extend RecordingLogPort with @port.LogPort::{write, flush}
 
 ///|
