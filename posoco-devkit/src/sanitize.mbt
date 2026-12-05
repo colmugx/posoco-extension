@@ -61,7 +61,9 @@ pub fn sanitize_path(path : String, limit~ : Int32 = 160) -> String {
   if path.length() <= limit && path.find_by(ch => is_control(ch)) is None {
     return path
   }
-  let builder = StringBuilder(capacity=effective_char_cap(path.length(), limit) + 3)
+  let builder = StringBuilder(
+    capacity=effective_char_cap(path.length(), limit) + 3,
+  )
   let mut count = 0
   for ch in path {
     if count >= limit {

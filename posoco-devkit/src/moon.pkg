@@ -1,17 +1,17 @@
 import {
   "colmugx/posoco",
-  "posoco/devkit/proof" @proof,
+  "posoco/devkit/proof",
   "posoco/kit-events" @kit_events,
   "moonbit-community/unicode-data" @ucd,
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
-  "moonbitlang/core/path"
+  "moonbitlang/core/path",
 }
 
 import {
   "moonbitlang/core/async",
   "colmugx/posoco",
-  "posoco/devkit/proof" @proof,
+  "posoco/devkit/proof",
   "colmugx/posoco/events",
 } for "wbtest"
 

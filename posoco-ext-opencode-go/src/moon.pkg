@@ -24,7 +24,5 @@ options(
     "moonbitlang/core/async",
     "moonbitlang/core/async/http",
   ],
-  targets: {
-    "opencode_go_wbtest.mbt": [ "native" ],
-  },
+  targets: { "opencode_go_wbtest.mbt": [ "native" ] },
 )

@@ -46,12 +46,13 @@ pub fn kept_tokens_for_cut(
   cut_prefix_tokens : Int32,
 ) -> Int32 where {
   proof_require: head_tokens >= 0 &&
-    cut_prefix_tokens >= 0 &&
-    total_tokens >= cut_prefix_tokens &&
-    total_tokens <= 2_147_483_647 &&
-    head_tokens <= cut_prefix_tokens,
-  proof_ensure: result =>
-    kept_cut_invariants(head_tokens, total_tokens, cut_prefix_tokens, result),
+  cut_prefix_tokens >= 0 &&
+  total_tokens >= cut_prefix_tokens &&
+  total_tokens <= 2_147_483_647 &&
+  head_tokens <= cut_prefix_tokens,
+  proof_ensure: result => {
+    kept_cut_invariants(head_tokens, total_tokens, cut_prefix_tokens, result)
+  },
 } {
   head_tokens + (total_tokens - cut_prefix_tokens)
 }

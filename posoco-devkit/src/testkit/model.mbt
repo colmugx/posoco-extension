@@ -211,8 +211,7 @@ pub impl @port.ModelPort for ScriptedModel with fn chat(
       raise Transport(
         "scripted_model internal error: compact step reached chat (mode=\{result.mode.to_string()})",
       )
-    CompactFail(error~) =>
-      raise error
+    CompactFail(error~) => raise error
   }
 }
 
