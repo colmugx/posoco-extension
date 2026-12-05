@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-agileteam"
 version = "0.1.0"
 
 import {
-  "colmugx/posoco@0.27.0",
+  "colmugx/posoco@0.28.1",
   "colmugx/posoco-ext-board@0.2.0",
   "colmugx/posoco-ext-team@0.1.0",
   "colmugx/posoco-ext-askquestion@0.1.0",

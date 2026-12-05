@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-mbtx"
 version = "0.1.0"
 
 import {
-  "colmugx/posoco@0.27.0",
+  "colmugx/posoco@0.28.1",
   "colmugx/fuwaroid@0.4.0",
 }
 
