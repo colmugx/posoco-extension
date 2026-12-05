@@ -1,19 +1,10 @@
 ///|
-/// OpenRouter Jev decision wire: TypeSafe's official System One endpoint,
-/// which OpenRouter fronts for its `typesafe/jev-*` models at
-/// `<base_url>/systemone`. This extension owns the whole call — codec,
-/// transport, credential, error mapping — and never borrows another
-/// provider's decision backend. Pure wire vocabulary lives here so protocol
-/// behavior stays testable offline; HTTP concerns live in the
-/// target-specific DecisionPort implementation.
+/// OpenRouter Jev decision wire: TypeSafe's official System One endpoint.
 
 ///|
 let openrouter_decision_default_timeout_ms : Int32 = 30000
 
 ///|
-/// Whether a discovered model slug is a jev-class decision model. The
-/// vendor-qualified family prefix is the OpenRouter counterpart of the
-/// gateways' `jev-*` family rule.
 pub fn openrouter_is_decision_model(model_id : String) -> Bool {
   model_id.has_prefix("typesafe/jev-")
 }
@@ -82,9 +73,6 @@ fn openrouter_decision_question_id(
 }
 
 ///|
-/// Encode one provider-neutral request as the official System One payload.
-/// Primitive JSON states have no System One representation and are rejected
-/// locally instead of round-tripping to the endpoint.
 fn openrouter_decision_request_json(
   request : @posoco.DecisionRequest,
   model : String,
@@ -322,9 +310,6 @@ fn openrouter_decision_usage(
 }
 
 ///|
-/// Decode and validate the official System One response against the exact
-/// request that produced it. Unknown provider fields are intentionally
-/// ignored.
 fn openrouter_decision_response_json(
   payload : Json,
   request : @posoco.DecisionRequest,
@@ -370,10 +355,6 @@ fn openrouter_decision_response_json(
 }
 
 ///|
-/// Map a non-2xx decision call onto the existing DecisionError classes.
-/// Every message names the provider and the model so failures are traceable
-/// to the exact backend call; the provider's error body (the primary
-/// diagnostic) rides along when it decoded as text.
 fn openrouter_decision_http_error(
   model : String,
   status : Int32,
@@ -403,11 +384,9 @@ fn openrouter_decision_http_error(
 }
 
 ///|
-/// Upper bound for the provider error body embedded in a decision error.
 let openrouter_decision_error_body_cap : Int32 = 2048
 
 ///|
-/// Char-wise copy keeps the cut on a Unicode boundary.
 fn cap_openrouter_decision_error_body(text : String) -> String {
   if text.length() <= openrouter_decision_error_body_cap {
     text
@@ -426,10 +405,6 @@ fn cap_openrouter_decision_error_body(text : String) -> String {
 }
 
 ///|
-/// The provider-owned decision port for one OpenRouter jev-class model.
-/// Credentials and endpoint come verbatim from the slot's config — the same
-/// `base_url`/`api_key` the chat wire uses; there is no fallback to any
-/// other decision backend.
 pub(all) struct OpenRouterDecisionPort {
   config : OpenRouterConfig
 }
@@ -453,10 +428,8 @@ fn OpenRouterDecisionPort::decision_url(
 }
 
 ///|
-/// Effective timeout: the explicit per-call fact wins, then the shared
-/// default.
 fn OpenRouterDecisionPort::timeout_ms(
-  self : OpenRouterDecisionPort,
+  _self : OpenRouterDecisionPort,
   context~ : @posoco.DecisionCallContext,
 ) -> Int32 {
   match context.timeout_ms {

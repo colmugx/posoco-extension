@@ -8,16 +8,12 @@ import {
   "moonbitlang/core/debug",
 }
 
-warnings = "-unused_value-unused_constructor"
-
 options(
   "allow-experimental-packages": [
     "moonbitlang/core/async",
     "moonbitlang/core/async/http",
   ],
   targets: {
-    "decision_native_js.mbt": [ "native", "wasm", "js" ],
-    "decision_wasm_fallback.mbt": [ "wasm-gc" ],
     "jev_wbtest.mbt": [ "native" ],
     "provider_factory_wbtest.mbt": [ "native" ],
   },

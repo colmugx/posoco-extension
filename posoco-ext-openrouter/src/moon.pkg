@@ -17,25 +17,12 @@ import {
   "moonbitlang/core/async",
 } for "wbtest"
 
-warnings = "-unused_value-unused_constructor"
-
 options(
   "allow-experimental-packages": [
     "moonbitlang/core/async",
     "moonbitlang/core/async/http",
   ],
   targets: {
-    // HTTP-backed chat and compact impls: native+wasm+js
-    // (moonbitlang/core/async/http is unavailable on wasm-gc). The struct
-    // definition, config, encode/decode, SSE parsing, error classification,
-    // provider_config, factory, and manifest all live in the unrestricted
-    // core files and compile on every backend. There is no wasm-gc variant
-    // of the trait impls, so the package does not check on wasm-gc.
-    "chat_native_js.mbt": [ "native", "wasm", "js" ],
-    "decision_native_js.mbt": [ "native", "wasm", "js" ],
-    "compact_native_js.mbt": [ "native", "wasm", "js" ],
-    "models_native_js.mbt": [ "native", "wasm", "js" ],
-    "refresh_native_js.mbt": [ "native", "wasm", "js" ],
     "wire_log.js.mbt": [ "js" ],
     "wire_log_native.mbt": [ "native", "wasm" ],
     "posoco_ext_openrouter_wbtest.mbt": [ "native" ],

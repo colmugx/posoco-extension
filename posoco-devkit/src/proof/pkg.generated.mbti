@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "posoco/devkit/proof"
+
+// Values
+pub fn ceil_div4(Int32) -> Int32
+
+pub fn clamp_protected_turns(Int32) -> Int32
+
+pub fn convert_12h_clock(Int32, Bool) -> Int32?
+
+pub fn effective_char_cap(Int32, Int32) -> Int32
+
+pub fn kept_tokens_for_cut(Int32, Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

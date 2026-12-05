@@ -1,11 +1,8 @@
 ///|
 /// OpenRouter Jev decision transport: one authenticated POST to the
-/// provider's System One endpoint. Native+wasm+js only: `@http` is
-/// unavailable on wasm-gc. Pure wire vocabulary and error classes live in
-/// decision.mbt.
+/// provider's System One endpoint.
 
 ///|
-#cfg(any(target="native", target="wasm", target="js"))
 async fn OpenRouterDecisionPort::post_systemone(
   self : OpenRouterDecisionPort,
   request : @posoco.DecisionRequest,
@@ -51,7 +48,6 @@ async fn OpenRouterDecisionPort::post_systemone(
 }
 
 ///|
-#cfg(any(target="native", target="wasm", target="js"))
 pub impl @posoco.DecisionPort for OpenRouterDecisionPort with fn evaluate(
   self : OpenRouterDecisionPort,
   request : @posoco.DecisionRequest,
@@ -62,5 +58,4 @@ pub impl @posoco.DecisionPort for OpenRouterDecisionPort with fn evaluate(
 }
 
 ///|
-#cfg(any(target="native", target="wasm", target="js"))
 pub extend OpenRouterDecisionPort with @posoco.DecisionPort::{evaluate}

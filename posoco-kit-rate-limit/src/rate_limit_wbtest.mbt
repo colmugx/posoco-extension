@@ -4,7 +4,6 @@ test "parse_reset_timestamp: ISO with Z suffix" {
     "Your limit will reset at 2026-08-21T15:04:16Z",
     now_ms=0L,
   )
-  // 2026-08-21T15:04:16Z = 1787324656 seconds.
   debug_inspect(ms, content="Some(1787324656000)")
 }
 
@@ -73,7 +72,6 @@ test "parse_reset_timestamp: unparseable text yields None" {
     parse_reset_timestamp("Rate limit reached", now_ms=0L),
     content="None",
   )
-  // Bare clock time without a date is not schedulable.
   debug_inspect(
     parse_reset_timestamp(
       "You've hit your session limit · resets 3:45pm",
@@ -106,11 +104,7 @@ test "classify: non-429 without quota phrasing returns None" {
 ///|
 test "classify: phrase gate opt-in covers mirrored-status transports" {
   let body = "{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The usage limit has been reached\"}}"
-  // Default: a 400 stays the caller's Transport path (HTTP callers keep
-  // their existing behavior).
   debug_inspect(classify_rate_limit_error(400, body, now_ms=0L), content="None")
-  // Opt-in: the quota phrasing confirms the verdict for any status, because
-  // the status is only a mirror (WS event frames).
   let err = classify_rate_limit_error(
     400,
     body,
@@ -121,9 +115,7 @@ test "classify: phrase gate opt-in covers mirrored-status transports" {
     fail("expected RateLimited")
   }
   inspect(info.message, content="The usage limit has been reached")
-  // No timestamp or window anywhere: no schedulable reset.
   debug_inspect(info.reset_at_ms, content="None")
-  // The flag never classifies non-quota phrasing.
   debug_inspect(
     classify_rate_limit_error(
       400,
@@ -142,10 +134,7 @@ test "classify: kimi 403 quota verdict schedules at window upper bound" {
   guard err is Some(@posoco.ModelError::RateLimited(info)) else {
     fail("expected RateLimited")
   }
-  // The provider's own auth_error label is wrong; the phrasing wins.
   debug_inspect(info.provider_code, content="Some(\"auth_error\")")
-  // No timestamp anywhere: reset at the window-length upper bound
-  // 1000000 + 5 * 3600000.
   debug_inspect(info.reset_at_ms, content="Some(19000000)")
 }
 
@@ -177,12 +166,10 @@ test "parse_window_reset: named quota-window shapes" {
     parse_window_reset("quota resumes after 3 day period", now_ms=1000L),
     content="Some(259201000)",
   )
-  // Token-count phrasing has no N-unit shape.
   debug_inspect(
     parse_window_reset("maximum 128k context window", now_ms=0L),
     content="None",
   )
-  // Windows longer than a year are provider nonsense.
   debug_inspect(parse_window_reset("999 day window", now_ms=0L), content="None")
 }
 
@@ -194,7 +181,6 @@ test "classify: codex structured body" {
     fail("expected RateLimited")
   }
   debug_inspect(info.provider_code, content="Some(\"usage_limit_reached\")")
-  // resets_in_seconds wins over resets_at because it is checked first.
   debug_inspect(info.reset_at_ms, content="Some(757000)")
   inspect(info.message, content="The usage limit has been reached")
 }
@@ -223,7 +209,6 @@ test "classify: numeric zai code is rendered as string" {
     fail("expected RateLimited")
   }
   debug_inspect(info.provider_code, content="Some(\"1302\")")
-  // Transient concurrency verdict: no schedulable reset time.
   debug_inspect(info.reset_at_ms, content="None")
 }
 
@@ -238,11 +223,27 @@ test "classify: retry_after fallback and non-JSON body" {
     fail("expected RateLimited")
   }
   debug_inspect(info.reset_at_ms, content="Some(30000)")
-  // A non-JSON body still classifies as a rate-limit verdict, message only.
   let raw = classify_rate_limit_error(429, "plain gateway throttle", now_ms=0L)
   guard raw is Some(@posoco.ModelError::RateLimited(raw_info)) else {
     fail("expected RateLimited")
   }
   inspect(raw_info.message, content="plain gateway throttle")
   debug_inspect(raw_info.reset_at_ms, content="None")
+}
+
+///|
+test "parse_reset_timestamp validates parenthesized timezone closing paren and 12h clock bounds (CE-5 regression)" {
+  let wrapped_z = parse_reset_timestamp(
+    "Resets at 2026-08-21 15:04:16(Z)",
+    now_ms=0L,
+  )
+  debug_inspect(wrapped_z, content="Some(1787324656000)")
+  debug_inspect(
+    parse_reset_timestamp("resets Aug 13, 2026 at 13:45pm", now_ms=0L),
+    content="None",
+  )
+  debug_inspect(
+    parse_reset_timestamp("resets Aug 13, 2026 at 0:30am", now_ms=0L),
+    content="None",
+  )
 }

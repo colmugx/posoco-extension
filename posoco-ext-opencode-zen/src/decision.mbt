@@ -1,12 +1,5 @@
 ///|
-/// OpenCode Jev decision wire: the vendor's official System One endpoint,
-/// served by the gateway for every model whose derived wire is `SystemOne`
-/// (the `jev-*` family). The request/response codec below is the pure wire
-/// vocabulary; HTTP, auth, headers, and error mapping live in the
-/// target-specific DecisionPort implementation so protocol behavior stays
-/// fully testable offline. The Go plane (`posoco-ext-opencode-go`) reuses
-/// this codec the same way it reuses every other wire piece of this package;
-/// its call implementation remains its own.
+/// OpenCode Jev decision wire: the vendor's official System One endpoint.
 
 ///|
 let systemone_default_timeout_ms : Int32 = 30000
@@ -71,9 +64,6 @@ fn systemone_question_id(question : @posoco.DecisionQuestion) -> String {
 }
 
 ///|
-/// Encode one provider-neutral request as the official System One payload.
-/// Primitive JSON states have no System One representation and are rejected
-/// locally instead of round-tripping to the gateway.
 pub fn systemone_request_json(
   request : @posoco.DecisionRequest,
   model : String,
@@ -288,9 +278,6 @@ fn systemone_usage(
 }
 
 ///|
-/// Decode and validate the official System One response against the exact
-/// request that produced it. Unknown provider fields are intentionally
-/// ignored.
 pub fn systemone_parse_response(
   payload : Json,
   request : @posoco.DecisionRequest,
@@ -332,11 +319,9 @@ pub fn systemone_parse_response(
 }
 
 ///|
-/// Upper bound for the provider error body embedded in a decision error.
 let systemone_error_body_cap : Int32 = 2048
 
 ///|
-/// Char-wise copy keeps the cut on a Unicode boundary.
 fn cap_systemone_error_body(text : String) -> String {
   if text.length() <= systemone_error_body_cap {
     text
@@ -355,10 +340,6 @@ fn cap_systemone_error_body(text : String) -> String {
 }
 
 ///|
-/// Map a non-2xx decision call onto the existing DecisionError classes.
-/// Every message names the provider and the model so failures are traceable
-/// to the exact backend call; the provider's error body (the primary
-/// diagnostic) rides along when it decoded as text.
 fn systemone_http_error(
   provider_id : String,
   model : String,
@@ -389,10 +370,6 @@ fn systemone_http_error(
 }
 
 ///|
-/// The provider-owned decision port for one System One model of this
-/// gateway. Credentials and endpoint come verbatim from the slot's config —
-/// the same `base_url`/`api_key` the chat wires use; there is no fallback to
-/// any other decision backend.
 pub(all) struct OpenCodeZenDecisionPort {
   config : OpenCodeZenConfig
 }
@@ -412,10 +389,8 @@ fn OpenCodeZenDecisionPort::decision_url(
 }
 
 ///|
-/// Effective timeout: the explicit per-call fact wins, then the shared
-/// default. The gateway decision endpoint has no config-level knob.
 fn OpenCodeZenDecisionPort::timeout_ms(
-  self : OpenCodeZenDecisionPort,
+  _self : OpenCodeZenDecisionPort,
   context~ : @posoco.DecisionCallContext,
 ) -> Int32 {
   match context.timeout_ms {

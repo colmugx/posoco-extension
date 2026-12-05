@@ -1,0 +1,44 @@
+///|
+predicate cap_invariants(len : Int, cap : Int, result : Int) {
+  result >= 0 &&
+  (if cap <= 0 { result == 0 } else { true }) &&
+  (if len >= 0 { result <= len } else { true }) &&
+  (if cap >= 0 { result <= cap } else { true })
+}
+
+///|
+predicate ceil_div4_invariants(chars : Int, result : Int) {
+  result >= 0 && (if chars <= 0 { result == 0 } else { result >= 1 })
+}
+
+///|
+predicate kept_cut_invariants(
+  head_tokens : Int,
+  total_tokens : Int,
+  cut_prefix_tokens : Int,
+  result : Int,
+) {
+  (if head_tokens < cut_prefix_tokens && cut_prefix_tokens <= total_tokens {
+    result < total_tokens && result >= head_tokens
+  } else {
+    true
+  }) &&
+  (if head_tokens == cut_prefix_tokens {
+    result == total_tokens
+  } else {
+    true
+  })
+}
+
+///|
+predicate protected_turns_invariants(input : Int, result : Int) {
+  result >= 1 && (if input >= 1 { result == input } else { result == 1 })
+}
+
+///|
+predicate clock_12h_invariants(hour_raw : Int, result : Option[Int]) {
+  match result {
+    None => hour_raw < 1 || hour_raw > 12
+    Some(h) => hour_raw >= 1 && hour_raw <= 12 && h >= 0 && h <= 23
+  }
+}

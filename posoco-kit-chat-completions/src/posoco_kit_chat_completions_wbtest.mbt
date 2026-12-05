@@ -1,7 +1,5 @@
 ///|
-/// Regression suite for the shared chat-completions SSE parser. The three
-/// delegating extensions (openai-compatible, deepseek, kimi) pin only their
-/// provider-prefix wiring; all parser behavior lives here.
+/// Regression suite for the shared chat-completions SSE parser.
 
 ///|
 fn run_sse(
@@ -39,8 +37,6 @@ test "standard SSE consumes final content and reasoning before finish" {
 
 ///|
 test "standard SSE ignores vendor-specific reasoning aliases" {
-  // Provider-specific aliases are normalized by each gateway adapter,
-  // NEVER by the shared OpenAI-compatible parser.
   let (done, acc, chunks) = run_sse(
     "{\"choices\":[{\"delta\":{\"reasoning\":\"vendor-private\",\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}",
   )
@@ -124,13 +120,10 @@ test "explicit nulls in tool-call continuation chunks are treated as absent" {
   let acc = @posoco.StreamAccumulator::StreamAccumulator()
   let chunks : Array[@posoco.StreamChunk] = []
   let on_chunk = fn(chunk : @posoco.StreamChunk) -> Unit { chunks.push(chunk) }
-  // First delta carries the id and name; arguments start as explicit null.
   let first = "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"echo\",\"arguments\":null}}]},\"finish_reason\":null}]}"
   assert_false(
     process_chat_completions_sse(provider="testprov", first, acc, on_chunk),
   )
-  // Continuation delta: some compatible servers serialize absent fields as
-  // explicit null instead of omitting the keys.
   let cont = "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":null,\"function\":{\"name\":null,\"arguments\":\"{\\\"text\\\":\\\"hi\\\"}\"}}]},\"finish_reason\":null}]}"
   assert_false(
     process_chat_completions_sse(provider="testprov", cont, acc, on_chunk),
@@ -152,8 +145,6 @@ test "empty-string tool-call fields carry no update" {
   assert_false(
     process_chat_completions_sse(provider="testprov", first, acc, on_chunk),
   )
-  // Some compatible servers re-send the unchanged identity fields as empty
-  // strings on every continuation chunk instead of omitting them.
   let cont = "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"name\":\"\",\"arguments\":\"{\\\"text\\\":\\\"hi\\\"}\"}}]},\"finish_reason\":null}]}"
   assert_false(
     process_chat_completions_sse(provider="testprov", cont, acc, on_chunk),
@@ -176,8 +167,6 @@ test "a tool-call delta that carries no field emits no chunk" {
 
 ///|
 test "a tool call that never carries a name still fails at assembly" {
-  // Tolerating empty deltas must not silence real incompleteness: the
-  // accumulated call is validated when the stream is assembled.
   let acc = @posoco.StreamAccumulator::StreamAccumulator()
   let chunks : Array[@posoco.StreamChunk] = []
   let on_chunk = fn(chunk : @posoco.StreamChunk) -> Unit { chunks.push(chunk) }
@@ -198,32 +187,26 @@ test "a tool call that never carries a name still fails at assembly" {
 
 ///|
 test "content-free chunks are skipped without emitting chunks" {
-  // Keepalive / preamble object with no choices, usage, or error.
   let (done1, _, chunks1) = run_sse(
     "{\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\"}",
   )
   assert_false(done1)
   assert_eq(chunks1.length(), 0)
-  // A choice with neither delta nor finish_reason.
   let (done2, _, chunks2) = run_sse(
     "{\"choices\":[{\"index\":0,\"finish_reason\":null}]}",
   )
   assert_false(done2)
   assert_eq(chunks2.length(), 0)
-  // Explicit null delta.
   let (done3, _, chunks3) = run_sse(
     "{\"choices\":[{\"delta\":null,\"finish_reason\":null}]}",
   )
   assert_false(done3)
   assert_eq(chunks3.length(), 0)
-  // Empty text/reasoning strings are wire-level placeholders, not semantic
-  // deltas. Emitting them would create false phase transitions in consumers.
   let (done4, _, chunks4) = run_sse(
     "{\"choices\":[{\"delta\":{\"content\":\"\",\"reasoning_content\":\"\"},\"finish_reason\":null}]}",
   )
   assert_false(done4)
   assert_eq(chunks4.length(), 0)
-  // A non-empty reasoning delta still survives beside an empty text placeholder.
   let (done5, acc5, chunks5) = run_sse(
     "{\"choices\":[{\"delta\":{\"content\":\"\",\"reasoning_content\":\"think\"},\"finish_reason\":null}]}",
   )
@@ -281,7 +264,6 @@ test "mid-stream error object is a provider failure, not a parse failure" {
       assert_true(msg.contains("testprov SSE stream failure"))
       assert_true(msg.contains("stage=error"))
       assert_true(msg.contains("category=provider_error"))
-      // Provider payload never crosses into the message.
       assert_true(!msg.contains("rate limited"))
     }
     _ => fail("expected Transport provider_error")
@@ -349,8 +331,6 @@ test "loud failures keep their stage labels" {
 
 ///|
 test "explicit null usage is treated as absent on every branch" {
-  // Observed from a real gateway (opencode-zen): "usage": null on chunks.
-  // Finish chunk with null usage finishes without emitting usage.
   let acc = @posoco.StreamAccumulator::StreamAccumulator()
   let chunks : Array[@posoco.StreamChunk] = []
   let on_chunk = fn(chunk : @posoco.StreamChunk) -> Unit { chunks.push(chunk) }
@@ -361,13 +341,11 @@ test "explicit null usage is treated as absent on every branch" {
     on_chunk,
   )
   assert_true(done)
-  assert_eq(chunks.length(), 1) // only Finish, no Usage
+  assert_eq(chunks.length(), 1)
   assert_true(acc.to_completion().usage is None)
-  // Empty choices + null usage: content-free skip.
   let (done2, _, chunks2) = run_sse("{\"choices\":[],\"usage\":null}")
   assert_false(done2)
   assert_eq(chunks2.length(), 0)
-  // No choices + null usage: content-free skip.
   let (done3, _, chunks3) = run_sse("{\"usage\":null}")
   assert_false(done3)
   assert_eq(chunks3.length(), 0)
@@ -377,7 +355,6 @@ test "explicit null usage is treated as absent on every branch" {
 test "provider error chunk surfaces bounded type/code labels only" {
   let acc = @posoco.StreamAccumulator::StreamAccumulator()
   let noop = fn(chunk : @posoco.StreamChunk) -> Unit { ignore(chunk) }
-  // Enum-like type + string code cross into the message.
   let r1 = Ok(
     process_chat_completions_sse(
       provider="testprov",
@@ -393,12 +370,10 @@ test "provider error chunk surfaces bounded type/code labels only" {
       assert_true(msg.contains("category=provider_error"))
       assert_true(msg.contains("error_type=CreditsError"))
       assert_true(msg.contains("error_code=402"))
-      // Free-text fields never cross.
       assert_true(!msg.contains("Insufficient balance"))
     }
     _ => fail("expected Transport with bounded labels")
   }
-  // Numeric code is rendered as an integer label.
   let r2 = Ok(
     process_chat_completions_sse(
       provider="testprov",
@@ -416,7 +391,6 @@ test "provider error chunk surfaces bounded type/code labels only" {
     }
     _ => fail("expected Transport with numeric code")
   }
-  // Free-text-ish or oversized labels are dropped, message stays bare.
   let long_type = String::make(65, 'a')
   let r3 = Ok(
     process_chat_completions_sse(
@@ -443,7 +417,6 @@ test "cached_input_tokens_from_usage accepts every known spelling" {
   let usage_of = fn(pairs : Array[(String, Json)]) -> Map[String, Json] {
     Map::from_array(pairs)
   }
-  // OpenAI spelling.
   let openai = usage_of([
     (
       "prompt_tokens_details",
@@ -451,22 +424,17 @@ test "cached_input_tokens_from_usage accepts every known spelling" {
     ),
   ])
   assert_eq(cached_input_tokens_from_usage(openai), Some(1000))
-  // DeepSeek spelling.
   let deepseek = usage_of([("prompt_cache_hit_tokens", Json::number(700.0))])
   assert_eq(cached_input_tokens_from_usage(deepseek), Some(700))
-  // Moonshot top-level spelling.
   let moonshot = usage_of([("cached_tokens", Json::number(80.0))])
   assert_eq(cached_input_tokens_from_usage(moonshot), Some(80))
-  // Anthropic-compat gateway spelling.
   let anthropic = usage_of([("cache_read_input_tokens", Json::number(90.0))])
   assert_eq(cached_input_tokens_from_usage(anthropic), Some(90))
-  // DeepSeek reports the miss side natively.
   let deepseek_miss = usage_of([
     ("prompt_cache_miss_tokens", Json::number(200.0)),
   ])
   assert_eq(uncached_input_tokens_from_usage(deepseek_miss), Some(200))
   assert_true(uncached_input_tokens_from_usage(openai) is None)
-  // Absent and malformed spellings read as None, never a parse failure.
   let none_reported = usage_of([("prompt_tokens", Json::number(10.0))])
   assert_true(cached_input_tokens_from_usage(none_reported) is None)
   let malformed = usage_of([("cached_tokens", Json::string("n/a"))])
@@ -480,12 +448,10 @@ test "derive_prompt_cache_key prefixes the session id and is stable" {
     derive_prompt_cache_key("session_1"),
     derive_prompt_cache_key("session_1"),
   )
-  // Long, realistic session ids pass through with the prefix intact.
   assert_eq(
     derive_prompt_cache_key("sess_2026-09-04T10:00:00Z_abc123"),
     "posoco-sess_2026-09-04T10:00:00Z_abc123",
   )
-  // No special-casing: even an empty id derives deterministically.
   assert_eq(derive_prompt_cache_key(""), "posoco-")
 }
 
@@ -496,11 +462,8 @@ test "derive_prompt_cache_key hashes oversized ids without prefix collisions" {
   assert_eq(key.length(), 58)
   assert_eq(key, "posoco-v1-6bd5e5034855a11241f0dee8fc72850ffd9955b28347a864")
   assert_eq(key, derive_prompt_cache_key(long))
-  // These ids shared the first 69 chars, so the old 64-char truncation made
-  // them collide. The versioned hash fallback must keep them distinct.
   let sibling = String::make(69, 'a') + "b"
   assert_true(derive_prompt_cache_key(sibling) != key)
-  // Exactly 64 total chars keeps the historical shape unchanged.
   let edge = derive_prompt_cache_key(String::make(57, 'x'))
   assert_eq(edge.length(), 64)
   assert_eq(edge, "posoco-" + String::make(57, 'x'))
@@ -508,13 +471,11 @@ test "derive_prompt_cache_key hashes oversized ids without prefix collisions" {
 
 ///|
 test "is_prompt_cache_key_rejection matches only when both phrases appear" {
-  // A real-shape rejection body names the parameter.
   assert_true(
     is_prompt_cache_key_rejection(
       "{\"error\":{\"message\":\"Unsupported parameter: prompt_cache_key\",\"type\":\"invalid_request_error\"}}",
     ),
   )
-  // Case-insensitive across both phrases, any casing mix.
   assert_true(
     is_prompt_cache_key_rejection("UNSUPPORTED PARAMETER: PROMPT_CACHE_KEY"),
   )
@@ -526,11 +487,8 @@ test "is_prompt_cache_key_rejection matches only when both phrases appear" {
 ///|
 test "is_prompt_cache_key_rejection stays false without both phrases" {
   let cases : Array[String] = [
-    "",
-    // Only one phrase each.
-     "Unsupported parameter: temperature", "\"prompt_cache_key\" is optional and ignored",
-    // Unrelated 400s.
-     "Invalid API key provided", "max_tokens must be at least 1", "Internal server error",
+    "", "Unsupported parameter: temperature", "\"prompt_cache_key\" is optional and ignored",
+    "Invalid API key provided", "max_tokens must be at least 1", "Internal server error",
   ]
   for body in cases {
     assert_false(is_prompt_cache_key_rejection(body))
@@ -582,4 +540,36 @@ test "delta.tool_calls array parsing is unchanged by null tolerance" {
   assert_true(done)
   assert_true(chunks.length() >= 1)
   assert_eq(acc.to_completion().message.tool_calls.length(), 1)
+}
+
+///|
+test "process_chat_completions_sse rejects negative and fractional float tool.index (CE-4 regression)" {
+  let acc = @posoco.StreamAccumulator::StreamAccumulator()
+  let neg_res = Ok(
+    process_chat_completions_sse(
+      provider="test",
+      "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":-0.5,\"id\":\"c1\"}]}}]}",
+      acc,
+      fn(_) { () },
+    ),
+  ) catch {
+    err => Err(err.to_string())
+  }
+  guard neg_res is Err(neg_msg) else { fail("expected negative index error") }
+  assert_true(neg_msg.contains("stage=tool.index, category=negative"))
+
+  let frac_res = Ok(
+    process_chat_completions_sse(
+      provider="test",
+      "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":1.5,\"id\":\"c1\"}]}}]}",
+      acc,
+      fn(_) { () },
+    ),
+  ) catch {
+    err => Err(err.to_string())
+  }
+  guard frac_res is Err(frac_msg) else {
+    fail("expected fractional index error")
+  }
+  assert_true(frac_msg.contains("stage=tool.index, category=wrong_type"))
 }

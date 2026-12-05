@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn clamp_protected_turns(Int32) -> Int32
+
 pub fn estimate_tokens(String) -> Int32
 
 pub fn estimate_transcript_tokens(Array[@kernel.Message]) -> Int32
@@ -21,8 +23,6 @@ pub(all) struct EvictResult {
   evicted_tool_calls : Int32
   evicted_tokens : Int32
 }
-pub fn EvictResult::equal(Self, Self) -> Bool
-pub fn EvictResult::not_equal(Self, Self) -> Bool
 
 // Type aliases
 
