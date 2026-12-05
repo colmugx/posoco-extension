@@ -37,10 +37,6 @@ pub fn home_dir_from_env(
 }
 
 ///|
-/// Resolve the current process's user home directory; `None` when the
-/// environment provides none. The platform comes from `@path.sep`, which
-/// `moonbitlang/x/path` derives per target (C stub natively,
-/// `process.platform` on js).
 pub fn home_dir() -> String? {
   home_dir_from_env(
     windows=@path.sep == '\\',
