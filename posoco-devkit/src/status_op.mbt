@@ -24,8 +24,12 @@ pub fn status_color_roles() -> Array[String] {
 /// Whether `role` belongs to `status_color_roles()`. The protocol carries
 /// any declared string; vocabulary enforcement is the consumer's (bridge's)
 /// job.
+#inline
 pub fn is_status_color_role(role : String) -> Bool {
-  status_color_roles().contains(role)
+  match role {
+    "accent" | "warning" | "error" | "success" | "info" | "muted" => true
+    _ => false
+  }
 }
 
 ///|
@@ -42,12 +46,6 @@ pub(all) enum StatusOp {
   Update(segment~ : String, value~ : String)
   Unregister(segment~ : String)
 }
-
-///|
-pub extend StatusOp with Eq::{not_equal, equal}
-
-///|
-pub extend StatusOp with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Publish a register op: claim `segment` with display metadata. `priority`

@@ -12,10 +12,6 @@ import {
 }
 
 // Values
-pub fn assert_events_contain(Array[@types.TurnEvent], Array[@types.TurnEvent]) -> Unit
-
-pub fn assert_events_eq(Array[@types.TurnEvent], Array[@types.TurnEvent]) -> Unit
-
 pub fn bounded_error_label(String, Int32) -> String
 
 pub fn event_trace_mismatch(Array[@types.TurnEvent], Array[@types.TurnEvent]) -> String?
@@ -42,11 +38,7 @@ pub fn snapshot_turn_event(@types.TurnEvent) -> @types.TurnEvent
 
 pub fn tk_config() -> @posoco.AgentConfig
 
-pub fn tk_error_result(String) -> @kernel.ToolOutcome
-
 pub fn tk_ext(id~ : String, model? : &@port.ModelPort?, decision? : &@port.DecisionPort?, log? : &@port.LogPort?, tools? : Array[&@port.ToolProvider], sessions? : Array[&@port.SessionPort], observers? : Array[&@port.Observer], hooks? : Array[&@port.PipelineHook], memory? : Array[&@port.MemoryPort], lifecycle? : Array[&@port.Lifecycle], commands? : Array[&@port.CommandPort], ui? : Array[&@port.UiPort], prompt_contributors? : Array[&@port.SystemPromptContributor], requires? : Array[@port.Capability]) -> ManifestOnly
-
-pub fn tk_ok_attachments_result(String, attachments~ : Array[@kernel.Content]) -> @kernel.ToolOutcome
 
 pub fn tk_ok_result(String) -> @kernel.ToolOutcome
 
@@ -105,10 +97,8 @@ pub(all) struct RecordingHook {
   defer_on : Map[String, String]
 }
 pub fn RecordingHook::RecordingHook() -> Self
-pub fn RecordingHook::abort_when(Self, String, String) -> Unit
 pub async fn RecordingHook::before_model(Self, Array[@kernel.Message]) -> Array[@kernel.Message] raise @port.HookAbort
 pub async fn RecordingHook::before_tool(Self, @kernel.ToolCall) -> @port.ToolDecision
-pub fn RecordingHook::defer_when(Self, String, String) -> Unit
 pub async fn RecordingHook::on_post_event(Self, @types.EventScope?, @port.HookStage) -> Unit noraise
 pub async fn RecordingHook::on_turn_begin(Self) -> Unit
 pub async fn RecordingHook::on_turn_end(Self) -> Unit
@@ -134,9 +124,7 @@ pub(all) struct RecordingLogPort {
 }
 pub fn RecordingLogPort::RecordingLogPort() -> Self
 pub async fn RecordingLogPort::flush(Self) -> Unit raise @error.LogError
-pub fn RecordingLogPort::flush_count(Self) -> Int32
 pub async fn RecordingLogPort::write(Self, @port.LogRecord, @port.LogDurability) -> Unit raise @error.LogError
-pub async fn RecordingLogPort::write_direct(Self, @port.LogRecord, @port.LogDurability) -> Unit raise @error.LogError
 pub fn RecordingLogPort::writes(Self) -> Array[RecordedLogWrite]
 pub impl @port.LogPort for RecordingLogPort
 
@@ -159,11 +147,9 @@ pub async fn RecordingSessionPort::append_messages(Self, String, Int32, ArrayVie
 pub async fn RecordingSessionPort::checkpoint(Self, String, @port.SessionCheckpoint) -> Unit raise @error.SessionError
 pub fn RecordingSessionPort::fail_load(Self, String, @error.SessionError) -> Unit
 pub fn RecordingSessionPort::fail_save(Self, String) -> Unit
-pub fn RecordingSessionPort::heal_save(Self, String) -> Unit
 pub async fn RecordingSessionPort::load(Self, String) -> @types.Session raise @error.SessionError
 pub fn RecordingSessionPort::ops(Self) -> Array[SessionOp]
 pub async fn RecordingSessionPort::save(Self, String, @types.Session) -> Unit raise @error.SessionError
-pub fn RecordingSessionPort::save_snapshots(Self) -> Array[(String, Map[String, @json.Json])]
 pub fn RecordingSessionPort::seed(Self, String, @types.Session) -> Unit
 pub async fn RecordingSessionPort::truncate(Self, String, Int32) -> Unit raise @error.SessionError
 pub impl @port.SessionPort for RecordingSessionPort
@@ -178,8 +164,6 @@ pub(all) struct RecordingToolProvider {
 pub fn RecordingToolProvider::RecordingToolProvider(Array[@kernel.ToolDef], Map[String, ScriptedToolOutcome]) -> Self
 pub fn RecordingToolProvider::exec_records(Self) -> Array[ToolExecRecord]
 pub async fn RecordingToolProvider::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
-pub async fn RecordingToolProvider::execute_direct(Self, @kernel.ToolCall) -> @kernel.ToolOutcome raise @error.RuntimeError
-pub fn RecordingToolProvider::list_call_count(Self) -> Int32
 pub fn RecordingToolProvider::list_tools(Self) -> Array[@kernel.ToolDef]
 pub fn RecordingToolProvider::ops(Self) -> Array[ToolProviderOp]
 pub impl @port.ToolProvider for RecordingToolProvider
@@ -191,15 +175,10 @@ pub(all) struct RecordingUiPort {
   mut descriptor : @port.UiDescriptor
 }
 pub fn RecordingUiPort::RecordingUiPort(responses? : Array[@port.UiResponse]) -> Self
-pub fn RecordingUiPort::new_unsupported() -> Self
 pub fn RecordingUiPort::render(Self, @port.UiRender) -> Unit
-pub fn RecordingUiPort::render_count(Self) -> Int32
-pub fn RecordingUiPort::rendered_in_slot(Self, @port.UiSlot) -> Array[@port.UiRender]
 pub fn RecordingUiPort::rendered_intents(Self) -> Array[@port.UiRender]
 pub async fn RecordingUiPort::request(Self, @port.UiRequest) -> @port.UiResponse raise @error.UiError
-pub fn RecordingUiPort::set_descriptor(Self, @port.UiDescriptor) -> Unit
 pub fn RecordingUiPort::ui_descriptor(Self) -> @port.UiDescriptor
-pub fn RecordingUiPort::unconsumed_response_count(Self) -> Int32
 pub impl @port.UiPort for RecordingUiPort
 
 pub struct ScopeRecordingModel {
@@ -274,10 +253,7 @@ pub(all) struct ScriptedModel {
 pub fn ScriptedModel::ScriptedModel(Array[ScriptedModelStep]) -> Self
 pub fn ScriptedModel::call_count(Self) -> Int32
 pub async fn ScriptedModel::chat(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @types.StreamMode) -> @kernel.ModelCallResult raise @error.ModelError
-pub async fn ScriptedModel::chat_direct(Self, Array[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions) -> @kernel.ModelCallResult raise @error.ModelError
 pub async fn ScriptedModel::compact(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @kernel.CompactTrigger) -> @kernel.CompactResult raise @error.ModelError
-pub fn ScriptedModel::compact_call_count(Self) -> Int32
-pub fn ScriptedModel::options_received(Self) -> Array[@types.ChatOptions]
 pub fn ScriptedModel::parked_calls(Self) -> Int32
 pub fn ScriptedModel::provider_config(Self) -> @port.ProviderConfig
 pub fn ScriptedModel::received_compacts(Self) -> Array[(Array[@kernel.Message], @kernel.CompactTrigger)]

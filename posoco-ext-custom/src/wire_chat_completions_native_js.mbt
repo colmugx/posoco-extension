@@ -1,11 +1,6 @@
 ///|
 /// wire_chat_completions_native_js.mbt — the standard OpenAI Chat Completions
 /// transport for a custom endpoint.
-///
-/// Compiled on native, wasm, and js (`@http` is unavailable on wasm-gc). The
-/// dialect quirks (SSE tolerance, content encoding, prompt-cache helpers,
-/// transient classification) come from `posoco-kit-chat-completions`; this
-/// file owns the URL, the credential header, and the stream loop.
 
 ///|
 fn chat_url(config : CustomConfig) -> String {
@@ -13,9 +8,6 @@ fn chat_url(config : CustomConfig) -> String {
 }
 
 ///|
-/// POST one chat-completions request body and decode the JSON response, with
-/// the transport/status/parse error classification every chat-wire call
-/// shares. `stage` labels the failure messages (e.g. "chat", "compact").
 async fn CustomModelPort::custom_post_chat_json(
   self : CustomModelPort,
   config : CustomConfig,
@@ -171,7 +163,7 @@ async fn CustomModelPort::chat_chat_completions(
       let mut last_yield = @async.now()
       while !done {
         let line = client.read_until(b"\n") catch {
-          err => {
+          _ => {
             client.close()
             match
               classify_custom_stream_termination(

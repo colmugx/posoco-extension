@@ -69,26 +69,6 @@ pub fn RecordingHook::RecordingHook() -> RecordingHook {
 }
 
 ///|
-/// Configure the hook to abort/reject when the label contains `trigger`.
-pub fn RecordingHook::abort_when(
-  self : RecordingHook,
-  trigger : String,
-  msg : String,
-) -> Unit {
-  self.abort_on[trigger] = msg
-}
-
-///|
-/// Configure the hook to defer when the label contains `trigger`.
-pub fn RecordingHook::defer_when(
-  self : RecordingHook,
-  trigger : String,
-  reason : String,
-) -> Unit {
-  self.defer_on[trigger] = reason
-}
-
-///|
 pub fn RecordingHook::records(self : RecordingHook) -> Array[HookRecord] {
   self.records.map(fn(record) {
     { label: record.label, outcome: record.outcome, }

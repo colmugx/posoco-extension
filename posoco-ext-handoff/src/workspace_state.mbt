@@ -1,8 +1,5 @@
 ///|
 /// Small host-pushed implementation of `HandoffWorkspaceProbe`.
-///
-/// Products that already know project/VCS facts can update this value without
-/// teaching the handoff extension how to execute Git or inspect another port.
 pub struct HandoffWorkspaceState {
   mut workspace : WorkspaceSnapshot
 }
@@ -40,30 +37,6 @@ pub fn HandoffWorkspaceState::replace(
   workspace : WorkspaceSnapshot,
 ) -> Unit {
   self.workspace = copy_workspace(workspace)
-}
-
-///|
-pub fn HandoffWorkspaceState::set_branch(
-  self : HandoffWorkspaceState,
-  branch : String?,
-) -> Unit {
-  self.workspace = { ..self.workspace, branch, }
-}
-
-///|
-pub fn HandoffWorkspaceState::set_head(
-  self : HandoffWorkspaceState,
-  head : String?,
-) -> Unit {
-  self.workspace = { ..self.workspace, head, }
-}
-
-///|
-pub fn HandoffWorkspaceState::set_changes(
-  self : HandoffWorkspaceState,
-  changes : Array[WorkspaceChange],
-) -> Unit {
-  self.workspace = { ..self.workspace, changes: changes.copy(), }
 }
 
 ///|

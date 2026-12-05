@@ -9,7 +9,6 @@
 /// setting is visible in the failure itself.
 
 ///|
-#derive(Eq, Debug)
 priv enum CustomErrorBody {
   BodyText(String)
   BodyBytesInvalidUtf8(Int32)
@@ -18,18 +17,9 @@ priv enum CustomErrorBody {
 }
 
 ///|
-extend CustomErrorBody with Eq::{not_equal, equal}
-
-///|
-extend CustomErrorBody with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-/// Upper bound for the provider error body embedded in an error message.
 let custom_error_body_cap : Int32 = 2048
 
 ///|
-/// Char-wise copy keeps the cut on a Unicode boundary (String slicing can
-/// raise on surrogate edges).
 fn cap_custom_error_body(text : String) -> String {
   if text.length() <= custom_error_body_cap {
     text
@@ -69,10 +59,6 @@ fn is_custom_http_success(status : Int32) -> Bool {
 }
 
 ///|
-/// Pure HTTP-status classifier. A captured provider body is carried through to
-/// the observable error message so a 400 says why it is a 400. A 429 is a
-/// quota verdict: the body is parsed by the shared rate-limit kit for a stated
-/// reset time and raised as the typed `RateLimited`.
 fn classify_custom_http_status(
   stage : String,
   status : Int32,
@@ -103,20 +89,11 @@ fn classify_custom_http_status(
 }
 
 ///|
-/// Used by the HTTP loops and offline tests so EOF is never inferred from
-/// accumulated content. `wire` names the dialect in the raised message.
-#derive(Eq, Debug)
 priv enum CustomStreamTermination {
   ExplicitTerminal
   CleanEof
   TransportFailure
 }
-
-///|
-extend CustomStreamTermination with Eq::{not_equal, equal}
-
-///|
-extend CustomStreamTermination with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 fn classify_custom_stream_termination(
@@ -145,12 +122,6 @@ fn classify_custom_stream_termination(
 }
 
 ///|
-/// Whether a marker-less EOF is tolerable on the chat-completions wire: at
-/// least one accumulated tool call and every one of them complete (id/name/
-/// parseable arguments — a stream cut mid-arguments fails JSON validation).
-/// Proxied gateways occasionally close after the last delta but before
-/// finish_reason/[DONE]; what the model verifiably requested is then intact.
-/// Text-only truncations stay loud: a cut answer must not pass as complete.
 fn custom_chat_eof_tolerable(
   acc : @posoco.StreamAccumulator,
 ) -> Bool raise @posoco.ModelError {

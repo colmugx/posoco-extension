@@ -81,23 +81,6 @@ pub fn RecordingSessionPort::fail_save(
 }
 
 ///|
-pub fn RecordingSessionPort::heal_save(
-  self : RecordingSessionPort,
-  id : String,
-) -> Unit {
-  let kept : Array[String] = []
-  for entry in self.save_failures {
-    if entry != id {
-      kept.push(entry)
-    }
-  }
-  self.save_failures.clear()
-  for entry in kept {
-    self.save_failures.push(entry)
-  }
-}
-
-///|
 /// Recorded operations in order.
 pub fn RecordingSessionPort::ops(
   self : RecordingSessionPort,
@@ -142,23 +125,6 @@ pub fn RecordingSessionPort::ops(
 }
 
 ///|
-/// All save operations, in order, as (id, metadata_snapshot) pairs.
-pub fn RecordingSessionPort::save_snapshots(
-  self : RecordingSessionPort,
-) -> Array[(String, Map[String, Json])] {
-  let out : Array[(String, Map[String, Json])] = []
-  for op in self.ops {
-    match op {
-      OpSave(id~, metadata~, ..) => out.push((id, snapshot_metadata(metadata)))
-      _ => ()
-    }
-  }
-  out
-}
-
-///|
-/// The configured save failure for `id`, if one was armed via `fail_save`.
-/// Shared guard of every mutating store operation.
 fn RecordingSessionPort::guard_save(
   self : RecordingSessionPort,
   id : String,
@@ -171,9 +137,6 @@ fn RecordingSessionPort::guard_save(
 }
 
 ///|
-/// Record an operation, then surface its failure: ops keep arrival order and
-/// a configured error raises only after being recorded. Shared tail of
-/// load/save/append/truncate.
 fn[T] RecordingSessionPort::record(
   self : RecordingSessionPort,
   op : SessionOp,

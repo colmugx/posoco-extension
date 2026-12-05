@@ -17,6 +17,8 @@ pub fn display_label(String, replacement? : Char) -> String
 
 pub fn display_strip(String) -> String
 
+pub fn effective_char_cap(Int32, Int32) -> Int32
+
 pub fn events_system_default() -> @posoco.EventSystem?
 
 pub fn events_system_register(@posoco.EventSystem) -> Unit
@@ -196,9 +198,6 @@ pub(all) enum StatusOp {
   Update(segment~ : String, value~ : String)
   Unregister(segment~ : String)
 }
-pub fn StatusOp::equal(Self, Self) -> Bool
-pub fn StatusOp::not_equal(Self, Self) -> Bool
-pub fn StatusOp::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
 pub struct WorkspaceAnchor {
