@@ -18,8 +18,6 @@ pub(all) enum PruneAction {
   Pruned
   Noop
 }
-pub fn PruneAction::equal(Self, Self) -> Bool
-pub fn PruneAction::not_equal(Self, Self) -> Bool
 
 #derive(Eq)
 pub(all) struct PruneResult {
@@ -28,8 +26,6 @@ pub(all) struct PruneResult {
   pruned_count : Int32
   action : PruneAction
 }
-pub fn PruneResult::equal(Self, Self) -> Bool
-pub fn PruneResult::not_equal(Self, Self) -> Bool
 
 // Type aliases
 

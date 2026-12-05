@@ -1,40 +1,7 @@
 ///|
 /// Shared SSE streaming parser for OpenAI Chat Completions–style providers.
-///
-/// This is the single implementation behind the streaming ModelPorts of the
-/// provider adaptors built on it; each extension delegates with its own
-/// `provider~` prefix so error messages stay provider-labeled. Fix tolerance
-/// bugs here once, not once per adaptor.
-///
-/// OpenAI Chat Completions SSE event format:
-///   data: {"choices":[{"delta":{"content":"..."},"finish_reason":null}]}
-///   data: {"choices":[{"delta":{"reasoning_content":"..."},"finish_reason":null}]}
-///   data: {"choices":[{"delta":{"tool_calls":[...]}}]}
-///   data: {"choices":[{"finish_reason":"stop"}],"usage":{...}}
-///   data: [DONE]
-///
-/// `reasoning_content` deltas are tolerated (some compatible servers emit
-/// them) and surfaced as `ReasoningDelta`; servers that never emit them simply
-/// produce a text-only stream.
-///
-/// Tolerance policy for real-world server variation:
-/// - An absent optional field serialized as explicit null is treated as
-///   absent (tool-call id/name/arguments, delta, usage).
-/// - Content-free chunks are skipped: no choices/usage/error keys, an empty
-///   choices array (with usage still extracted when present), or a choice
-///   with neither delta nor finish_reason.
-/// - A mid-stream {"error": ...} object is a provider failure surfaced under
-///   stage=error, never reported as a malformed chunk.
-/// - Genuinely wrong shapes (wrong types, empty required strings, negative
-///   index) stay loud parse failures.
 
 ///|
-/// Parse one SSE data line into StreamChunk(s) and feed to accumulator.
-/// Returns true when the stream is finished ([DONE] or finish_reason present).
-/// `provider~` labels every raised message (e.g. "openai-compatible",
-/// "DeepSeek", "kimi"). `usage_fields_required~` selects the streamed-usage
-/// policy: DeepSeek/kimi require every token field (loud on missing), the
-/// generic compatible adapter maps missing fields to None.
 pub fn process_chat_completions_sse(
   provider~ : String,
   usage_fields_required~ : Bool = false,
@@ -59,10 +26,6 @@ pub fn process_chat_completions_sse(
       "\{provider} SSE parse failure (stage=event, category=not_object)",
     )
   }
-  // A mid-stream structured error is a provider failure, not a malformed
-  // chunk: surface it under its own stage instead of "choices missing".
-  // Only bounded, enum-like labels (type/code) cross into the message —
-  // free-text fields (message/param) never do (error transparency).
   match root.get("error") {
     Some(Object(err)) =>
       raise @posoco.ModelError::Transport(
@@ -81,7 +44,6 @@ pub fn process_chat_completions_sse(
         "\{provider} SSE parse failure (stage=choices, category=wrong_type)",
       )
     None => {
-      // A usage-only chunk is valid without choices.
       match root.get("usage") {
         Some(Object(_)) => {
           let usage = extract_stream_usage(
@@ -99,11 +61,6 @@ pub fn process_chat_completions_sse(
           on_chunk(chunk)
           acc.push(chunk)
         }
-        // Explicit "usage": null = absent (some gateways put it on every
-        // chunk); with no choices either, the chunk is content-free — a
-        // preamble or keepalive. Skipping is safe: stream integrity is
-        // enforced by the terminal marker ([DONE]/finish_reason) plus the
-        // EOF truncation check, not by chunk shape.
         Some(Null) | None => ()
         Some(_) =>
           raise @posoco.ModelError::ResponseParse(
@@ -114,8 +71,6 @@ pub fn process_chat_completions_sse(
     }
   }
   if choices.length() == 0 {
-    // With stream_options.include_usage the usage chunk carries an empty
-    // choices array; any other empty-choices chunk is likewise content-free.
     match root.get("usage") {
       Some(Object(_)) => {
         let usage = extract_stream_usage(provider, root, usage_fields_required~)
@@ -142,11 +97,6 @@ pub fn process_chat_completions_sse(
       "\{provider} SSE parse failure (stage=choice, category=not_object)",
     )
   }
-  // Always consume all deltas before the terminal marker in the SAME
-  // standards-compliant Chat Completions choice. Some servers coalesce
-  // final content/tool fragments and finish_reason in one SSE event.
-  // This changes only event ordering; provider-specific reasoning aliases
-  // remain exclusively in provider adapters.
   match choice.get("delta") {
     Some(Object(delta)) => {
       match delta.get("content") {
@@ -162,7 +112,6 @@ pub fn process_chat_completions_sse(
             "\{provider} SSE parse failure (stage=delta.content, category=wrong_type)",
           )
       }
-      // Reasoning content delta (optional; some compatible servers emit it)
       match delta.get("reasoning_content") {
         Some(String(token)) =>
           if token.length() > 0 {
@@ -182,11 +131,21 @@ pub fn process_chat_completions_sse(
             match tc {
               Object(o) => {
                 let idx = match o.get("index") {
-                  Some(Number(n, ..)) if n.to_int() >= 0 => n.to_int()
-                  Some(Number(_, ..)) =>
-                    raise @posoco.ModelError::ResponseParse(
-                      "\{provider} SSE parse failure (stage=tool.index, category=negative)",
-                    )
+                  Some(Number(n, ..)) =>
+                    if n < 0.0 {
+                      raise @posoco.ModelError::ResponseParse(
+                        "\{provider} SSE parse failure (stage=tool.index, category=negative)",
+                      )
+                    } else {
+                      let i = n.to_int()
+                      if i >= 0 && i.to_double() == n {
+                        i
+                      } else {
+                        raise @posoco.ModelError::ResponseParse(
+                          "\{provider} SSE parse failure (stage=tool.index, category=wrong_type)",
+                        )
+                      }
+                    }
                   Some(_) =>
                     raise @posoco.ModelError::ResponseParse(
                       "\{provider} SSE parse failure (stage=tool.index, category=wrong_type)",
@@ -196,11 +155,6 @@ pub fn process_chat_completions_sse(
                       "\{provider} SSE parse failure (stage=tool.index, category=missing)",
                     )
                 }
-                // Some compatible servers serialize the absent id of a
-                // continuation chunk as explicit "id": null or as "id": "".
-                // Both carry no update: the accumulator merges by index and
-                // `to_completion` validates the assembled call, so neither is
-                // a protocol violation on its own.
                 let id : String? = match o.get("id") {
                   Some(String(s)) if s != "" => Some(s)
                   Some(Null) | Some(String(_)) | None => None
@@ -212,7 +166,6 @@ pub fn process_chat_completions_sse(
                 let (name, args_delta) : (String?, String?) = match
                   o.get("function") {
                   Some(Object(f)) => {
-                    // Same empty/null tolerance as tool.id.
                     let n : String? = match f.get("name") {
                       Some(String(s)) if s != "" => Some(s)
                       Some(Null) | Some(String(_)) | None => None
@@ -223,7 +176,6 @@ pub fn process_chat_completions_sse(
                     }
                     let a : String? = match f.get("arguments") {
                       Some(String(s)) => Some(s)
-                      // Explicit "arguments": null carries no delta bytes.
                       Some(Null) | None => None
                       Some(_) =>
                         raise @posoco.ModelError::ResponseParse(
@@ -256,9 +208,6 @@ pub fn process_chat_completions_sse(
                 )
             }
           }
-        // Same null-tolerance as delta.content and the per-tool id/name
-        // fields: some compatible servers serialize absent continuation
-        // fields as explicit null, so "tool_calls": null is a missing key.
         Some(Null) | None => ()
         Some(_) =>
           raise @posoco.ModelError::ResponseParse(
@@ -266,8 +215,6 @@ pub fn process_chat_completions_sse(
           )
       }
     }
-    // A choice with neither delta nor finish_reason carries no content;
-    // tolerate both a missing key and an explicit null.
     Some(Null) | None => ()
     Some(_) =>
       raise @posoco.ModelError::ResponseParse(
@@ -294,7 +241,6 @@ pub fn process_chat_completions_sse(
             on_chunk(usage_chunk)
             acc.push(usage_chunk)
           }
-          // Explicit "usage": null on the finish chunk = no usage reported.
           Some(Null) | None => ()
           Some(_) =>
             raise @posoco.ModelError::ResponseParse(
@@ -321,24 +267,6 @@ pub fn process_chat_completions_sse(
 }
 
 ///|
-/// Extract the cached input-token count from one chat-completions `usage`
-/// object. NO openai-compatible endpoint is obliged to report caching at
-/// all — OpenAI itself only populates the field for prompts at or above
-/// the ~1024-token caching threshold — so absence is a normal outcome,
-/// mapped to None, never a parse failure. The spellings, each tied to a
-/// documented source:
-/// - OpenAI (and vLLM following its usage schema):
-///   `prompt_tokens_details.cached_tokens`
-///   (developers.openai.com/api/docs/guides/prompt-caching)
-/// - DeepSeek: `prompt_cache_hit_tokens` (hit + miss = prompt_tokens)
-///   (api-docs.deepseek.com/guides/kv_cache)
-/// - Moonshot: usage-top-level `cached_tokens` — the spelling this repo's
-///   kimi extension has always parsed (platform.kimi.ai context caching)
-/// - Anthropic-origin field surfaced by OpenAI-compatible gateways
-///   (Portkey, LiteLLM, TrueFoundry, Zenlayer, LangWatch):
-///   `cache_read_input_tokens`
-/// An endpoint reporting some yet-unknown spelling also reads None — the
-/// consumer degrades to "no cache facts", never a fabricated rate.
 pub fn uncached_input_tokens_from_usage(usage : Map[String, Json]) -> Int32? {
   match usage.get("prompt_cache_miss_tokens") {
     Some(Json::Number(n, ..)) => Some(n.to_int())
@@ -371,10 +299,6 @@ pub fn cached_input_tokens_from_usage(usage : Map[String, Json]) -> Int32? {
 }
 
 ///|
-/// Extract Usage from a chunk's `usage` object. `prompt_tokens` /
-/// `completion_tokens` / `total_tokens` are accepted. With
-/// `usage_fields_required~` every field must be present (loud on missing);
-/// otherwise missing fields map to None.
 fn extract_stream_usage(
   provider : String,
   root : Map[String, Json],
@@ -447,10 +371,6 @@ fn extract_stream_usage(
 }
 
 ///|
-/// Bounded, enum-like error metadata from a provider error object. Only
-/// `type` and `code` may cross into the failure message, and only when they
-/// are short charset-bounded labels (so no prompt/request text can ride
-/// along). Returns "" or e.g. ", error_type=CreditsError, error_code=402".
 fn extract_error_labels(err : Map[String, Json]) -> String {
   let buf = StringBuilder()
   match err.get("type") {
@@ -483,9 +403,6 @@ fn extract_error_labels(err : Map[String, Json]) -> String {
 }
 
 ///|
-/// A label is safe to surface when it is short and enum-like: ASCII
-/// alphanumerics plus `_`, `-`, `.`, `/`, at most 64 chars. Anything else
-/// (spaces included) is treated as free text and dropped.
 fn sanitize_error_label(value : String) -> String? {
   if value.length() == 0 || value.length() > 64 {
     return None

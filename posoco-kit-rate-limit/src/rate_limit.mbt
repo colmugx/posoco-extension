@@ -1,28 +1,4 @@
 ///|
-/// Shared quota-verdict classification for provider HTTP errors, protocol
-/// neutral: the body shape is what matters, not the wire dialect on the
-/// request.
-///
-/// Coding-plan providers answer quota exhaustion with a throttling verdict,
-/// but both the HTTP status and the reset hint's carrier differ per provider:
-/// most use 429, Kimi's coding plan answers 403 ("You've reached your 5-hour
-/// usage limit"); OpenAI/Codex puts `resets_at` (epoch seconds) and
-/// `resets_in_seconds` in the error JSON; z.ai/bigmodel puts the flush time
-/// inside the human message text ("Your limit will reset at 2026-08-21
-/// 15:04:16"); generic gateways expose only a `retry_after`. This module
-/// unifies those shapes into the typed `@posoco.RateLimitInfo`, so a
-/// ModelPort raises `ModelError::RateLimited` instead of string-matching
-/// `Transport`.
-///
-/// Status alone cannot gate the verdict (a 403 is usually an auth failure),
-/// so non-429 bodies classify only when their phrasing reads as a quota
-/// verdict. Transient 429s (z.ai 1302 concurrency, 1305 overload) carry no
-/// reset time; they still classify as RateLimited with `reset_at_ms = None`
-/// and the caller decides whether to back off briefly instead of scheduling.
-
-///|
-/// Days from civil date (Howard Hinnant's algorithm); pure integer math so
-/// timezone-free timestamps convert without a datetime dependency.
 fn days_from_civil(y : Int32, m : Int32, d : Int32) -> Int64 {
   let yy = if m <= 2 { y - 1 } else { y }
   let era = if yy >= 0 { yy / 400 } else { (yy - 399) / 400 }
@@ -91,10 +67,6 @@ fn scan_digits(text : String, i : Int32, count : Int32) -> (Int32, Int32)? {
 }
 
 ///|
-/// Scan a timezone offset starting at `i`. Recognized forms (case-insensitive
-/// for the UTC marker): `Z`, `+08:00`, `-0800`, `+8`, `UTC+8`, `UTC+08:00`,
-/// optionally wrapped in parentheses — z.ai emits `(UTC+8)` / `(UTC+08:00)`
-/// directly after the seconds. Returns (offset_minutes, index after).
 fn scan_tz_offset(text : String, i : Int32) -> (Int32, Int32)? {
   let n = text.length()
   let mut j = i
@@ -116,7 +88,14 @@ fn scan_tz_offset(text : String, i : Int32) -> (Int32, Int32)? {
       j += 3
     }
   }
-  if j < n && text[j] == 'Z' && !wrapped {
+  if j < n && (text[j] == 'Z' || text[j] == 'z') {
+    if wrapped {
+      if j + 1 < n && text[j + 1] == ')' {
+        return Some((0, j + 2))
+      } else {
+        return None
+      }
+    }
     return Some((0, j + 1))
   }
   if j >= n || (text[j] != '+' && text[j] != '-') {
@@ -151,8 +130,12 @@ fn scan_tz_offset(text : String, i : Int32) -> (Int32, Int32)? {
       None => ()
     }
   }
-  if wrapped && j < n && text[j] == ')' {
-    j += 1
+  if wrapped {
+    if j < n && text[j] == ')' {
+      j += 1
+    } else {
+      return None
+    }
   }
   if hh > 14 || mm > 59 {
     return None
@@ -215,7 +198,6 @@ fn match_month_prefix(text : String, i : Int32) -> Int32? {
 }
 
 ///|
-/// `YYYY-MM-DD[T ]HH:MM:SS[.fff]` plus optional timezone suffix.
 fn try_iso_at(text : String, i : Int32, default_tz : Int32) -> (Int64, Int32)? {
   let n = text.length()
   if i + 19 > n {
@@ -272,7 +254,6 @@ fn try_iso_at(text : String, i : Int32, default_tz : Int32) -> (Int64, Int32)? {
 }
 
 ///|
-/// `Aug 13, 2026 at 15:52` / `… at 3:45pm` (Codex message style).
 fn parse_english_date_at(
   text : String,
   i : Int32,
@@ -351,6 +332,9 @@ fn parse_english_date_at(
     q += 1
   }
   if q + 1 < n && (text[q] == 'a' || text[q] == 'p') && text[q + 1] == 'm' {
+    if hour_raw < 1 || hour_raw > 12 {
+      return None
+    }
     if text[q] == 'p' && hour_raw < 12 {
       hour = hour_raw + 12
     }
@@ -424,7 +408,6 @@ fn scan_relative_group(text : String, j : Int32) -> (Int64, Int32)? {
 }
 
 ///|
-/// "in 8 hours 30 minutes" / "in 13 minutes" / "in 2h 5m" anywhere in text.
 fn try_parse_relative(text : String, now_ms~ : Int64) -> Int64? {
   let n = text.length()
   let mut i = 0
@@ -472,7 +455,6 @@ fn try_parse_relative(text : String, now_ms~ : Int64) -> Int64? {
 }
 
 ///|
-/// A `Retry-After` value: delta-seconds ("120") or a timestamp string.
 fn parse_retry_after_value(value : String, now_ms~ : Int64) -> Int64? {
   let trimmed = value.trim().to_owned()
   let mut all_digits = trimmed.length() > 0
@@ -496,14 +478,6 @@ fn parse_retry_after_value(value : String, now_ms~ : Int64) -> Int64? {
 }
 
 ///|
-/// Parse a provider-stated reset time out of free text. Supported shapes:
-/// - `2026-08-21T15:04:16Z`, `2026-08-21 15:04:16`, `2026-08-21 15:04:16(UTC+8)`
-/// - `Aug 13, 2026 at 15:52`, `Aug 13, 2026 at 3:45pm`
-/// - relative: `in 8 hours 30 minutes`, `in 13 minutes`, `in 45 seconds`
-///
-/// `default_tz_offset_minutes~` applies only when the text carries no explicit
-/// timezone (z.ai flush times are UTC+8; a generic gateway's are usually
-/// UTC). Returns epoch milliseconds.
 pub fn parse_reset_timestamp(
   text : String,
   default_tz_offset_minutes~ : Int32 = 0,
@@ -536,7 +510,6 @@ fn lower_code(code : UInt16) -> UInt16 {
 }
 
 ///|
-/// Case-insensitive ASCII keyword match at `i`.
 fn keyword_starts_at(text : String, i : Int32, keyword : String) -> Bool {
   if i < 0 || i + keyword.length() > text.length() {
     return false
@@ -563,10 +536,6 @@ fn case_insensitive_contains(text : String, keyword : String) -> Bool {
 }
 
 ///|
-/// Whether a non-429 error body reads as a quota verdict. Kimi answers
-/// coding-plan quota exhaustion with 403, so status alone cannot gate: the
-/// provider's own phrasing ("usage limit", "quota will reset") is the
-/// discriminator; auth failures ("Invalid API key") never match.
 fn body_carries_quota_verdict(text : String) -> Bool {
   let markers : Array[String] = [
     "usage limit", "usage_limit", "rate limit", "rate_limit", "quota",
@@ -580,11 +549,6 @@ fn body_carries_quota_verdict(text : String) -> Bool {
 }
 
 ///|
-/// Quota-window length named by the message ("5-hour usage limit",
-/// "current 5-hour window ends", "3 day period"): `N` +
-/// `hour|hours|minute|minutes|day|days` with a window keyword nearby. The
-/// shape requires digits and a unit word, so token-count phrasing ("128k
-/// context window") never matches.
 fn window_length_ms(text : String) -> Int64? {
   let n = text.length()
   let mut i = 0
@@ -635,9 +599,6 @@ fn window_length_ms(text : String) -> Int64? {
 }
 
 ///|
-/// Window-length fallback for verdicts that name the window but no
-/// timestamp: the true reset is at or before `now + length`, so scheduling
-/// at that upper bound never resumes early.
 fn parse_window_reset(text : String, now_ms~ : Int64) -> Int64? {
   match window_length_ms(text) {
     Some(length) => Some(now_ms + length)
@@ -646,9 +607,8 @@ fn parse_window_reset(text : String, now_ms~ : Int64) -> Int64? {
 }
 
 ///|
-/// Epoch seconds, or milliseconds when the value is that large.
 fn json_number_as_epoch_ms(value : Double) -> Int64? {
-  if value < 0 || value > 4102444800000.0 { // year 2100
+  if value < 0 || value > 4102444800000.0 {
     return None
   }
   let seconds = if value >= 100000000000.0 { value / 1000.0 } else { value }
@@ -676,8 +636,6 @@ fn json_string_value(json : Json) -> String? {
 }
 
 ///|
-/// Render a provider error code that may arrive as a JSON string ("1308") or
-/// number (1302) into its display string.
 fn provider_code_string(json : Json) -> String? {
   match json {
     Json::String(value) => Some(value)
@@ -729,35 +687,6 @@ fn first_present(containers : Array[Json], keys : Array[String]) -> Json? {
 }
 
 ///|
-/// Classify an HTTP status + response body pair. Returns
-/// `Some(ModelError::RateLimited(info))` for 429 verdicts and, like Kimi's
-/// coding plan, 403 verdicts whose body phrasing reads as a quota wall;
-/// `None` otherwise — the caller keeps its existing Transport formatting for
-/// every other non-2xx status. `reset_at_ms` inside the info is `None` when
-/// the provider stated no schedulable reset time (transient concurrency
-/// limits); such verdicts are not schedulable and the caller should back off
-/// or fail.
-///
-/// Extraction order (first hit wins):
-/// 1. `resets_in_seconds` — relative seconds from now (OpenAI/Codex shape)
-/// 2. `resets_at` / `reset_at` — epoch seconds (or milliseconds)
-/// 3. `retry_after` / `retry-after` — seconds, or a timestamp string
-/// 4. the `Retry-After` HTTP header, when the caller can read one (the
-///    documented wait signal for Kimi/Moonshot verdicts, whose message text
-///    carries no timestamp)
-/// 5. the provider message text (z.ai "{next_flush_time}", Codex English
-///    dates, relative "in N hours")
-/// 6. the named quota-window length ("5-hour usage limit") — an upper bound
-///    on the true reset time
-///
-/// Non-429 bodies classify only when their status is 403 (Kimi's coding
-/// plan) — callers whose status is a non-authoritative mirror, such as a
-/// WebSocket event frame echoing an HTTP status, pass
-/// `phrase_gate_all_statuses=true` to let the quota phrasing alone confirm
-/// the verdict for every status.
-///
-/// Lookup covers both the nested `error` object and the top level. When the
-/// body is not JSON at all, only paths 4-6 apply against the raw text.
 pub fn classify_rate_limit_error(
   status : Int32,
   body_text : String,
@@ -793,11 +722,6 @@ pub fn classify_rate_limit_error(
     None => bounded_body_excerpt(body_text)
   }
   if status != 429 {
-    // Kimi's coding plan answers quota exhaustion with 403; every other
-    // non-429 (auth failures, provider bugs) keeps the caller's Transport
-    // path unless the body itself reads as a quota verdict. Callers whose
-    // status is a non-authoritative mirror open the phrasing gate for every
-    // status.
     let code_carries_quota = match provider_code {
       Some(code) => body_carries_quota_verdict(code)
       None => false
@@ -862,8 +786,6 @@ pub fn classify_rate_limit_error(
       now_ms~,
     )
     if reset_at_ms is None {
-      // Kimi names the window ("5-hour usage limit") but no timestamp: the
-      // window length is an upper bound on the true reset time.
       reset_at_ms = parse_window_reset(message, now_ms~)
     }
   }

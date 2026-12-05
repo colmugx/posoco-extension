@@ -1,13 +1,9 @@
 ///|
-/// Heuristic token estimate shared by the compact kits: ceil(chars / 4).
-/// This is a cheap approximation of real tokenizers — good enough for
-/// budget decisions, not for billing.
 pub fn estimate_tokens(text : String) -> Int32 {
   (text.length() + 3) / 4
 }
 
 ///|
-/// Whether `prune_tool_outputs` changed the transcript.
 #derive(Eq)
 pub(all) enum PruneAction {
   Pruned
@@ -15,12 +11,6 @@ pub(all) enum PruneAction {
 }
 
 ///|
-pub extend PruneAction with Eq::{not_equal, equal}
-
-///|
-/// Outcome of `prune_tool_outputs`: the rewritten transcript (always a new
-/// array), the estimated tokens freed, and how many tool outputs were
-/// cleared. On `Noop` both counts are zero.
 #derive(Eq)
 pub(all) struct PruneResult {
   messages : Array[@posoco.Message]
@@ -30,10 +20,6 @@ pub(all) struct PruneResult {
 }
 
 ///|
-pub extend PruneResult with Eq::{not_equal, equal}
-
-///|
-/// Shallow copy of a message array (elements are immutable and shared).
 fn copy_messages(messages : Array[@posoco.Message]) -> Array[@posoco.Message] {
   let out : Array[@posoco.Message] = []
   for message in messages {
@@ -43,9 +29,6 @@ fn copy_messages(messages : Array[@posoco.Message]) -> Array[@posoco.Message] {
 }
 
 ///|
-/// Start of the protected window: the index of the second-to-last user
-/// message from the end. With fewer than two user turns everything is
-/// protected, so the function returns 0.
 fn recent_two_turn_start(messages : Array[@posoco.Message]) -> Int32 {
   let mut seen = 0
   for i = messages.length() - 1; i >= 0; i = i - 1 {
@@ -63,8 +46,6 @@ fn recent_two_turn_start(messages : Array[@posoco.Message]) -> Int32 {
 }
 
 ///|
-/// Tool name and output content of a completed (`Success`) tool message,
-/// or None for any other message or outcome.
 fn completed_tool_output(message : @posoco.Message) -> (String, String)? {
   match message {
     ToolMessage(tool_name~, outcome~, ..) =>
@@ -77,20 +58,6 @@ fn completed_tool_output(message : @posoco.Message) -> (String, String)? {
 }
 
 ///|
-/// OpenCode-style tool output micro-compaction over a transcript.
-///
-/// Scans completed tool outputs (`ToolMessage` with `Success`) from newest
-/// to oldest. The two most recent user turns and every tool named in
-/// `protected_tools` are untouchable and do not spend the budget. Every
-/// eligible output unconditionally adds its estimate to a running total;
-/// once the total exceeds `protect_tokens`, that output and every older
-/// eligible output become prunable: their content is replaced wholesale by
-/// `placeholder` in a freshly built `ToolMessage` that keeps the original
-/// call id and tool name. Nothing is cleared unless the reclaimable total
-/// exceeds `min_gain`, in which case the transcript is returned unchanged
-/// (as a copy) with `action=Noop`. Non-tool messages and failed /
-/// not-executed outcomes are never touched, and the input array is never
-/// mutated.
 pub fn prune_tool_outputs(
   messages : Array[@posoco.Message],
   protect_tokens~ : Int32 = 40000,
@@ -100,7 +67,6 @@ pub fn prune_tool_outputs(
 ) -> PruneResult {
   let protected_from = recent_two_turn_start(messages)
   let mut spent = 0
-  // Prunable (index, original estimate) pairs, newest first.
   let prunable : Array[(Int32, Int32)] = []
   for i = messages.length() - 1; i >= 0; i = i - 1 {
     if i < protected_from {

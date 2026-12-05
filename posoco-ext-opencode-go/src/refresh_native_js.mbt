@@ -1,10 +1,6 @@
 ///|
-/// Native+wasm+js: moonbitlang/core/async/http (`@http`) is unavailable on wasm-gc.
-
-///|
 /// Live refresh: `/models`, models.dev enrichment (best-effort), grant renewal
 /// when close to expiry, and re-registration of the `/usage` quota source.
-#cfg(any(target="native", target="wasm", target="js"))
 pub impl @llm.RefreshableProviderFactory for OpenCodeGoProvider with fn refresh(
   self : OpenCodeGoProvider,
   source : @llm.ProviderConfigSource,
@@ -27,8 +23,6 @@ pub impl @llm.RefreshableProviderFactory for OpenCodeGoProvider with fn refresh(
                     "); run /login opencode-go",
                 )
             }
-            // The refresh token rotated; persist before requesting. A store
-            // failure keeps the renewed token in memory for this build.
             match source.credential_store {
               Some(store) =>
                 store.write(
@@ -79,9 +73,6 @@ pub impl @llm.RefreshableProviderFactory for OpenCodeGoProvider with fn refresh(
         detail="OpenCode Go model catalog refresh failed: " + err.to_string(),
       )
   }
-  // Deliberate degradation: a missing models.dev mirror must not fail the
-  // whole refresh — the picker falls back to off/on per model, windows stay
-  // undeclared, and the wire re-derives from the Go-plane table.
   let metas : Map[String, @zen.ZenModelMeta] = @zen.fetch_models_dev_meta() catch {
     _ => Map::from_array([])
   }
