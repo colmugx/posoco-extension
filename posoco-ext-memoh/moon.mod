@@ -7,7 +7,7 @@ import {
   "colmugx/acp@0.3.0",
   "colmugx/posoco-ext-mcp@0.6.1",
   "colmugx/posoco-ext-permission@0.2.1",
-  "colmugx/mcp@0.21.0",
+  "colmugx/mcp@0.22.0",
   "posoco/devkit@0.4.1",
 }
 
