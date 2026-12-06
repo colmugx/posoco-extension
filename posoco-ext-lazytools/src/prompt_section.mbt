@@ -18,20 +18,23 @@ const PROMPT_HINT_CAP = 96
 /// One compact bullet per declared group in declaration order. The display id
 /// strips the packaging prefix; the hint is a single capped line.
 fn LazyTools::catalog_bullets(self : LazyTools) -> String {
-  let lines : Array[String] = []
+  let buf = StringBuilder()
   for group in self.groups {
     let id = display_id(group.owner)
     let hint = truncate_oneline(group.hint, PROMPT_HINT_CAP)
+    if !buf.is_empty() {
+      buf <+ "\n"
+    }
     if hint == "" {
-      lines.push("- \{id}")
+      buf <+ "- \{id}"
     } else {
-      lines.push("- \{id}: \{hint}")
+      buf <+ "- \{id}: \{hint}"
     }
   }
-  if lines.is_empty() {
+  if buf.is_empty() {
     "(no deferred groups)"
   } else {
-    lines.join("\n")
+    buf.to_string()
   }
 }
 

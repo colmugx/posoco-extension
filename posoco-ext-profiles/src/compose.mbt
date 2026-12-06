@@ -76,6 +76,10 @@ pub fn compose_profiles(
   resident~ : Array[&@posoco.Extension],
   deferred~ : Array[&@posoco.Extension],
   manifests~ : Array[ProfileManifest],
+  skill_prompts~ : Map[String, String] = Map::from_array([]),
+  skill_resolver~ : ((String) -> String?)? = None,
+  mcp_prompts~ : Map[String, String] = Map::from_array([]),
+  mcp_resolver~ : ((String) -> String?)? = None,
   events~ : @posoco.Events? = None,
   store~ : &ProfileStore? = None,
   activation_sink~ : &ProfileActivationSink? = None,
@@ -116,7 +120,8 @@ pub fn compose_profiles(
     let id = ext.extension_id()
     let mut selected = false
     for manifest in manifests {
-      if manifest.exts.contains(id) {
+      if manifest.exts.contains(id) ||
+        (id == "posoco_ext_mcp" && !manifest.mcp_servers.is_empty()) {
         selected = true
         break
       }
@@ -150,6 +155,10 @@ pub fn compose_profiles(
     defer_set=deferred_ids,
     captured_prompts=captured,
     attribution~,
+    skill_prompts~,
+    skill_resolver~,
+    mcp_prompts~,
+    mcp_resolver~,
     events~,
     store~,
     activation_sink~,

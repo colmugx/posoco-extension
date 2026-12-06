@@ -305,6 +305,7 @@ pub(all) struct Routine {
   workflow_id : String?
   instruction : String
   report_policy : ReportPolicy
+  run_via_guide : Bool
   next_run_at_ms : Int64?
   last_run_at_ms : Int64?
   last_status : String
@@ -330,6 +331,7 @@ pub fn Routine::to_json(self : Routine) -> Json {
     ("trigger", self.trigger.to_json()),
     ("instruction", Json::string(self.instruction)),
     ("report_policy", Json::string(self.report_policy.to_string())),
+    ("run_via_guide", Json::boolean(self.run_via_guide)),
     ("last_status", Json::string(self.last_status)),
     ("last_summary", Json::string(self.last_summary)),
     ("created_at_ms", Json::number(self.created_at_ms.to_double())),
@@ -401,6 +403,10 @@ pub fn Routine::from_json(raw : Json) -> Result[Routine, String] {
     report_policy: ReportPolicy::parse(
       json_opt_str(fields, "report_policy").unwrap_or("always_report"),
     ),
+    run_via_guide: match fields.get("run_via_guide") {
+      Some(Json::True) => true
+      _ => false
+    },
     next_run_at_ms: opt_i64("next_run_at_ms"),
     last_run_at_ms: opt_i64("last_run_at_ms"),
     last_status: json_opt_str(fields, "last_status").unwrap_or("idle"),

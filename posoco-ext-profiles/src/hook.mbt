@@ -34,21 +34,43 @@ impl @posoco.PipelineHook for Profiles with fn before_model(
     }
   }
   let disclosed : Set[String] = Set([])
+  let disclosed_skills : Set[String] = Set([])
+  let disclosed_mcp : Set[String] = Set([])
   for profile_id in scan_activated_profiles(messages) {
     match self.find_entry(profile_id) {
-      Some(entry) =>
+      Some(entry) => {
         for ext_id in entry.members {
           disclosed.insert(ext_id)
         }
+        for skill_name in entry.skills {
+          disclosed_skills.insert(skill_name)
+        }
+        for server_name in entry.mcp_servers {
+          disclosed_mcp.insert(server_name)
+        }
+      }
       None => ()
     }
   }
   for id in find_pending_activations(messages) {
     match self.find_entry(id) {
       Some(entry) => {
-        messages.push(self.activation_message_with_disclosed(id, disclosed))
+        messages.push(
+          self.activation_message_with_disclosed(
+            id,
+            disclosed,
+            disclosed_skills~,
+            disclosed_mcp~,
+          ),
+        )
         for ext_id in entry.members {
           disclosed.insert(ext_id)
+        }
+        for skill_name in entry.skills {
+          disclosed_skills.insert(skill_name)
+        }
+        for server_name in entry.mcp_servers {
+          disclosed_mcp.insert(server_name)
         }
         self.publish_activated(id)
       }
@@ -72,7 +94,7 @@ pub extend Profiles with @posoco.PipelineHook::{
 /// means this message exists in the transcript. First line is
 /// the frozen header, then a blank line, then the manual.
 ///
-/// Coverage = defer_set ∩ members, preventing
+/// Coverage = prompt + defer_set ∩ members + skills + mcp_servers, preventing
 /// resident prompt sections from being re-injected: deferred members get their
 /// captured manual text in fixed member order (catalog-independent);
 /// members outside the deferral are already resident and only listed, never
@@ -81,20 +103,39 @@ fn Profiles::activation_message(
   self : Profiles,
   id : String,
 ) -> @posoco.Message {
-  self.activation_message_with_disclosed(id, Set([]))
+  self.activation_message_with_disclosed(
+    id,
+    Set([]),
+    disclosed_skills=Set([]),
+    disclosed_mcp=Set([]),
+  )
 }
 
 ///|
 /// Incremental disclosure when profiles overlap: preserve a header for each
-/// activated profile, but include an extension's manual only once per session.
+/// activated profile, but include an extension's manual, skill instructions,
+/// or MCP server tool manual only once per session.
 fn Profiles::activation_message_with_disclosed(
   self : Profiles,
   id : String,
   disclosed : Set[String],
+  disclosed_skills~ : Set[String] = Set([]),
+  disclosed_mcp~ : Set[String] = Set([]),
 ) -> @posoco.Message {
-  let members = match self.find_entry(id) {
+  let entry_opt = self.find_entry(id)
+  let members = match entry_opt {
     Some(entry) => entry.members
     None => []
+  }
+  let sections : Array[String] = []
+  match entry_opt {
+    Some(entry) =>
+      match entry.prompt {
+        Some(prompt_text) if !prompt_text.trim().is_empty() =>
+          sections.push(prompt_text.trim().to_owned())
+        _ => ()
+      }
+    None => ()
   }
   let manuals : Array[String] = []
   let resident : Array[String] = []
@@ -108,7 +149,51 @@ fn Profiles::activation_message_with_disclosed(
       resident.push(ext_id)
     }
   }
-  let mut body = manuals.join("\n\n")
+  if !manuals.is_empty() {
+    sections.push(manuals.join("\n\n"))
+  }
+  match entry_opt {
+    Some(entry) => {
+      let skill_blocks : Array[String] = []
+      let unresolved_skills : Array[String] = []
+      for skill_name in entry.skills {
+        if !disclosed_skills.contains(skill_name) {
+          match self.resolve_skill_manual(skill_name) {
+            Some(manual) => skill_blocks.push(manual)
+            None => unresolved_skills.push(skill_name)
+          }
+        }
+      }
+      if !skill_blocks.is_empty() {
+        sections.push(skill_blocks.join("\n\n"))
+      }
+      if !unresolved_skills.is_empty() {
+        sections.push(
+          "profile skills (activate via `activate_skill` when needed): \{unresolved_skills.join(", ")}",
+        )
+      }
+      let mcp_blocks : Array[String] = []
+      let unresolved_mcp : Array[String] = []
+      for server_name in entry.mcp_servers {
+        if !disclosed_mcp.contains(server_name) {
+          match self.resolve_mcp_manual(server_name) {
+            Some(manual) => mcp_blocks.push(manual)
+            None => unresolved_mcp.push(server_name)
+          }
+        }
+      }
+      if !mcp_blocks.is_empty() {
+        sections.push(mcp_blocks.join("\n\n"))
+      }
+      if !unresolved_mcp.is_empty() {
+        sections.push(
+          "profile MCP servers (discover via `tool_list` when needed): \{unresolved_mcp.join(", ")}",
+        )
+      }
+    }
+    None => ()
+  }
+  let mut body = sections.join("\n\n")
   if !resident.is_empty() {
     let line = "already resident (no re-injection): \{resident.join(", ")}"
     body = if body.is_empty() { line } else { "\{body}\n\n\{line}" }
