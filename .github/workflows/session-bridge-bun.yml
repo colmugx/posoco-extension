@@ -6,6 +6,7 @@ on:
       - 'posoco-ext-session-bridge/ts/**'
       - '.github/workflows/session-bridge-bun.yml'
   push:
+    branches: [main]
     paths:
       - 'posoco-ext-session-bridge/ts/**'
       - '.github/workflows/session-bridge-bun.yml'

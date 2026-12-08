@@ -6,6 +6,7 @@ on:
       - 'posoco-ext-session-bridge/go/**'
       - '.github/workflows/session-bridge-go.yml'
   push:
+    branches: [main]
     paths:
       - 'posoco-ext-session-bridge/go/**'
       - '.github/workflows/session-bridge-go.yml'
