@@ -3,6 +3,7 @@ package "posoco/devkit"
 
 import {
   "colmugx/posoco",
+  "colmugx/posoco/port",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -63,7 +64,11 @@ pub fn quota_registry_lookup(String) -> &QuotaSource?
 
 pub fn quota_registry_register(String, &QuotaSource) -> Unit
 
+pub fn quota_registry_register_port(String, &@port.QuotaPort) -> Unit
+
 pub fn quota_registry_unregister(String) -> Unit
+
+pub fn quota_source_from_port(&@port.QuotaPort) -> &QuotaSource
 
 pub fn relative_to_base(String, String) -> String
 
@@ -180,19 +185,6 @@ pub fn PricingPhase::not_equal(Self, Self) -> Bool
 pub fn PricingPhase::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct QuotaReading {
-  window : String
-  used_percent : Double?
-  amount : (String, String)?
-  available : Bool?
-  reset_at_ms : Int64?
-  fetched_at_ms : Int64
-}
-pub fn QuotaReading::equal(Self, Self) -> Bool
-pub fn QuotaReading::not_equal(Self, Self) -> Bool
-pub fn QuotaReading::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) enum StatusOp {
   Register(segment~ : String, label~ : String?, priority~ : Int32, value~ : String?, color~ : String?)
   Update(segment~ : String, value~ : String)
@@ -208,6 +200,7 @@ pub fn WorkspaceAnchor::resolve(Self, String) -> String
 pub fn WorkspaceAnchor::to_repr(Self) -> @debug.Repr
 
 // Type aliases
+pub using @port {type QuotaReading}
 
 // Traits
 pub(open) trait Logger {
@@ -223,5 +216,5 @@ pub(open) trait PricingSource {
 }
 
 pub(open) trait QuotaSource {
-  async fn read(Self) -> Result[Array[QuotaReading], String]
+  async fn read(Self) -> Result[Array[@port.QuotaReading], String]
 }

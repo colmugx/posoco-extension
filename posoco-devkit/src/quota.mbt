@@ -1,32 +1,8 @@
 ///|
-/// One authoritative quota reading as stated by a provider. Nothing here is
-/// estimated locally: `used_percent` exists only when the provider stated an
-/// official percentage, and `reset_at_ms` only when the provider stated a
-/// reset time (balance-style providers have neither).
-///
-/// `window` is a provider-owned opaque label string (examples seen: "5h",
-/// "weekly", "balance"); devkit defines no label vocabulary and never
-/// interprets labels.
-///
-/// `amount` carries `(value, currency)` for balance-style readings whose
-/// semantics are "remaining funds", not "fraction of a window used".
-/// `available` is the provider's own yes/no on whether the account can
-/// currently serve requests, when it states one.
-#derive(Eq, @debug.Debug)
-pub(all) struct QuotaReading {
-  window : String
-  used_percent : Double?
-  amount : (String, String)?
-  available : Bool?
-  reset_at_ms : Int64?
-  fetched_at_ms : Int64
-}
-
-///|
-pub extend QuotaReading with Eq::{not_equal, equal}
-
-///|
-pub extend QuotaReading with @moonbitlang/core/debug.Debug::{to_repr}
+/// Canonical provider-reported quota reading type from `colmugx/posoco`.
+/// Re-exported here so existing devkit/provider callers keep their import path
+/// while sharing one single type with `@posoco.QuotaPort`.
+pub using @posoco {type QuotaReading}
 
 ///|
 /// A source of authoritative provider quota readings. Implementations live
@@ -38,6 +14,26 @@ pub extend QuotaReading with @moonbitlang/core/debug.Debug::{to_repr}
 /// no label vocabulary and never interprets labels.
 pub(open) trait QuotaSource {
   async fn read(Self) -> Result[Array[QuotaReading], String]
+}
+
+///|
+priv struct QuotaPortAdapter {
+  port : &@posoco.QuotaPort
+}
+
+///|
+impl QuotaSource for QuotaPortAdapter with fn read(
+  self : QuotaPortAdapter,
+) -> Result[Array[QuotaReading], String] {
+  self.port.read_quota()
+}
+
+///|
+/// Adapt a `@posoco.QuotaPort` implementation into a `QuotaSource` so provider
+/// extensions can implement the core port directly without duplicating adapter
+/// glue.
+pub fn quota_source_from_port(port : &@posoco.QuotaPort) -> &QuotaSource {
+  QuotaPortAdapter::{ port, }
 }
 
 ///|
@@ -58,6 +54,16 @@ let quota_registry_cell : Ref[Map[String, &QuotaSource]] = Ref::{
 /// that id (last write wins).
 pub fn quota_registry_register(id : String, source : &QuotaSource) -> Unit {
   quota_registry_cell.val[id] = source
+}
+
+///|
+/// Register a `@posoco.QuotaPort` under `id`, replacing any previous
+/// registration for that id (last write wins).
+pub fn quota_registry_register_port(
+  id : String,
+  port : &@posoco.QuotaPort,
+) -> Unit {
+  quota_registry_register(id, quota_source_from_port(port))
 }
 
 ///|
