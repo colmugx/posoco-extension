@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-mcp"
 version = "0.6.1"
 
 import {
-  "colmugx/posoco@0.28.1",
+  "colmugx/posoco@0.28.2",
   "posoco/devkit@0.4.1",
   "colmugx/mcp@0.22.0",
   "colmugx/fuwaroid@0.4.0",
