@@ -24,7 +24,6 @@ priv struct ProfileEntry {
   skills : Array[String]
   mcp_servers : Array[String]
   prompt : String?
-  category : String?
   user_invoked_only : Bool
   /// Ext ids the manifest references that were neither deep-deferred nor
   /// composed. Empty entries activate nothing extra.
@@ -136,7 +135,6 @@ pub fn Profiles::build(
       skills: manifest.skills.copy(),
       mcp_servers: manifest.mcp_servers.copy(),
       prompt: manifest.prompt,
-      category: manifest.category,
       user_invoked_only: manifest.user_invoked_only,
       dangling,
     })
@@ -150,7 +148,6 @@ pub fn Profiles::build(
       skills: [],
       mcp_servers: [],
       prompt: None,
-      category: None,
       user_invoked_only: false,
       dangling: [],
     },

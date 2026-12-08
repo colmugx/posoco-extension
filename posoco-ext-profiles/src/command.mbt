@@ -343,7 +343,6 @@ async fn Profiles::invoke_save_profile(
     skills: manifest.skills.copy(),
     mcp_servers: manifest.mcp_servers.copy(),
     prompt: manifest.prompt,
-    category: manifest.category,
     user_invoked_only: manifest.user_invoked_only,
     dangling: dangling_ext_ids(manifest.exts, self.defer_set, self.attribution),
   })
