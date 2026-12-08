@@ -1,0 +1,62 @@
+name: release-extensions
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only compute the release plan (no publish)"
+        type: boolean
+        default: false
+      only:
+        description: "Comma-separated extension dirs to consider (empty = all)"
+        type: string
+        default: ""
+
+concurrency:
+  group: release-extensions
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: plan
+        id: plan
+        run: |
+          python3 scripts/release.py plan --output-file plan.json ${{ github.event.inputs.only && format('--only "{0}"', github.event.inputs.only) || '' }}
+          echo "count=$(jq length plan.json)" >> "$GITHUB_OUTPUT"
+
+      - name: mooncakes credentials
+        if: ${{ github.event.inputs.dry_run != 'true' && steps.plan.outputs.count != '0' }}
+        run: echo "$MOONCAKES_TOKEN" > ~/.moon/credentials.json
+        env:
+          MOONCAKES_TOKEN: ${{ secrets.MOONCAKES_TOKEN }}
+
+      - name: install moon
+        if: ${{ github.event.inputs.dry_run != 'true' && steps.plan.outputs.count != '0' }}
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+
+      - name: publish
+        if: ${{ github.event.inputs.dry_run != 'true' && steps.plan.outputs.count != '0' }}
+        run: |
+          moon version --all
+          python3 scripts/release.py run --plan-file plan.json
+          rm ~/.moon/credentials.json

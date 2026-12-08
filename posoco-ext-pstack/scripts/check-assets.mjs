@@ -1,10 +1,12 @@
-import { readFileSync, existsSync, readdirSync } from "node:fs";
-import { join, resolve, relative } from "node:path";
+import { readFileSync, existsSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
+import { dirname, join, resolve, relative } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { adapterSkills, excludedUpstreamSkills } from "./bundle-config.mjs";
 
-const project = resolve(import.meta.dirname, "..");
+const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const assets = join(project, "assets");
 const skillDir = join(assets, "skills", "poteto-mode");
 const upstream = join(skillDir, "resources", "upstream");
@@ -226,17 +228,25 @@ for (const p of [join(root, "SKILL.md"), ...sources]) {
 const embed = join(project, "scripts", "embed-skill-assets.mjs");
 const bundle = join(project, "src", "embedded_bundle.generated.mbt");
 const committed = readFileSync(bundle);
-execFileSync(process.execPath, [embed], { cwd: project, stdio: "ignore" });
-const generated = readFileSync(bundle);
-assert.ok(
-  committed.equals(generated),
-  "embedded_bundle.generated.mbt is stale; run scripts/embed-skill-assets.mjs and commit its output",
-);
-execFileSync(process.execPath, [embed], { cwd: project, stdio: "ignore" });
-assert.ok(
-  generated.equals(readFileSync(bundle)),
-  "embed-skill-assets.mjs is not idempotent: two runs produced different bytes",
-);
+const scratchDir = mkdtempSync(join(tmpdir(), "pstack-assets-check-"));
+let generated;
+try {
+  const firstOut = join(scratchDir, "first.generated.mbt");
+  const secondOut = join(scratchDir, "second.generated.mbt");
+  execFileSync(process.execPath, [embed, "--out", firstOut], { cwd: project, stdio: "inherit" });
+  generated = readFileSync(firstOut);
+  assert.ok(
+    committed.equals(generated),
+    "embedded_bundle.generated.mbt is stale; run `node posoco-ext-pstack/scripts/embed-skill-assets.mjs` and commit its output",
+  );
+  execFileSync(process.execPath, [embed, "--out", secondOut], { cwd: project, stdio: "inherit" });
+  assert.ok(
+    generated.equals(readFileSync(secondOut)),
+    "embed-skill-assets.mjs is not idempotent: two runs produced different bytes",
+  );
+} finally {
+  rmSync(scratchDir, { recursive: true, force: true });
+}
 
 // Descriptor flags match frontmatter: the bundle's user-invoked-only map is
 // the generated counterpart of each SKILL.md's disable-model-invocation flag,

@@ -51,12 +51,6 @@ fn is_compact_step(step : ScriptedModelStep) -> Bool {
 }
 
 ///|
-/// ModelPort fake that plays a fixed script. Each `chat` call consumes one
-/// chat step in order (`Compact`/`CompactFail` steps are skipped and left for
-/// `compact` calls, which conversely skip chat steps). When the matching
-/// script is exhausted the next call fails with
-/// `ModelError::Transport("scripted_model_exhausted at call <N>")` — it never
-/// silently repeats the last response.
 pub(all) struct ScriptedModel {
   steps : Array[ScriptedModelStep]
   mut index : Int32
@@ -91,14 +85,8 @@ pub fn ScriptedModel::ScriptedModel(
 }
 
 ///|
-/// Number of chat calls observed so far.
 pub fn ScriptedModel::call_count(self : ScriptedModel) -> Int32 {
   self.calls
-}
-
-///|
-pub fn ScriptedModel::compact_call_count(self : ScriptedModel) -> Int32 {
-  self.compact_calls
 }
 
 ///|
@@ -117,8 +105,6 @@ pub fn ScriptedModel::parked_calls(self : ScriptedModel) -> Int32 {
 }
 
 ///|
-/// Fabricated `InvocationScope` for tests that drive a `ModelPort` directly
-/// (no reducer in play, so `effect_id` is `None`).
 pub fn tk_scope(
   session_id~ : String = "tk_session",
   run_id~ : String = "tk_run",
@@ -130,33 +116,6 @@ pub fn tk_scope(
     effect_id: None,
     pressure,
   }
-}
-
-///|
-/// Direct (non-trait) chat entry point for testkit self-tests.
-/// Trait methods on concrete types must be dispatched through a `&ModelPort`
-/// reference; this wrapper lets tests call chat without an Agent.
-pub async fn ScriptedModel::chat_direct(
-  self : ScriptedModel,
-  messages : Array[@kernel.Message],
-  tools : Array[@kernel.ToolDef],
-  options : @types.ChatOptions,
-) -> @kernel.ModelCallResult raise @error.ModelError {
-  (self as &@port.ModelPort).chat(
-    tk_scope(),
-    messages[:],
-    tools,
-    options,
-    NoStream,
-  )
-}
-
-///|
-/// Snapshot of all chat options received, in call order.
-pub fn ScriptedModel::options_received(
-  self : ScriptedModel,
-) -> Array[@types.ChatOptions] {
-  self.received_options.copy()
 }
 
 ///|
@@ -228,9 +187,6 @@ pub impl @port.ModelPort for ScriptedModel with fn chat(
       self.parked_calls = self.parked_calls + 1
       let mut parked = true
       while parked {
-        // pause() is noraise since async 0.22: a cancellation arrives as a
-        // runtime signal, so capture it explicitly to keep raising the typed
-        // Transport error the pump turns into a structured failure.
         let outcome : Result[Unit?, Error] = Ok(
           @async.handle_cancellation(async fn() { @async.pause() }),
         ) catch {
@@ -239,7 +195,6 @@ pub impl @port.ModelPort for ScriptedModel with fn chat(
         let cancelled = match outcome {
           Ok(None) => true
           Ok(Some(_)) => @async.is_being_cancelled()
-          // Unreachable: pause is noraise, so nothing ordinary raises here.
           Err(_) => true
         }
         if cancelled {
@@ -253,13 +208,10 @@ pub impl @port.ModelPort for ScriptedModel with fn chat(
     }
     Fail(e) => raise e
     Compact(result~) =>
-      // Unreachable: take_matching_step filtered on is_chat_step.
       raise Transport(
         "scripted_model internal error: compact step reached chat (mode=\{result.mode.to_string()})",
       )
-    CompactFail(error~) =>
-      // Unreachable: take_matching_step filtered on is_chat_step.
-      raise error
+    CompactFail(error~) => raise error
   }
 }
 
@@ -282,7 +234,6 @@ pub impl @port.ModelPort for ScriptedModel with fn compact(
         mode: result.mode,
       }
     CompactFail(error~) => raise error
-    // Unreachable: take_matching_step filtered on is_compact_step.
     _ =>
       raise Transport(
         "scripted_model internal error: chat step reached compact",
@@ -291,19 +242,11 @@ pub impl @port.ModelPort for ScriptedModel with fn compact(
 }
 
 ///|
-/// ScriptedModel declares no supported reasoning_effort values. Tests that
-/// need to exercise the ConfigWarning path on validation can construct a
-/// custom model impl that returns a non-empty `ProviderConfig`.
 pub impl @port.ModelPort for ScriptedModel with fn provider_config(_self) -> @port.ProviderConfig {
   @port.ProviderConfig::empty()
 }
 
 ///|
-/// ModelPort fake that records the `InvocationScope` received by every
-/// `chat`/`compact` call. Chat behaviour is scripted like `ScriptedModel`;
-/// `compact` returns `compact_result` when set, otherwise raises
-/// `ResponseParse` (same contract as `ScriptedModel`). Use it to pin the
-/// scope-flow contract end to end.
 pub struct ScopeRecordingModel {
   scripted : ScriptedModel
   compact_result : @kernel.CompactResult?
@@ -325,7 +268,6 @@ pub fn ScopeRecordingModel::ScopeRecordingModel(
 }
 
 ///|
-/// Scopes observed by `chat`, in call order.
 pub fn ScopeRecordingModel::chat_scopes(
   self : ScopeRecordingModel,
 ) -> Array[@kernel.InvocationScope] {
@@ -333,7 +275,6 @@ pub fn ScopeRecordingModel::chat_scopes(
 }
 
 ///|
-/// Scopes observed by `compact`, in call order.
 pub fn ScopeRecordingModel::compact_scopes(
   self : ScopeRecordingModel,
 ) -> Array[@kernel.InvocationScope] {

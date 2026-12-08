@@ -1,28 +1,23 @@
 ///|
 // evict.mbt — turn-protected tool-result eviction for Auto compaction.
-//
-// Distinct from prune (placeholder replacement under a token budget):
-// eviction REMOVES whole tool-call/result pairs once they fall outside the
-// protected window of the most recent user turns. The conversation skeleton
-// (system, user messages, assistant text) survives verbatim; only completed
-// tool work older than the window leaves the transcript. Removal is
-// pair-aligned: an assistant's tool_calls are stripped together with the
-// tool messages that answer them, so the result never carries a dangling
-// tool_call or an orphaned result.
 
 ///|
-/// Heuristic token estimate shared by the compact kits: ceil(chars / 4).
-/// Cheap approximation of real tokenizers — good enough for budget
-/// decisions, not for billing.
+#inline
 pub fn estimate_tokens(text : String) -> Int32 {
   (text.length() + 3) / 4
 }
 
 ///|
-/// Outcome of `evict_old_tool_results`: the rewritten transcript (always a
-/// new array), how many tool calls (with their result messages) were
-/// evicted, and the estimated tokens freed. `evicted_tool_calls == 0` means
-/// nothing was removable and `messages` is a verbatim copy.
+#inline
+pub fn clamp_protected_turns(protect_user_turns : Int32) -> Int32 {
+  if protect_user_turns < 1 {
+    1
+  } else {
+    protect_user_turns
+  }
+}
+
+///|
 #derive(Eq)
 pub(all) struct EvictResult {
   messages : Array[@posoco.Message]
@@ -31,12 +26,6 @@ pub(all) struct EvictResult {
 }
 
 ///|
-pub extend EvictResult with Eq::{not_equal, equal}
-
-///|
-/// Start of the protected window: the index of the `turns`-th most recent
-/// UserMessage counted from the end. With fewer user turns everything is
-/// protected, so the function returns 0.
 fn protected_turn_start(
   messages : Array[@posoco.Message],
   turns : Int32,
@@ -86,8 +75,6 @@ fn outcome_tokens(outcome : @posoco.ToolOutcome) -> Int32 {
   match outcome {
     Success(content~, ..) => estimate_tokens(content)
     SuccessWithAttachments(content~, attachments~, ..) => {
-      // Same block heuristic as the shared compact kits: text via the
-      // chars/4 estimator, each image block a flat 256 (~1024 chars / 4).
       let mut total = estimate_tokens(content)
       for block in attachments {
         match block {
@@ -104,25 +91,12 @@ fn outcome_tokens(outcome : @posoco.ToolOutcome) -> Int32 {
 }
 
 ///|
-/// Turn-protected tool-result eviction over a transcript.
-///
-/// The most recent `protect_user_turns` user turns (delimited by
-/// UserMessage, current turn included) are untouchable. Older tool work is
-/// evicted wholesale: an AssistantMessage with tool calls loses its
-/// tool_calls — and its reasoning, which providers may then legally omit on
-/// the wire — and keeps its text content, or disappears entirely when no
-/// content remains; every ToolMessage answering an evicted call is removed.
-/// System messages, user messages, assistants without tool calls, and tool
-/// messages with no evicted caller (orphans) are kept verbatim. The input
-/// array is never mutated; the result is always a fresh array.
 pub fn evict_old_tool_results(
   messages : Array[@posoco.Message],
   protect_user_turns~ : Int32 = 3,
 ) -> EvictResult {
-  let turns = if protect_user_turns < 1 { 1 } else { protect_user_turns }
+  let turns = clamp_protected_turns(protect_user_turns)
   let boundary = protected_turn_start(messages, turns)
-  // Stringified call ids of evicted tool calls; membership decides which
-  // older ToolMessages are dropped.
   let evicted_ids : Map[String, Unit] = Map([])
   let out : Array[@posoco.Message] = []
   let mut evicted_tool_calls = 0
@@ -168,9 +142,6 @@ pub fn evict_old_tool_results(
 }
 
 ///|
-/// Estimated tokens of a whole message — the eviction counterpart of the
-/// summary kit's per-message estimate, for adapters projecting post-evict
-/// occupancy.
 fn estimate_message_tokens(message : @posoco.Message) -> Int32 {
   match message {
     SystemMessage(content~) => content_tokens(content)

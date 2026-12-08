@@ -3,8 +3,8 @@ name = "colmugx/posoco-ext-nowledge-mem"
 version = "0.2.0"
 
 import {
-  "colmugx/posoco@0.27.0",
-  "colmugx/mcp@0.21.0",
+  "colmugx/posoco@0.28.2",
+  "colmugx/mcp@0.22.0",
   "posoco/devkit@0.4.1",
   "moonbitlang/x@0.5.9",
 }

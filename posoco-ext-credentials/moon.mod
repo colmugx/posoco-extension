@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-credentials"
 version = "0.1.0"
 
 import {
-  "colmugx/posoco@0.27.0",
+  "colmugx/posoco@0.28.2",
   "posoco/ext-oauth@0.1.0",
   "colmugx/posoco-ext-workspace@0.1.0",
   "colmugx/posoco-kit-keychain@0.1.0",

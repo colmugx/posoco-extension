@@ -24,7 +24,7 @@ import {
   "moonbitlang/core/async",
 } for "wbtest"
 
-warnings = "-unused_value-unused_constructor"
+warnings = "-unused_value"
 
 options(
   "allow-experimental-packages": [
@@ -32,23 +32,6 @@ options(
     "moonbitlang/core/async/http",
   ],
   targets: {
-    // HTTP-backed adaptors: native+wasm+js (moonbitlang/core/async/http is
-    // unavailable on wasm-gc). The pure decoders (parse_zen_models,
-    // parse_models_dev_meta), ZenModelInfo, the catalog builders, the
-    // factory (build/login/provider_id), the static catalog path, the
-    // protocol table, and the zen-owned wire layer (config, encode, decode,
-    // SSE wrapper, error classification, provider_config) live in
-    // unrestricted core files and compile on every backend. The three
-    // per-wire transports (chat completions, messages, responses), the
-    // SystemOne decision transport, and the refresh/models.dev fetch compile
-    // on native+wasm+js.
-    "chat_native_js.mbt": [ "native", "wasm", "js" ],
-    "wire_messages_native_js.mbt": [ "native", "wasm", "js" ],
-    "wire_responses_native_js.mbt": [ "native", "wasm", "js" ],
-    "decision_native_js.mbt": [ "native", "wasm", "js" ],
-    "compact_native_js.mbt": [ "native", "wasm", "js" ],
-    "models_native_js.mbt": [ "native", "wasm", "js" ],
-    "refresh_native_js.mbt": [ "native", "wasm", "js" ],
     "wire_log.js.mbt": [ "js" ],
     "wire_log_native.mbt": [ "native", "wasm" ],
     "opencode_zen_wbtest.mbt": [ "native" ],

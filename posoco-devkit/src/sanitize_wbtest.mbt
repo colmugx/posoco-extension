@@ -104,3 +104,13 @@ test "display_label replaces every control and stays single-line" {
   // Nothing to replace: the same string comes back without a rebuild.
   assert_eq(display_label("/repo/src/main.mbt"), "/repo/src/main.mbt")
 }
+
+///|
+test "truncate_chars clamps non-positive capacities to empty string (CE-1 regression)" {
+  assert_eq(truncate_chars("hello", 0), "")
+  assert_eq(truncate_chars("hello", -1), "")
+  assert_eq(truncate_chars("", -5), "")
+  assert_eq(truncate_chars("hello", 3), "hel")
+  assert_eq(sanitize_path("hello", limit=0), "...")
+  assert_eq(sanitize_path("", limit=-1), "")
+}

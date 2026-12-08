@@ -4,14 +4,39 @@
 /// child call, so `ToolCallSucceeded` already names the real tool — the gateway
 /// envelope (`tool_execute`) is never an attributable name and cannot
 /// double-count.
+///
+/// Also records on-demand skill activations (`activate_skill`) and MCP server
+/// tool calls (`<server>__<tool>`) per session so `/profile save` captures
+/// skills, MCP servers, and extensions together.
+
+///|
+fn extract_skill_arg(arguments : Json) -> String? {
+  match arguments {
+    Json::Object(fields) =>
+      match fields.get("name") {
+        Some(Json::String(s)) if !s.trim().is_empty() =>
+          Some(s.trim().to_owned())
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn extract_mcp_server_prefix(tool_name : String) -> String? {
+  match tool_name.find("__") {
+    Some(idx) if idx > 0 => Some(tool_name[:idx].to_owned())
+    _ => None
+  }
+}
 
 ///|
 /// Watch committed tool results. Only successful executions count (failed,
 /// rejected, and abandoned calls never attribute usage), only tools present
-/// in the static attribution table count, and everything is keyed by
-/// session: a long-lived Agent serves many sessions, and an unscoped bucket
-/// would corrupt every save — out-of-run diagnostics carrying no scope are
-/// skipped.
+/// in the static attribution table count for extension usage, and everything
+/// is keyed by session: a long-lived Agent serves many sessions, and an
+/// unscoped bucket would corrupt every save — out-of-run diagnostics carrying
+/// no scope are skipped.
 pub impl @posoco.Observer for Profiles with fn on_event(
   self : Profiles,
   scope : @posoco.EventScope?,
@@ -24,6 +49,44 @@ pub impl @posoco.Observer for Profiles with fn on_event(
         None => return
       }
       let name = call.name.to_string()
+      if name == "activate_skill" {
+        match extract_skill_arg(call.arguments) {
+          Some(skill_name) => {
+            let list = match self.skill_usage.get(session_id) {
+              Some(arr) => arr
+              None => {
+                let arr : Array[String] = []
+                self.skill_usage[session_id] = arr
+                arr
+              }
+            }
+            if !list.contains(skill_name) {
+              list.push(skill_name)
+            }
+          }
+          None => ()
+        }
+      }
+      match extract_mcp_server_prefix(name) {
+        Some(server_name) =>
+          match self.attribution.get(name) {
+            Some("posoco_ext_mcp") | None => {
+              let list = match self.mcp_usage.get(session_id) {
+                Some(arr) => arr
+                None => {
+                  let arr : Array[String] = []
+                  self.mcp_usage[session_id] = arr
+                  arr
+                }
+              }
+              if !list.contains(server_name) {
+                list.push(server_name)
+              }
+            }
+            _ => ()
+          }
+        None => ()
+      }
       if self.attribution.contains(name) {
         let per_session = match self.usage.get(session_id) {
           Some(map) => map
@@ -83,4 +146,28 @@ pub fn Profiles::session_usage(
     }
   })
   pairs
+}
+
+///|
+/// Activated skill names observed in `session_id` in first-activation order.
+pub fn Profiles::session_skill_usage(
+  self : Profiles,
+  session_id : String,
+) -> Array[String] {
+  match self.skill_usage.get(session_id) {
+    Some(skills) => skills.copy()
+    None => []
+  }
+}
+
+///|
+/// MCP server names observed via `<server>__<tool>` executions in `session_id`.
+pub fn Profiles::session_mcp_usage(
+  self : Profiles,
+  session_id : String,
+) -> Array[String] {
+  match self.mcp_usage.get(session_id) {
+    Some(servers) => servers.copy()
+    None => []
+  }
 }

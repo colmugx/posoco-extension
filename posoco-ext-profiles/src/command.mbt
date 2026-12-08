@@ -263,7 +263,9 @@ async fn Profiles::invoke_save_profile(
       )
   }
   let usage = self.session_usage(session_id)
-  if usage.is_empty() {
+  let skills_used = self.session_skill_usage(session_id)
+  let mcp_used = self.session_mcp_usage(session_id)
+  if usage.is_empty() && skills_used.is_empty() && mcp_used.is_empty() {
     return @posoco.CommandOutcome::Failure(
       reason="no tool usage recorded for this session",
     )
@@ -271,13 +273,29 @@ async fn Profiles::invoke_save_profile(
   let derived = match self.summarizer {
     Some(summarize) => summarize(usage)
     None => {
-      let leader = usage[0].0
+      let leader = if !usage.is_empty() {
+        usage[0].0
+      } else if !skills_used.is_empty() {
+        skills_used[0]
+      } else {
+        mcp_used[0]
+      }
       let detail : Array[String] = []
       for pair in usage {
         let (ext_id, count) = pair
         detail.push("\{ext_id}:\{count}")
         if detail.length() >= 5 {
           break
+        }
+      }
+      for sk in skills_used {
+        if detail.length() < 5 {
+          detail.push("skill:\{sk}")
+        }
+      }
+      for srv in mcp_used {
+        if detail.length() < 5 {
+          detail.push("mcp:\{srv}")
         }
       }
       (
@@ -291,12 +309,14 @@ async fn Profiles::invoke_save_profile(
     None => derived.0
   }
   let id = derive_profile_id(name, self.catalog)
-  let manifest : ProfileManifest = {
-    id,
-    name,
-    description: derived.1,
-    exts: usage.map(fn(pair) { pair.0 }),
-  }
+  let manifest = ProfileManifest(
+    id~,
+    name~,
+    description=derived.1,
+    exts=usage.map(fn(pair) { pair.0 }),
+    skills=skills_used,
+    mcp_servers=mcp_used,
+  )
   match self.store {
     Some(store) => {
       let level = match json_string_field(args, "level") {
@@ -320,6 +340,10 @@ async fn Profiles::invoke_save_profile(
     id: manifest.id,
     description: manifest.description,
     members: manifest.exts.copy(),
+    skills: manifest.skills.copy(),
+    mcp_servers: manifest.mcp_servers.copy(),
+    prompt: manifest.prompt,
+    user_invoked_only: manifest.user_invoked_only,
     dangling: dangling_ext_ids(manifest.exts, self.defer_set, self.attribution),
   })
   @posoco.CommandOutcome::Success(

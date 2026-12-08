@@ -1,12 +1,4 @@
 ///|
-/// Canonical-contract tests: a ProviderFactory implemented against this kit,
-/// catalog/slot construction and validation, config-source credential
-/// resolution, and offline cached-window restoration — all without
-/// posoco-ext-llm in the dependency graph.
-
-///|
-/// Inert port: slot composition requires a ModelPort, but these tests never
-/// dispatch a call.
 struct FakePort {}
 
 ///|
@@ -41,8 +33,6 @@ impl @posoco.ModelPort for FakePort with fn provider_config(_self : FakePort) ->
 }
 
 ///|
-/// Deterministic factory: validates that a credential is present and emits a
-/// one-slot catalog.
 struct FakeFactory {
   id : String
 }
@@ -188,7 +178,6 @@ fn sample_credential(access~ : String) -> @oauth.ProviderCredential {
 
 ///|
 test "config source resolves credentials and rejects ambiguous input" {
-  // Canonical tag resolves as-is.
   let canonical = ProviderConfigSource::ProviderConfigSource(
     provider_credential=Some(sample_credential(access="access")),
   )
@@ -199,7 +188,6 @@ test "config source resolves credentials and rejects ambiguous input" {
     Some(@oauth.ProviderCredential::OAuth(_)) => ()
     _ => fail("expected canonical OAuth credential")
   }
-  // Tagged + legacy is an observable composition failure.
   let ambiguous = ProviderConfigSource::ProviderConfigSource(
     provider_credential=Some(sample_credential(access="access")),
     credential=Some(
@@ -218,7 +206,6 @@ test "config source resolves credentials and rejects ambiguous input" {
     Err(other) => fail("unexpected error kind: \{other}")
     Ok(_) => fail("expected ambiguous credential failure")
   }
-  // Two legacy fields together fail the same way.
   let double_legacy = ProviderConfigSource::ProviderConfigSource(
     credential=Some(
       @oauth.Credential::Credential(
@@ -239,7 +226,6 @@ test "config source resolves credentials and rejects ambiguous input" {
     Err(other) => fail("unexpected error kind: \{other}")
     Ok(_) => fail("expected ambiguous legacy credential failure")
   }
-  // A single legacy field maps onto the canonical tags.
   let legacy_key = ProviderConfigSource::ProviderConfigSource(
     api_key_credential=Some(
       @oauth.ApiKeyCredential::ApiKeyCredential(secret="k"),
@@ -252,7 +238,6 @@ test "config source resolves credentials and rejects ambiguous input" {
     Some(@oauth.ProviderCredential::ApiKey(_)) => ()
     _ => fail("expected canonical API-key credential")
   }
-  // No credential at all is the unconfigured state.
   match ProviderConfigSource::ProviderConfigSource().effective_credential("p") {
     None => ()
     Some(_) => fail("expected no credential")
@@ -296,9 +281,7 @@ test "cached context windows restore offline discovery facts" {
   let catalog = ProviderModelCatalog::ProviderModelCatalog(provider_id="p", slots=[
     slot,
   ])
-  // Without cache records the declared window stays unknown.
   assert_eq(catalog.slots()[0].context_window, None)
-  // Provider-stated discovery records restore as authoritative metadata.
   let records = Json::array([
     Json::object({
       "model_id": Json::string("model"),
@@ -309,7 +292,6 @@ test "cached context windows restore offline discovery facts" {
   let restored = catalog.with_cached_context_windows(Some(records))
   assert_eq(restored.slots()[0].context_window, Some(99000))
   assert_eq(restored.slots()[0].context_window_source, "provider_cache")
-  // Derived windows must not become authoritative via the disk cache.
   let derived = Json::array([
     Json::object({
       "model_id": Json::string("model"),
@@ -321,8 +303,44 @@ test "cached context windows restore offline discovery facts" {
     catalog.with_cached_context_windows(Some(derived)).slots()[0].context_window,
     None,
   )
-  // Non-positive or malformed values are ignored.
   assert_eq(context_window_integer(Some(Json::number(0.0))), None)
   assert_eq(context_window_integer(Some(Json::string("x"))), None)
   assert_eq(context_window_integer(None), None)
+}
+
+///|
+test "cached_provider_context_window continues past same-model entries from other providers (CE-3 regression)" {
+  let records = Json::array([
+    Json::object(
+      Map::from_array([
+        ("model_id", Json::string("gpt-4o")),
+        ("metadata_provider_id", Json::string("openrouter")),
+        ("context_window", Json::number(64000.0)),
+      ]),
+    ),
+    Json::object(
+      Map::from_array([
+        ("model_id", Json::string("gpt-4o")),
+        ("metadata_provider_id", Json::string("openai")),
+        ("context_window_source", Json::string("derived")),
+        ("context_window", Json::number(32000.0)),
+      ]),
+    ),
+    Json::object(
+      Map::from_array([
+        ("model_id", Json::string("gpt-4o")),
+        ("metadata_provider_id", Json::string("openai")),
+        ("context_window_source", Json::string("provider")),
+        ("context_window", Json::number(128000.0)),
+      ]),
+    ),
+  ])
+  assert_eq(
+    cached_provider_context_window(
+      Some(records),
+      "gpt-4o",
+      metadata_provider_id="openai",
+    ),
+    Some(128000),
+  )
 }

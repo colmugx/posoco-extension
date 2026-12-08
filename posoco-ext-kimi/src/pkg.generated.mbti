@@ -29,7 +29,7 @@ pub fn kimi_user_agent() -> String
 
 pub fn parse_kimi_models(@json.Json) -> Array[KimiModelInfo] raise @error.ModelError
 
-pub fn parse_kimi_usage(@json.Json, fetched_at_ms~ : Int64) -> Result[Array[@devkit.QuotaReading], String]
+pub fn parse_kimi_usage(@json.Json, fetched_at_ms~ : Int64) -> Result[Array[@port.QuotaReading], String]
 
 // Errors
 
@@ -118,7 +118,7 @@ pub(all) struct KimiUsageSource {
   now_ms : () -> Int64
 }
 pub fn KimiUsageSource::KimiUsageSource(access_token~ : String, base_url? : String, now_ms? : () -> Int64) -> Self
-pub async fn KimiUsageSource::read(Self) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn KimiUsageSource::read(Self) -> Result[Array[@port.QuotaReading], String]
 pub impl @devkit.QuotaSource for KimiUsageSource
 
 // Type aliases

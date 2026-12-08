@@ -3,9 +3,9 @@ name = "colmugx/posoco-ext-zai-coding-plan"
 version = "0.1.0"
 
 import {
-  "colmugx/posoco@0.27.0",
+  "colmugx/posoco@0.28.2",
   "colmugx/posoco-ext-zai@0.1.0",
-  "colmugx/mcp@0.21.0",
+  "colmugx/mcp@0.22.0",
   "posoco/kit-events@0.1.0",
   "posoco/devkit@0.4.1",
   "posoco/ext-llm@0.2.0",

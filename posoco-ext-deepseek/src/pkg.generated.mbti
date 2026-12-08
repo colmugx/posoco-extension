@@ -16,11 +16,11 @@ import {
 // Values
 pub fn deepseek_balance_url(String) -> String
 
-pub async fn fetch_deepseek_balance(String, String, now_ms? : () -> Int64) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn fetch_deepseek_balance(String, String, now_ms? : () -> Int64) -> Result[Array[@port.QuotaReading], String]
 
 pub async fn fetch_deepseek_models(String, String, endpoint_prefix? : String) -> Array[DeepSeekModelInfo] raise @error.ModelError
 
-pub fn parse_deepseek_balance(@json.Json, fetched_at_ms~ : Int64) -> Result[Array[@devkit.QuotaReading], String]
+pub fn parse_deepseek_balance(@json.Json, fetched_at_ms~ : Int64) -> Result[Array[@port.QuotaReading], String]
 
 pub fn parse_deepseek_models(@json.Json) -> Array[DeepSeekModelInfo] raise @error.ModelError
 
@@ -33,7 +33,7 @@ pub(all) struct DeepSeekBalanceSource {
   now_ms : () -> Int64
 }
 pub fn DeepSeekBalanceSource::DeepSeekBalanceSource(base_url? : String, api_key~ : String, now_ms? : () -> Int64) -> Self
-pub async fn DeepSeekBalanceSource::read(Self) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn DeepSeekBalanceSource::read(Self) -> Result[Array[@port.QuotaReading], String]
 pub impl @devkit.QuotaSource for DeepSeekBalanceSource
 
 #derive(Eq, @debug.Debug)

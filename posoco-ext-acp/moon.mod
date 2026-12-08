@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-acp"
 version = "0.3.1"
 
 import {
-  "colmugx/posoco@0.27.0",
+  "colmugx/posoco@0.28.2",
   "colmugx/acp@0.3.0",
   "posoco/devkit@0.4.1",
   "colmugx/posoco-ext-permission@0.2.1",

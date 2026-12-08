@@ -1,7 +1,4 @@
 ///|
-/// Native+wasm+js: moonbitlang/core/async/http (`@http`) is unavailable on wasm-gc.
-
-///|
 async fn read_zen_error_body(client : @http.ClientConnection) -> ZenErrorBody {
   let data = client.read_all() catch { _ => return BodyReadFailed }
   let byte_length = data.length()
@@ -12,11 +9,6 @@ async fn read_zen_error_body(client : @http.ClientConnection) -> ZenErrorBody {
 }
 
 ///|
-/// Wire dispatch: each model's `config.wire` selects the vendor-native
-/// request shape (see protocol.mbt). The three unserved wires raise a typed
-/// error here even though the catalog excludes them — a hand-built config
-/// must fail loudly, not fall onto the wrong endpoint. A settled call with
-/// declared rates records its spend estimate into the per-session tracker.
 pub impl @posoco.ModelPort for OpenCodeZenModelPort with fn chat(
   self : OpenCodeZenModelPort,
   scope : @posoco.InvocationScope,
@@ -43,9 +35,6 @@ pub impl @posoco.ModelPort for OpenCodeZenModelPort with fn chat(
 }
 
 ///|
-/// Account one settled call's estimated cost. Rates absence (offline static
-/// build, unknown model) or missing usage numbers keep the estimate silent —
-/// never an invented figure.
 fn OpenCodeZenModelPort::zen_record_spend(
   self : OpenCodeZenModelPort,
   scope : @posoco.InvocationScope,
@@ -165,15 +154,13 @@ async fn OpenCodeZenModelPort::chat_chat_completions(
         }
       }
       let acc = @posoco.StreamAccumulator::StreamAccumulator()
-      // Optional wire log (POSOCO_WIRE_LOG): verbatim raw SSE data payloads,
-      // one per line, for diagnosing provider streams. js/bun only today.
       let wire_path = wire_log_path()
       let mut done = false
       let mut data_buffer = ""
       let mut last_yield = @async.now()
       while !done {
         let line = client.read_until(b"\n") catch {
-          err => {
+          _ => {
             client.close()
             match classify_zen_stream_termination(TransportFailure) {
               Some(err) => raise err
@@ -239,11 +226,6 @@ async fn OpenCodeZenModelPort::chat_chat_completions(
             }
           }
         }
-        // A buffered SSE burst makes read_until complete without suspending,
-        // so this loop can spin through the whole stream in one coroutine
-        // chain and the host never dispatches stdin (ESC/interrupt). Yield at
-        // most every 16ms so the event loop can breathe; the pause is also a
-        // cancellation point, which is what makes abort responsive.
         let now = @async.now()
         if now - last_yield >= 16L {
           @async.pause()

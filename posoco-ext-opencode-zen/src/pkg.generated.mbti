@@ -205,7 +205,7 @@ pub(all) struct ZenSpendQuotaSource {
   tracker : ZenSpendTracker
 }
 pub fn ZenSpendQuotaSource::ZenSpendQuotaSource(tracker~ : ZenSpendTracker) -> Self
-pub async fn ZenSpendQuotaSource::read(Self) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn ZenSpendQuotaSource::read(Self) -> Result[Array[@port.QuotaReading], String]
 pub impl @devkit.QuotaSource for ZenSpendQuotaSource
 
 #derive(Eq, @debug.Debug)

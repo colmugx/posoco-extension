@@ -43,6 +43,7 @@ pub(all) struct CreateRoutineInput {
   workflow_id : String?
   instruction : String
   report_policy : ReportPolicy
+  run_via_guide : Bool
 }
 
 ///|
@@ -57,6 +58,7 @@ pub fn CreateRoutineInput::new(
   workspace? : String,
   workflow_id? : String,
   report_policy~ : ReportPolicy = AlwaysReport,
+  run_via_guide~ : Bool = false,
 ) -> CreateRoutineInput {
   {
     id,
@@ -69,6 +71,7 @@ pub fn CreateRoutineInput::new(
     workflow_id,
     instruction,
     report_policy,
+    run_via_guide,
   }
 }
 
@@ -87,6 +90,7 @@ pub(all) struct UpdateRoutineInput {
   clear_workflow : Bool
   instruction : String?
   report_policy : ReportPolicy?
+  run_via_guide : Bool?
 }
 
 ///|
@@ -104,6 +108,7 @@ pub fn UpdateRoutineInput::new(
   clear_workflow~ : Bool = false,
   instruction? : String,
   report_policy? : ReportPolicy,
+  run_via_guide? : Bool,
 ) -> UpdateRoutineInput {
   {
     id,
@@ -119,6 +124,7 @@ pub fn UpdateRoutineInput::new(
     clear_workflow,
     instruction,
     report_policy,
+    run_via_guide,
   }
 }
 
@@ -319,6 +325,7 @@ pub fn RoutineService::create_routine(
     workflow_id,
     instruction,
     report_policy: input.report_policy,
+    run_via_guide: input.run_via_guide,
     next_run_at_ms: next_run,
     last_run_at_ms: None,
     last_status: "idle",
@@ -398,6 +405,7 @@ pub fn RoutineService::update_routine(
     workflow_id,
     instruction,
     report_policy: input.report_policy.unwrap_or(cur.report_policy),
+    run_via_guide: input.run_via_guide.unwrap_or(cur.run_via_guide),
     next_run_at_ms: next_run,
     updated_at_ms: now,
   }
@@ -616,6 +624,10 @@ pub fn RoutineService::apply_ui_action(
       let report_policy = ReportPolicy::parse(
         json_opt_str(fields, "report_policy").unwrap_or("always_report"),
       )
+      let run_via_guide = match fields.get("run_via_guide") {
+        Some(Json::True) => true
+        _ => false
+      }
       match
         self.create_routine(
           CreateRoutineInput::new(
@@ -628,6 +640,7 @@ pub fn RoutineService::apply_ui_action(
             workspace?=json_opt_str(fields, "workspace"),
             workflow_id?=json_opt_str(fields, "workflow_id"),
             report_policy~,
+            run_via_guide~,
           ),
         ) {
         Ok(_) => Ok(())
@@ -651,6 +664,11 @@ pub fn RoutineService::apply_ui_action(
       let report_policy = match json_opt_str(fields, "report_policy") {
         Some(v) => Some(ReportPolicy::parse(v))
         None => None
+      }
+      let run_via_guide = match fields.get("run_via_guide") {
+        Some(Json::True) => Some(true)
+        Some(Json::False) => Some(false)
+        _ => None
       }
       match
         self.update_routine(
@@ -677,6 +695,7 @@ pub fn RoutineService::apply_ui_action(
             },
             instruction?=json_opt_str(fields, "instruction"),
             report_policy?,
+            run_via_guide?,
           ),
         ) {
         Ok(_) => Ok(())

@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-rtk"
 version = "0.3.1"
 
 import {
-  "colmugx/posoco@0.27.0",
+  "colmugx/posoco@0.28.2",
   "colmugx/posoco-ext-lazytools@0.2.0",
 }
 

@@ -1,9 +1,6 @@
 ///|
 /// Small in-memory implementation of `HandoffWorkSource` for products that do
 /// not already have planner/task state to adapt.
-///
-/// It is deliberately not a Posoco port or extension. The product owns this
-/// value and updates it as work advances; `/handoff create` only snapshots it.
 pub struct HandoffWorkState {
   mut work : WorkSnapshot
 }
@@ -35,8 +32,6 @@ pub fn HandoffWorkState::HandoffWorkState(
 }
 
 ///|
-/// Return a detached snapshot; callers cannot mutate the state's arrays by
-/// retaining references from this value.
 pub fn HandoffWorkState::snapshot(self : HandoffWorkState) -> WorkSnapshot {
   copy_work(self.work)
 }
@@ -55,51 +50,6 @@ pub fn HandoffWorkState::clear(self : HandoffWorkState) -> Unit {
 }
 
 ///|
-pub fn HandoffWorkState::set_objective(
-  self : HandoffWorkState,
-  objective : String,
-) -> Unit {
-  self.work = {
-    ..self.work,
-    objective: if objective.length() == 0 {
-      None
-    } else {
-      Some(objective)
-    },
-  }
-}
-
-///|
-pub fn HandoffWorkState::set_current_work(
-  self : HandoffWorkState,
-  current_work : String,
-) -> Unit {
-  self.work = {
-    ..self.work,
-    current_work: if current_work.length() == 0 {
-      None
-    } else {
-      Some(current_work)
-    },
-  }
-}
-
-///|
-pub fn HandoffWorkState::set_next_action(
-  self : HandoffWorkState,
-  next_action : String,
-) -> Unit {
-  self.work = {
-    ..self.work,
-    next_action: if next_action.length() == 0 {
-      None
-    } else {
-      Some(next_action)
-    },
-  }
-}
-
-///|
 fn push_unique(values : Array[String], value : String) -> Unit {
   if value.length() > 0 && !values.contains(value) {
     values.push(value)
@@ -112,54 +62,6 @@ fn remove_value(values : Array[String], value : String) -> Unit {
 }
 
 ///|
-pub fn HandoffWorkState::add_done_when(
-  self : HandoffWorkState,
-  item : String,
-) -> Unit {
-  push_unique(self.work.done_when, item)
-}
-
-///|
-pub fn HandoffWorkState::add_constraint(
-  self : HandoffWorkState,
-  item : String,
-) -> Unit {
-  push_unique(self.work.constraints, item)
-}
-
-///|
-pub fn HandoffWorkState::add_decision(
-  self : HandoffWorkState,
-  item : String,
-) -> Unit {
-  push_unique(self.work.decisions, item)
-}
-
-///|
-pub fn HandoffWorkState::add_note(
-  self : HandoffWorkState,
-  item : String,
-) -> Unit {
-  push_unique(self.work.notes, item)
-}
-
-///|
-pub fn HandoffWorkState::add_blocker(
-  self : HandoffWorkState,
-  item : String,
-) -> Unit {
-  push_unique(self.work.blockers, item)
-}
-
-///|
-pub fn HandoffWorkState::resolve_blocker(
-  self : HandoffWorkState,
-  item : String,
-) -> Unit {
-  remove_value(self.work.blockers, item)
-}
-
-///|
 pub fn HandoffWorkState::enqueue(
   self : HandoffWorkState,
   item : String,
@@ -168,7 +70,6 @@ pub fn HandoffWorkState::enqueue(
 }
 
 ///|
-/// Mark work completed and remove the same item from the pending queue.
 pub fn HandoffWorkState::complete(
   self : HandoffWorkState,
   item : String,
@@ -188,8 +89,6 @@ fn HandoffWorkState::clear_validation(
 }
 
 ///|
-/// Record one validation check in exactly one bucket. Re-recording the same
-/// check moves it between buckets rather than leaving contradictory state.
 pub fn HandoffWorkState::validation_passed(
   self : HandoffWorkState,
   check : String,

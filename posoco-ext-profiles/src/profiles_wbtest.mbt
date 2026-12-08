@@ -18,7 +18,12 @@ fn same_manifest(a : ProfileManifest, b : ProfileManifest) -> Bool {
   a.id == b.id &&
   a.name == b.name &&
   a.description == b.description &&
-  a.exts == b.exts
+  a.exts == b.exts &&
+  a.skills == b.skills &&
+  a.mcp_servers == b.mcp_servers &&
+  a.prompt == b.prompt &&
+  a.category == b.category &&
+  a.user_invoked_only == b.user_invoked_only
 }
 
 ///|
@@ -450,18 +455,22 @@ extend InMemoryProfileStore with ProfileStore::{read_all, write}
 ///|
 async test "store_roundtrips_manifests_across_levels" {
   let store = InMemoryProfileStore::InMemoryProfileStore()
-  let user_manifest : ProfileManifest = {
-    id: "moonbit",
-    name: "MoonBit dev",
-    description: "d",
-    exts: ["a"],
-  }
-  let project_manifest : ProfileManifest = {
-    id: "moonbit",
-    name: "Repo MoonBit",
-    description: "d2",
-    exts: [],
-  }
+  let user_manifest = ProfileManifest(
+    id="moonbit",
+    name="MoonBit dev",
+    description="d",
+    exts=["a"],
+    skills=["poteto-mode"],
+    mcp_servers=["github"],
+    prompt=Some("Core Mission: write idiomatic MoonBit."),
+    category=Some("engineering"),
+  )
+  let project_manifest = ProfileManifest(
+    id="moonbit",
+    name="Repo MoonBit",
+    description="d2",
+    exts=[],
+  )
   match store.write("user", user_manifest) {
     Ok(_) => ()
     Err(msg) => fail("unexpected write error: \{msg}")
@@ -504,18 +513,10 @@ async test "store_roundtrips_manifests_across_levels" {
 ///|
 async test "store_write_replaces_same_level_and_id" {
   let store = InMemoryProfileStore::InMemoryProfileStore()
-  let first : ProfileManifest = {
-    id: "web",
-    name: "Web",
-    description: "d",
-    exts: [],
-  }
-  let second : ProfileManifest = {
-    id: "web",
-    name: "Web v2",
-    description: "d2",
-    exts: ["webfetch"],
-  }
+  let first = ProfileManifest(id="web", name="Web", description="d", exts=[])
+  let second = ProfileManifest(id="web", name="Web v2", description="d2", exts=[
+    "webfetch",
+  ])
   let _ = store.write("user", first)
   let _ = store.write("user", second)
   match store.read_all() {

@@ -2,10 +2,13 @@
 /// posoco-ext-profiles — profile intent packages for Posoco agents.
 ///
 /// A profile is a named intent package: one manifest grouping related
-/// extensions so the model can bring their full surface into the session in
-/// a single step. Activation = append one UserMessage carrying the frozen
-/// `profile <id> activated` header plus the members' stripped prompt
-/// manuals (tools stay behind the lazytools gateway), and one
+/// operational instructions (`prompt`), skills (`skills`), MCP server
+/// toolsets (`mcp_servers`), and deferred extensions (`exts`) so the model
+/// can bring their full surface into the session in a single cache-write step.
+/// Activation = append one UserMessage carrying the frozen
+/// `profile <id> activated` header plus the profile's operational prompt,
+/// skill manuals, MCP server tool manuals, and stripped extension manuals
+/// (tools stay behind the lazytools gateway), and one
 /// `@kit_events.ProfilesActivated` event. The extension keeps ZERO
 /// in-memory activation state — the transcript is the single source of
 /// truth.
@@ -18,6 +21,10 @@ priv struct ProfileEntry {
   id : String
   description : String
   members : Array[String]
+  skills : Array[String]
+  mcp_servers : Array[String]
+  prompt : String?
+  user_invoked_only : Bool
   /// Ext ids the manifest references that were neither deep-deferred nor
   /// composed. Empty entries activate nothing extra.
   dangling : Array[String]
@@ -41,6 +48,14 @@ pub struct Profiles {
   /// ext_id → stripped prompt manual (the `deep_defer_extensions` product
   /// the host wires in).
   priv captured_prompts : Map[String, String]
+  /// skill_name → skill instruction manual for on-demand profile disclosure.
+  priv skill_prompts : Map[String, String]
+  /// Dynamic skill manual lookup callback (optional fallback when not in `skill_prompts`).
+  priv skill_resolver : ((String) -> String?)?
+  /// mcp_server_name → MCP server tool manual/schema for on-demand profile disclosure.
+  priv mcp_prompts : Map[String, String]
+  /// Dynamic MCP server manual lookup callback (queries live MCPToolBridge state on activation).
+  priv mcp_resolver : ((String) -> String?)?
   /// tool name → ext id — the host's composition-time static snapshot
   /// never a usage log.
   priv attribution : Map[String, String]
@@ -62,6 +77,10 @@ pub struct Profiles {
   /// input to `/profile save`. Together with `catalog` this is the ONLY
   /// mutable state; there is deliberately no activated-set field.
   priv usage : Map[String, Map[String, Int32]]
+  /// Per-session activated skill names observed via `activate_skill` tool calls.
+  priv skill_usage : Map[String, Array[String]]
+  /// Per-session MCP server names observed via `<server>__<tool>` executions.
+  priv mcp_usage : Map[String, Array[String]]
 }
 
 ///|
@@ -77,6 +96,10 @@ pub fn Profiles::build(
   defer_set~ : Array[String],
   captured_prompts~ : Map[String, String],
   attribution~ : Map[String, String],
+  skill_prompts~ : Map[String, String] = Map::from_array([]),
+  skill_resolver~ : ((String) -> String?)? = None,
+  mcp_prompts~ : Map[String, String] = Map::from_array([]),
+  mcp_resolver~ : ((String) -> String?)? = None,
   events~ : @posoco.Events? = None,
   store~ : &ProfileStore? = None,
   activation_sink~ : &ProfileActivationSink? = None,
@@ -93,7 +116,13 @@ pub fn Profiles::build(
       continue
     }
     seen[manifest.id] = ()
-    let dangling = dangling_ext_ids(manifest.exts, deferred, attribution)
+    let members = manifest.exts.copy()
+    if !manifest.mcp_servers.is_empty() &&
+      deferred.contains("posoco_ext_mcp") &&
+      !members.contains("posoco_ext_mcp") {
+      members.push("posoco_ext_mcp")
+    }
+    let dangling = dangling_ext_ids(members, deferred, attribution)
     if !dangling.is_empty() {
       warnings.push(
         "profile '\{manifest.id}' references uncomposed extensions: \{dangling.join(", ")}",
@@ -102,7 +131,11 @@ pub fn Profiles::build(
     catalog.push({
       id: manifest.id,
       description: manifest.description,
-      members: manifest.exts.copy(),
+      members,
+      skills: manifest.skills.copy(),
+      mcp_servers: manifest.mcp_servers.copy(),
+      prompt: manifest.prompt,
+      user_invoked_only: manifest.user_invoked_only,
       dangling,
     })
   }
@@ -112,10 +145,18 @@ pub fn Profiles::build(
       id: reserved_profile_id,
       description: ALL_PROFILE_DESCRIPTION,
       members: deferred,
+      skills: [],
+      mcp_servers: [],
+      prompt: None,
+      user_invoked_only: false,
       dangling: [],
     },
     defer_set: deferred,
     captured_prompts,
+    skill_prompts,
+    skill_resolver,
+    mcp_prompts,
+    mcp_resolver,
     attribution,
     dangling_warnings: warnings,
     events,
@@ -124,6 +165,8 @@ pub fn Profiles::build(
     summarizer,
     ui: None,
     usage: Map::from_array([]),
+    skill_usage: Map::from_array([]),
+    mcp_usage: Map::from_array([]),
   }
 }
 
@@ -161,6 +204,42 @@ fn Profiles::available_ids(self : Profiles) -> Array[String] {
 /// the entry and activation proceeds without the missing members.
 pub fn Profiles::warnings(self : Profiles) -> Array[String] {
   self.dangling_warnings.copy()
+}
+
+///|
+/// Resolve a skill's instruction manual from static `skill_prompts` or the
+/// dynamic `skill_resolver` callback.
+fn Profiles::resolve_skill_manual(self : Profiles, name : String) -> String? {
+  match self.skill_prompts.get(name) {
+    Some(text) if !text.trim().is_empty() => Some(text)
+    _ =>
+      match self.skill_resolver {
+        Some(resolve) =>
+          match resolve(name) {
+            Some(text) if !text.trim().is_empty() => Some(text)
+            _ => None
+          }
+        None => None
+      }
+  }
+}
+
+///|
+/// Resolve an MCP server's tool manual/schema from static `mcp_prompts` or the
+/// dynamic `mcp_resolver` callback.
+fn Profiles::resolve_mcp_manual(self : Profiles, server : String) -> String? {
+  match self.mcp_prompts.get(server) {
+    Some(text) if !text.trim().is_empty() => Some(text)
+    _ =>
+      match self.mcp_resolver {
+        Some(resolve) =>
+          match resolve(server) {
+            Some(text) if !text.trim().is_empty() => Some(text)
+            _ => None
+          }
+        None => None
+      }
+  }
 }
 
 ///|

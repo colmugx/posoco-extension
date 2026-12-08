@@ -1,0 +1,23 @@
+import {
+  "colmugx/posoco",
+  "moonbitlang/core/encoding/utf8",
+}
+
+#cfg(target = "native")
+import {
+  "moonbitlang/core/env",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+  "native-stub": [ "rex_write_stub.c" ],
+  targets: {
+    "rex_native.mbt": [ "native" ],
+    "rex_js.mbt": [ "js" ],
+    "rex_gate_wbtest.mbt": [ "native", "js" ],
+  },
+)

@@ -18,9 +18,9 @@ import {
 }
 
 // Values
-pub async fn fetch_zai_coding_plan_quota(String, String, now_ms? : () -> Int64) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn fetch_zai_coding_plan_quota(String, String, now_ms? : () -> Int64) -> Result[Array[@port.QuotaReading], String]
 
-pub fn parse_zai_coding_plan_quota(@json.Json, fetched_at_ms~ : Int64) -> Result[Array[@devkit.QuotaReading], String]
+pub fn parse_zai_coding_plan_quota(@json.Json, fetched_at_ms~ : Int64) -> Result[Array[@port.QuotaReading], String]
 
 pub fn zai_coding_plan_build_config(@posoco-kit-provider.ProviderConfigSource) -> @posoco-ext-zai.ZaiConfig? raise @error.CompositionError
 
@@ -105,7 +105,7 @@ pub(all) struct ZaiCodingPlanQuotaSource {
   now_ms : () -> Int64
 }
 pub fn ZaiCodingPlanQuotaSource::ZaiCodingPlanQuotaSource(base_url? : String, api_key~ : String, now_ms? : () -> Int64) -> Self
-pub async fn ZaiCodingPlanQuotaSource::read(Self) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn ZaiCodingPlanQuotaSource::read(Self) -> Result[Array[@port.QuotaReading], String]
 pub impl @devkit.QuotaSource for ZaiCodingPlanQuotaSource
 
 pub(all) struct ZaiCodingPlanTools {

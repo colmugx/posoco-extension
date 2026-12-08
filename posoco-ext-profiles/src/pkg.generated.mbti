@@ -15,7 +15,7 @@ import {
 // Values
 pub fn activation_header(String) -> String
 
-pub fn compose_profiles(resident~ : Array[&@port.Extension], deferred~ : Array[&@port.Extension], manifests~ : Array[ProfileManifest], events? : @events.Events?, store? : &ProfileStore?, activation_sink? : &ProfileActivationSink?, summarizer? : ((Array[(String, Int32)]) -> (String, String))?, deferred_hints? : Map[String, String], extra_deferred_owners? : Array[String]) -> Result[ProfileComposition, String]
+pub fn compose_profiles(resident~ : Array[&@port.Extension], deferred~ : Array[&@port.Extension], manifests~ : Array[ProfileManifest], skill_prompts? : Map[String, String], skill_resolver? : ((String) -> String?)?, mcp_prompts? : Map[String, String], mcp_resolver? : ((String) -> String?)?, events? : @events.Events?, store? : &ProfileStore?, activation_sink? : &ProfileActivationSink?, summarizer? : ((Array[(String, Int32)]) -> (String, String))?, deferred_hints? : Map[String, String], extra_deferred_owners? : Array[String]) -> Result[ProfileComposition, String]
 
 pub fn deep_defer_extensions(exts~ : Array[&@port.Extension]) -> (Map[String, String], Array[&@port.Extension])
 
@@ -42,7 +42,13 @@ pub(all) struct ProfileManifest {
   name : String
   description : String
   exts : Array[String]
+  skills : Array[String]
+  mcp_servers : Array[String]
+  prompt : String?
+  category : String?
+  user_invoked_only : Bool
 }
+pub fn ProfileManifest::ProfileManifest(id~ : String, name~ : String, description~ : String, exts? : Array[String], skills? : Array[String], mcp_servers? : Array[String], prompt? : String?, category? : String?, user_invoked_only? : Bool) -> Self
 pub fn ProfileManifest::equal(Self, Self) -> Bool
 pub fn ProfileManifest::not_equal(Self, Self) -> Bool
 pub fn ProfileManifest::to_json(Self) -> @json.Json
@@ -53,7 +59,7 @@ pub struct Profiles {
 }
 pub async fn Profiles::before_model(Self, Array[@kernel.Message]) -> Array[@kernel.Message] raise @port.HookAbort
 pub async fn Profiles::before_tool(Self, @kernel.ToolCall) -> @port.ToolDecision
-pub fn Profiles::build(manifests~ : Array[ProfileManifest], defer_set~ : Array[String], captured_prompts~ : Map[String, String], attribution~ : Map[String, String], events? : @events.Events?, store? : &ProfileStore?, activation_sink? : &ProfileActivationSink?, summarizer? : ((Array[(String, Int32)]) -> (String, String))?) -> Self
+pub fn Profiles::build(manifests~ : Array[ProfileManifest], defer_set~ : Array[String], captured_prompts~ : Map[String, String], attribution~ : Map[String, String], skill_prompts? : Map[String, String], skill_resolver? : ((String) -> String?)?, mcp_prompts? : Map[String, String], mcp_resolver? : ((String) -> String?)?, events? : @events.Events?, store? : &ProfileStore?, activation_sink? : &ProfileActivationSink?, summarizer? : ((Array[(String, Int32)]) -> (String, String))?) -> Self
 pub fn Profiles::commands(Self) -> Array[@port.CommandDef]
 pub async fn Profiles::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn Profiles::extension_id(Self) -> String
@@ -67,6 +73,8 @@ pub async fn Profiles::on_shutdown(Self) -> Unit
 pub async fn Profiles::on_start(Self) -> Unit
 pub async fn Profiles::on_turn_begin(Self) -> Unit
 pub async fn Profiles::on_turn_end(Self) -> Unit
+pub fn Profiles::session_mcp_usage(Self, String) -> Array[String]
+pub fn Profiles::session_skill_usage(Self, String) -> Array[String]
 pub fn Profiles::session_usage(Self, String) -> Array[(String, Int32)]
 pub fn Profiles::system_prompt(Self) -> String
 pub fn Profiles::warnings(Self) -> Array[String]

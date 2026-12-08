@@ -1,0 +1,57 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-rex"
+
+import {
+  "colmugx/posoco/error",
+  "colmugx/posoco/port",
+  "colmugx/posoco/types",
+}
+
+// Values
+pub fn base64_encode_utf8(String) -> String
+
+pub fn classify_blocked_kind(String) -> String
+
+pub fn format_osc7501(RexProgramState, app? : String) -> String
+
+pub fn sanitize_status_message(String) -> String
+
+// Errors
+
+// Types and methods
+pub(all) enum RexProgramState {
+  Idle
+  Working
+  Blocked(kind~ : String, message~ : String)
+  Done
+  Error(message~ : String)
+  Clear
+}
+
+pub struct RexReporter {
+  block : String
+  server : String
+  bin : String
+  app : String
+  emit_osc7501 : Bool
+  write : (String) -> Unit
+}
+pub fn RexReporter::detect(emit_osc7501? : Bool) -> Self?
+pub fn RexReporter::emit(Self, RexProgramState) -> Unit
+pub fn RexReporter::extension_id(Self) -> String
+pub fn RexReporter::from_env(emit_osc7501? : Bool) -> Self?
+pub fn RexReporter::manifest(Self) -> @port.ExtensionManifest
+pub fn RexReporter::on_compose(Self, @port.CompositionView) -> Unit raise @error.CompositionError
+pub fn RexReporter::on_event(Self, @types.EventScope?, @types.TurnEvent) -> Unit
+pub async fn RexReporter::on_shutdown(Self) -> Unit
+pub async fn RexReporter::on_start(Self) -> Unit
+pub fn RexReporter::release(Self) -> Unit
+pub fn RexReporter::system_prompt(Self) -> String
+pub impl @port.Extension for RexReporter
+pub impl @port.Lifecycle for RexReporter
+pub impl @port.Observer for RexReporter
+pub impl @port.SystemPromptContributor for RexReporter
+
+// Type aliases
+
+// Traits

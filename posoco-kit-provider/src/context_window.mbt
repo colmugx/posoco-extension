@@ -27,8 +27,6 @@ pub fn context_window_integer(value : Json?) -> Int32? {
 }
 
 ///|
-/// Only discovery facts can be restored as provider metadata. Derived windows
-/// must not become authoritative merely by passing through the disk cache.
 pub fn cached_provider_context_window(
   records : Json?,
   model_id : String,
@@ -41,14 +39,16 @@ pub fn cached_provider_context_window(
       if metadata_provider_id is Some(expected) &&
         fields.get("metadata_provider_id") is Some(Json::String(actual)) &&
         expected != actual {
-        return None
+        continue
       }
       match fields.get("context_window_source") {
         None
         | Some(Json::String("provider"))
         | Some(Json::String("provider_cache")) =>
-          return context_window_integer(fields.get("context_window"))
-        _ => return None
+          if context_window_integer(fields.get("context_window")) is Some(w) {
+            return Some(w)
+          }
+        _ => continue
       }
     }
   }

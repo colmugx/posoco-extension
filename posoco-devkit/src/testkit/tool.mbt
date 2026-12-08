@@ -47,9 +47,6 @@ fn snapshot_scripted_outcome(
 }
 
 ///|
-/// ToolProvider fake that declares a fixed tool list and routes execute() by
-/// tool name through a configurable outcome map. Unknown tools raise
-/// `RuntimeError::UnknownTool`. Every execute is recorded with its call id.
 pub(all) struct RecordingToolProvider {
   tool_defs : Array[@kernel.ToolDef]
   outcomes : Map[String, ScriptedToolOutcome]
@@ -77,15 +74,6 @@ pub fn RecordingToolProvider::RecordingToolProvider(
 }
 
 ///|
-/// Number of times list_tools was called.
-pub fn RecordingToolProvider::list_call_count(
-  self : RecordingToolProvider,
-) -> Int32 {
-  self.list_calls
-}
-
-///|
-/// Snapshot of recorded executions (call id, tool name, outcome).
 pub fn RecordingToolProvider::exec_records(
   self : RecordingToolProvider,
 ) -> Array[ToolExecRecord] {
@@ -101,7 +89,6 @@ pub fn RecordingToolProvider::exec_records(
 }
 
 ///|
-/// Snapshot of list/execute operations in their exact observed order.
 pub fn RecordingToolProvider::ops(
   self : RecordingToolProvider,
 ) -> Array[ToolProviderOp] {
@@ -115,8 +102,6 @@ pub fn RecordingToolProvider::ops(
 }
 
 ///|
-/// Test convenience: a `ToolCallContext` with synthetic identity (effect 1,
-/// call "call_1") and a no-op cancellation registrar.
 pub fn tk_tool_call_ctx(
   name~ : String,
   arguments~ : Json = Json::null(),
@@ -128,23 +113,6 @@ pub fn tk_tool_call_ctx(
     arguments~,
     register_cancel=fn(_ : &@port.ToolCancellable) { () },
   )
-}
-
-///|
-/// Direct (non-trait) execute entry point for testkit self-tests. Builds a
-/// synthetic effect context (effect id 1, no-op cancellation registrar).
-pub async fn RecordingToolProvider::execute_direct(
-  self : RecordingToolProvider,
-  call : @kernel.ToolCall,
-) -> @kernel.ToolOutcome raise @error.RuntimeError {
-  let ctx = @port.ToolCallContext(
-    effect_id=@kernel.EffectId::first(),
-    call_id=call.call_id,
-    name=call.name,
-    arguments=call.arguments,
-    register_cancel=fn(_ : &@port.ToolCancellable) { () },
-  )
-  (self as &@port.ToolProvider).execute(ctx)
 }
 
 ///|

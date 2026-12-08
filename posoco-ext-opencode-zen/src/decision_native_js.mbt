@@ -1,10 +1,8 @@
 ///|
 /// OpenCode Zen Jev decision transport: one authenticated POST to the
-/// gateway's System One endpoint. Native+wasm+js only: `@http` is
-/// unavailable on wasm-gc. The codec and error classes live in decision.mbt.
+/// gateway's System One endpoint.
 
 ///|
-#cfg(any(target="native", target="wasm", target="js"))
 fn OpenCodeZenDecisionPort::decision_headers(
   self : OpenCodeZenDecisionPort,
   session_id : String,
@@ -24,7 +22,6 @@ fn OpenCodeZenDecisionPort::decision_headers(
 }
 
 ///|
-#cfg(any(target="native", target="wasm", target="js"))
 async fn OpenCodeZenDecisionPort::post_systemone(
   self : OpenCodeZenDecisionPort,
   request : @posoco.DecisionRequest,
@@ -72,13 +69,8 @@ async fn OpenCodeZenDecisionPort::post_systemone(
 }
 
 ///|
-/// The session fact is explicit only: a contextual call routes under the
-/// caller's session, a bare call mints a fresh per-request session id (the
-/// gateway uses it for request routing, never identity). Nothing is cached
-/// at process or provider scope.
-#cfg(any(target="native", target="wasm", target="js"))
 fn OpenCodeZenDecisionPort::session_for(
-  self : OpenCodeZenDecisionPort,
+  _self : OpenCodeZenDecisionPort,
   context~ : @posoco.DecisionCallContext,
 ) -> String {
   match context.scope {
@@ -88,7 +80,6 @@ fn OpenCodeZenDecisionPort::session_for(
 }
 
 ///|
-#cfg(any(target="native", target="wasm", target="js"))
 pub impl @posoco.DecisionPort for OpenCodeZenDecisionPort with fn evaluate(
   self : OpenCodeZenDecisionPort,
   request : @posoco.DecisionRequest,
@@ -103,5 +94,4 @@ pub impl @posoco.DecisionPort for OpenCodeZenDecisionPort with fn evaluate(
 }
 
 ///|
-#cfg(any(target="native", target="wasm", target="js"))
 pub extend OpenCodeZenDecisionPort with @posoco.DecisionPort::{evaluate}

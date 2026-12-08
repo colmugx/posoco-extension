@@ -169,7 +169,7 @@ pub(all) struct GoUsageQuotaSource {
   now_ms : () -> Int64
 }
 pub fn GoUsageQuotaSource::GoUsageQuotaSource(base_url~ : String, api_key~ : String, extra_headers? : Map[String, String], now_ms? : () -> Int64) -> Self
-pub async fn GoUsageQuotaSource::read(Self) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn GoUsageQuotaSource::read(Self) -> Result[Array[@port.QuotaReading], String]
 pub impl @devkit.QuotaSource for GoUsageQuotaSource
 
 #derive(Eq, @debug.Debug)
