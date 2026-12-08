@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Assemble the Posoco and HawDB source workspace."""
+"""Assemble a minimal, isolated MoonBit workspace for HawDB SessionStore CI.
+
+Writing an isolated `moon.work` containing only `posoco-ext-hawdb-session`,
+the local HawDB MoonBit binding checkout, and (when present) a local Posoco
+checkout prevents unrelated workspace members (such as frontend prebuild
+packages or other extensions pinned to older Posoco versions) from breaking
+HawDB integration checks.
+"""
 
 from pathlib import Path
 import re
@@ -30,21 +37,15 @@ def main() -> None:
     hawdb = ROOT / "_hawdb_checkout" / "bindings" / "moonbit" / "moon.mod"
     integration = ROOT / "posoco-ext-hawdb-session" / "moon.mod"
 
-    set_import_version(integration, "colmugx/posoco", module_version(posoco))
+    members: list[str] = []
+    if posoco.is_file():
+        set_import_version(integration, "colmugx/posoco", module_version(posoco))
+        members.append('  "./_posoco_checkout",')
     set_import_version(integration, "nowledge-co/hawdb", module_version(hawdb))
+    members.append('  "./_hawdb_checkout/bindings/moonbit",')
+    members.append('  "./posoco-ext-hawdb-session",')
 
-    members = [
-        '  "./_posoco_checkout",',
-        '  "./_hawdb_checkout/bindings/moonbit",',
-        '  "./posoco-ext-hawdb-session",',
-    ]
-    lines = WORK.read_text(encoding="utf-8").splitlines()
-    if not lines or lines[0].strip() != "members = [":
-        raise SystemExit("Invalid moon.work")
-    for member in members:
-        if member not in lines:
-            lines.insert(1, member)
-    WORK.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    WORK.write_text("members = [\n" + "\n".join(members) + "\n]\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -9,11 +9,26 @@
 // already exists is never overwritten, so hand-written content (and the
 // upstream sync workstream re-running this generator over the tree) is safe.
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const project = join(import.meta.dirname, "..");
-const out = join(project, "src", "embedded_bundle.generated.mbt");
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const project = join(scriptDir, "..");
+
+function parseOutArg(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--out" && i + 1 < argv.length) {
+      return resolve(argv[i + 1]);
+    }
+    if (argv[i].startsWith("--out=")) {
+      return resolve(argv[i].slice("--out=".length));
+    }
+  }
+  return join(project, "src", "embedded_bundle.generated.mbt");
+}
+
+const out = parseOutArg(process.argv.slice(2));
 
 // Loaded through a dynamic import against the real project path so the sync
 // workstream's bundle probe (it stages a copy of this script in a scratch
@@ -344,6 +359,13 @@ lines.push("  ])");
 lines.push("}");
 
 writeFileSync(out, lines.join("\n") + "\n");
+try {
+  execFileSync("moonfmt", ["-w", out], { stdio: "ignore" });
+} catch (error) {
+  if (error?.code !== "ENOENT") {
+    throw error;
+  }
+}
 const resourceCount = skills.reduce((sum, skill) => sum + skill.resources.length, 0);
 const userOnly = skills.filter((skill) => skill.userInvokedOnly).length;
 console.log(
