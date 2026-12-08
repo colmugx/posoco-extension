@@ -12,5 +12,5 @@ description = "Transactional native HawDB SessionStore for Posoco"
 
 import {
   "colmugx/posoco@0.28.2",
-  "nowledge-co/hawdb@0.41.0",
+  "nowledge-co/hawdb@0.46.0",
 }
