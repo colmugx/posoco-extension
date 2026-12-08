@@ -51,9 +51,10 @@ async fn drain_error_body(
 ///|
 /// Classifies a non-2xx gateway status into a Posoco model error.
 /// 429 goes through the rate-limit kit (reset extraction stays structured).
-/// HTTP 408 and 5xx are transient gateway failures, scheduled by Posoco's
-/// rate-limit recovery actor. Authentication and request errors stay terminal.
-/// Bodies are counted, never quoted.
+/// HTTP 408 and 5xx are transient gateway failures (`ModelError::Transport`
+/// with `status=<code>`) so router/host transient retry handles them
+/// immediately instead of sleeping in the rate-limit guard. Authentication
+/// and request errors stay terminal. Bodies are counted, never quoted.
 fn classify_http_error(
   stage : String,
   code : Int32,
@@ -72,7 +73,11 @@ fn classify_http_error(
     )
   }
   if code == 408 || (code >= 500 && code <= 599) {
-    return Some(magpie_transient_error("http", "status_\{code}"))
+    return Some(
+      @posoco.ModelError::Transport(
+        "magpie HTTP error (stage=\{stage}, status=\{code}, body_chars=\{body_text.length()})",
+      ),
+    )
   }
   Some(
     @posoco.ModelError::Transport(

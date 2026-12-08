@@ -580,3 +580,62 @@ async test "transient retry gives up compact after the retry budget" {
   // 1 initial attempt + 10 retries, same budget as chat.
   assert_eq(inner.compact_calls.val, 11)
 }
+
+///|
+async test "transient retry retries 502 bad gateway and survives select_effort and replace_provider_slots" {
+  let err_502 = @posoco.ModelError::Transport(
+    "provider HTTP error (stage=chat_stream.http_status, status=502, body_bytes=0)",
+  )
+  let rebuilt_port = FakeModelPort(2, err_502)
+  let replaced_port = FakeModelPort(2, err_502)
+  let initial_port = FakeModelPort(0, err_502)
+  let slot_with = fn(port : FakeModelPort) -> ModelSlot {
+    ModelSlot(
+      id="acme/m1",
+      provider_id="acme",
+      model_id="m1",
+      label="M1",
+      port=port as &@posoco.ModelPort,
+      thinking_efforts=["low", "high"],
+      default_effort=Some("low"),
+      rebuild_on_effort=Some(fn(_effort) {
+        ModelSlot(
+          id="acme/m1",
+          provider_id="acme",
+          model_id="m1",
+          label="M1",
+          port=rebuilt_port as &@posoco.ModelPort,
+          thinking_efforts=["low", "high"],
+          default_effort=Some("high"),
+        )
+      }),
+    )
+  }
+  let catalog = ProviderModelCatalog(provider_id="acme", slots=[
+    slot_with(initial_port),
+  ])
+  let router = RouterModelPort::from_catalogs(
+    [catalog],
+    transient_retry=Some(zero_delay_policy()),
+  )
+  // 1. Switch effort: rebuilt slot must still retry 502 automatically.
+  router.select_effort("acme/m1", "high")
+  let _ = router.chat(
+    flaky_scope(),
+    [],
+    [],
+    flaky_options(),
+    @posoco.StreamMode::NoStream,
+  )
+  assert_eq(rebuilt_port.chat_calls.val, 3)
+  // 2. Live catalog reload: replaced slot must still retry 502 automatically.
+  router.replace_provider_slots("acme", [slot_with(replaced_port)])
+  let _ = router.chat(
+    flaky_scope(),
+    [],
+    [],
+    flaky_options(),
+    @posoco.StreamMode::NoStream,
+  )
+  assert_eq(replaced_port.chat_calls.val, 3)
+}

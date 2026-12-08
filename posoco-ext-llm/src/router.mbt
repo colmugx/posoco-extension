@@ -61,6 +61,9 @@ pub(all) struct RouterModelPort {
   /// Host task group for background lifecycle work, attached via
   /// `attach_background`. `None` keeps every lifecycle await inline.
   priv mut background_group : @async.TaskGroup?
+  /// Router-level transient retry policy preserved across all slot rebuilds
+  /// (effort changes, credential refreshes, and live model-catalog reloads).
+  priv transient_retry : TransientRetryPolicy?
 }
 
 ///|
@@ -91,6 +94,7 @@ pub fn RouterModelPort::RouterModelPort(
   api_key_store~ : &@oauth.ApiKeyStore? = None,
   auth_prompt~ : &@oauth.AuthPromptInteraction? = None,
   extra_quota_sources~ : Map[String, &@devkit.QuotaSource] = Map::from_array([]),
+  transient_retry~ : TransientRetryPolicy? = None,
 ) -> RouterModelPort raise @posoco.CompositionError {
   if slots.is_empty() {
     raise @posoco.CompositionError::ManifestSchemaError(
@@ -195,6 +199,7 @@ pub fn RouterModelPort::RouterModelPort(
     quota_failed_at: 0L,
     quota_shown: [],
     background_group: None,
+    transient_retry,
   }
   router.attach_events()
   router.publish_model_selection()
@@ -231,15 +236,10 @@ pub fn RouterModelPort::from_catalogs(
   let slots : Array[ModelSlot] = []
   for catalog in catalogs {
     for slot in catalog.slots() {
-      let slot = match transient_retry {
-        Some(policy) =>
-          { ..slot, port: transient_retry_port(inner=slot.port, policy~), }
-        None => slot
-      }
       slots.push(slot)
     }
   }
-  RouterModelPort(
+  let router = RouterModelPort(
     slots~,
     default_slot_id~,
     allow_missing_default~,
@@ -253,7 +253,34 @@ pub fn RouterModelPort::from_catalogs(
     api_key_store~,
     auth_prompt~,
     extra_quota_sources~,
+    transient_retry~,
   )
+  for id in router.slot_order {
+    if router.slots.get(id) is Some(slot) {
+      router.slots[id] = router.wrap_slot(slot)
+    }
+  }
+  router
+}
+
+///|
+/// Apply the router's transient-retry decorator to a freshly built or replaced
+/// slot so effort switches, login credential rebuilds, and live catalog reloads
+/// never drop 502/503/connection retry semantics.
+fn RouterModelPort::wrap_slot(
+  self : RouterModelPort,
+  slot : ModelSlot,
+) -> ModelSlot {
+  match self.transient_retry {
+    Some(policy) =>
+      {
+        ..slot,
+        port: transient_retry_port(inner=slot.port, policy~, get_events=fn() {
+          self.channel()
+        }),
+      }
+    None => slot
+  }
 }
 
 ///|
@@ -568,7 +595,7 @@ pub fn RouterModelPort::replace_provider_slots(
     }
   }
   for new_slot in slots {
-    self.slots[new_slot.id] = new_slot
+    self.slots[new_slot.id] = self.wrap_slot(new_slot)
   }
   self.slot_order.clear()
   self.slot_order.append(replaced_order)
@@ -722,7 +749,7 @@ async fn RouterModelPort::decision_slot_for_chat(
             probabilities[index] >= 0.6 =>
             match slot.rebuild_on_effort {
               Some(rebuild) =>
-                return Some(rebuild(slot.thinking_efforts[index]))
+                return Some(self.wrap_slot(rebuild(slot.thinking_efforts[index])))
               None => return None
             }
           _ => return None
