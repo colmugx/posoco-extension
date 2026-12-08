@@ -78,3 +78,39 @@ async test "quota registry registers, overwrites, and unregisters by id" {
   assert_true(quota_registry_lookup(id) is None)
   assert_true(quota_registry_lookup("quota-registry-never-registered") is None)
 }
+
+///|
+struct StaticCoreQuotaPort {
+  readings : Array[QuotaReading]
+}
+
+///|
+impl @posoco.QuotaPort for StaticCoreQuotaPort with fn read_quota(
+  self : StaticCoreQuotaPort,
+) -> Result[Array[QuotaReading], String] {
+  Ok(self.readings)
+}
+
+///|
+async test "quota_registry_register_port bridges @posoco.QuotaPort into QuotaSource" {
+  let id = "quota-port-bridge-wbtest"
+  quota_registry_unregister(id)
+  let reading : QuotaReading = {
+    window: "5h",
+    used_percent: Some(25.0),
+    amount: None,
+    available: Some(true),
+    reset_at_ms: Some(1_760_000_000_000L),
+    fetched_at_ms: 1_759_999_000_000L,
+  }
+  let port : &@posoco.QuotaPort = StaticCoreQuotaPort::{ readings: [reading] }
+  quota_registry_register_port(id, port)
+  guard quota_registry_lookup(id) is Some(stored) else {
+    fail("expected bridged QuotaPort source")
+  }
+  guard stored.read() is Ok([got]) else {
+    fail("expected one reading from bridged QuotaPort")
+  }
+  assert_eq(got, reading)
+  quota_registry_unregister(id)
+}
