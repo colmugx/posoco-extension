@@ -21,7 +21,7 @@ pub fn cached_provider_context_window(@json.Json?, String, metadata_provider_id?
 
 pub fn context_window_integer(@json.Json?) -> Int32?
 
-pub fn transient_retry_port(inner~ : &@port.ModelPort, policy~ : TransientRetryPolicy) -> &@port.ModelPort
+pub fn transient_retry_port(inner~ : &@port.ModelPort, policy~ : TransientRetryPolicy, get_events? : () -> @events.Events?) -> &@port.ModelPort
 
 // Errors
 
@@ -63,7 +63,7 @@ pub(all) struct RouterModelPort {
   extra_quota_sources : Map[String, &@devkit.QuotaSource]
   // private fields
 }
-pub fn RouterModelPort::RouterModelPort(slots~ : Array[@posoco-kit-provider.ModelSlot], default_slot_id? : String, allow_missing_default? : Bool, default_decision_slot_id? : String, allow_missing_decision_default? : Bool, events? : @events.Events?, model_metadata? : ModelMetadata?, provider_credential_store? : &@ext-oauth.ProviderCredentialStore?, cred_store? : &@ext-oauth.CredentialStore?, auth_interaction? : &@ext-oauth.AuthInteraction?, api_key_store? : &@ext-oauth.ApiKeyStore?, auth_prompt? : &@ext-oauth.AuthPromptInteraction?, extra_quota_sources? : Map[String, &@devkit.QuotaSource]) -> Self raise @error.CompositionError
+pub fn RouterModelPort::RouterModelPort(slots~ : Array[@posoco-kit-provider.ModelSlot], default_slot_id? : String, allow_missing_default? : Bool, default_decision_slot_id? : String, allow_missing_decision_default? : Bool, events? : @events.Events?, model_metadata? : ModelMetadata?, provider_credential_store? : &@ext-oauth.ProviderCredentialStore?, cred_store? : &@ext-oauth.CredentialStore?, auth_interaction? : &@ext-oauth.AuthInteraction?, api_key_store? : &@ext-oauth.ApiKeyStore?, auth_prompt? : &@ext-oauth.AuthPromptInteraction?, extra_quota_sources? : Map[String, &@devkit.QuotaSource], transient_retry? : TransientRetryPolicy?) -> Self raise @error.CompositionError
 pub fn RouterModelPort::active_decision_slot_id(Self) -> String
 pub fn RouterModelPort::active_effort(Self) -> String?
 pub fn RouterModelPort::active_selection(Self) -> @posoco-kit-model-management.ManagerSelection

@@ -1,10 +1,11 @@
 ///|
 /// Router-level transient-failure retry policy. Applied by
-/// `RouterModelPort::from_catalogs` to every ingested slot port so all
+/// `RouterModelPort` on every slot ingestion and rebuild path (from_catalogs,
+/// select_effort, login credential rebuild, live model refresh) so all
 /// providers inherit the same exception-retry semantics (connection-stage
-/// transport failures, sudden 5xx, mid-stream resets, truncated SSE) without
-/// per-provider wrappers. Rate-limit (429) verdicts never retry here — they
-/// belong to the rate-limit resume domain.
+/// transport failures, sudden 502/503/5xx, mid-stream resets, truncated SSE)
+/// without per-provider wrappers. Rate-limit (429) verdicts never retry here —
+/// they belong to the rate-limit resume domain.
 #derive(Debug)
 pub(all) struct TransientRetryPolicy {
   /// Retries granted after the first failure (total attempts = 1 + this).
@@ -79,14 +80,60 @@ fn exhausted_retries_error(
 struct TransientRetryModelPort {
   inner : &@posoco.ModelPort
   policy : TransientRetryPolicy
+  get_events : () -> @posoco.Events?
 }
 
 ///|
 pub fn transient_retry_port(
   inner~ : &@posoco.ModelPort,
   policy~ : TransientRetryPolicy,
+  get_events~ : () -> @posoco.Events? = fn() { None },
 ) -> &@posoco.ModelPort {
-  TransientRetryModelPort::{ inner, policy, }
+  TransientRetryModelPort::{ inner, policy, get_events, }
+}
+
+///|
+fn TransientRetryModelPort::publish_retry_status(
+  self : TransientRetryModelPort,
+  attempt : Int32,
+  delay_ms : Int32,
+) -> Unit {
+  match (self.get_events)() {
+    Some(events) => {
+      let secs = if delay_ms >= 1000 { delay_ms / 1000 } else { 1 }
+      ignore(
+        events.publish(
+          @kit_events.StatusChanged(
+            @kit_events.Register(
+              segment="retry",
+              label=None,
+              priority=50,
+              value=Some(
+                "retry \{attempt}/\{self.policy.max_retries} (\{secs}s)",
+              ),
+              color=Some("warning"),
+            ),
+          ),
+        ),
+      )
+    }
+    None => ()
+  }
+}
+
+///|
+fn TransientRetryModelPort::clear_retry_status(
+  self : TransientRetryModelPort,
+) -> Unit {
+  match (self.get_events)() {
+    Some(events) =>
+      ignore(
+        events.publish(
+          @kit_events.StatusChanged(@kit_events.Unregister(segment="retry")),
+        ),
+      )
+    None => ()
+  }
 }
 
 ///|
@@ -104,6 +151,7 @@ pub impl @posoco.ModelPort for TransientRetryModelPort with fn chat(
   stream : @posoco.StreamMode,
 ) -> @posoco.ModelCallResult raise @posoco.ModelError {
   let mut retries_used = 0
+  defer (if retries_used > 0 { self.clear_retry_status() })
   while true {
     let result = Ok(self.inner.chat(scope, messages, tools, options, stream)) catch {
       error => Err(error)
@@ -115,8 +163,10 @@ pub impl @posoco.ModelPort for TransientRetryModelPort with fn chat(
           if retries_used >= self.policy.max_retries {
             raise exhausted_retries_error(self.policy, error)
           }
-          @async.sleep(self.policy.delay_ms(retries_used))
+          let wait_ms = self.policy.delay_ms(retries_used)
           retries_used += 1
+          self.publish_retry_status(retries_used, wait_ms)
+          @async.sleep(wait_ms)
         } else {
           raise error
         }
@@ -137,6 +187,7 @@ pub impl @posoco.ModelPort for TransientRetryModelPort with fn compact(
   trigger : @posoco.CompactTrigger,
 ) -> @posoco.CompactResult raise @posoco.ModelError {
   let mut retries_used = 0
+  defer (if retries_used > 0 { self.clear_retry_status() })
   while true {
     let result = Ok(
       self.inner.compact(scope, messages, tools, options, trigger),
@@ -150,8 +201,10 @@ pub impl @posoco.ModelPort for TransientRetryModelPort with fn compact(
           if retries_used >= self.policy.max_retries {
             raise exhausted_retries_error(self.policy, error)
           }
-          @async.sleep(self.policy.delay_ms(retries_used))
+          let wait_ms = self.policy.delay_ms(retries_used)
           retries_used += 1
+          self.publish_retry_status(retries_used, wait_ms)
+          @async.sleep(wait_ms)
         } else {
           raise error
         }
