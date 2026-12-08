@@ -195,3 +195,23 @@ test "status marker parsing tolerates malformed trailing text" {
   assert_false(transient_status("status=51x"))
   assert_false(transient_status("no marker here"))
 }
+
+///|
+test "extract_http_status and is_transient_model_error handle 502/503 across status formats" {
+  let retryable = [
+    "gateway HTTP error (stage=chat.http_status, status=502, body_bytes=0)", "gateway HTTP error (stage=chat.http_status, status=503, body_bytes=0)",
+    "magpie transient failure (stage=http, category=status_502)", "magpie transient failure (stage=http, category=status_503)",
+    "upstream HTTP status: 502 bad gateway", "upstream HTTP 503 service unavailable",
+    "proxy error status: 504 gateway timeout",
+  ]
+  for msg in retryable {
+    assert_true(is_transient_model_error(@posoco.ModelError::Transport(msg)))
+  }
+  let non_retryable = [
+    "upstream HTTP status: 401 unauthorized", "upstream HTTP 403 forbidden", "proxy error status_429 too many requests",
+    "proxy error status: 400 bad request",
+  ]
+  for msg in non_retryable {
+    assert_false(is_transient_model_error(@posoco.ModelError::Transport(msg)))
+  }
+}
