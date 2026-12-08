@@ -190,7 +190,7 @@ pub fn RouterModelPort::select_effort(
     )
   }
   match slot.rebuild_on_effort {
-    Some(rebuild) => self.slots[slot_id] = rebuild(effort)
+    Some(rebuild) => self.slots[slot_id] = self.wrap_slot(rebuild(effort))
     None =>
       raise @posoco.CommandError::ExecutionFailed(
         "model slot does not expose an effort selector: " + slot_id,

@@ -222,7 +222,7 @@ fn RouterModelPort::rebuild_oauth_slots(
   }
   for pair in replacements {
     let (id, replacement) = pair
-    self.slots[id] = replacement
+    self.slots[id] = self.wrap_slot(replacement)
   }
   replacements.length()
 }
@@ -252,7 +252,7 @@ fn RouterModelPort::rebuild_api_key_slots(
   }
   for pair in replacements {
     let (id, replacement) = pair
-    self.slots[id] = replacement
+    self.slots[id] = self.wrap_slot(replacement)
   }
   replacements.length()
 }
