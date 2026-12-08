@@ -10,9 +10,17 @@ on:
       - 'posoco-ext-session-bridge/go/**'
       - '.github/workflows/session-bridge-go.yml'
 
+concurrency:
+  group: session-bridge-go-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   go:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

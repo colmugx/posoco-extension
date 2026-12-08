@@ -3,6 +3,13 @@ name: posoco-extension ci
 on:
   pull_request:
 
+concurrency:
+  group: pr-moon-check-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   checks:
     runs-on: ubuntu-latest
