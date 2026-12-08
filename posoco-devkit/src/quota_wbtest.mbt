@@ -103,7 +103,7 @@ async test "quota_registry_register_port bridges @posoco.QuotaPort into QuotaSou
     reset_at_ms: Some(1_760_000_000_000L),
     fetched_at_ms: 1_759_999_000_000L,
   }
-  let port : &@posoco.QuotaPort = StaticCoreQuotaPort::{ readings: [reading] }
+  let port : &@posoco.QuotaPort = StaticCoreQuotaPort::{ readings: [reading], }
   quota_registry_register_port(id, port)
   guard quota_registry_lookup(id) is Some(stored) else {
     fail("expected bridged QuotaPort source")

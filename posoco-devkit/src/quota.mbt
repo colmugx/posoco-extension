@@ -22,9 +22,10 @@ priv struct QuotaPortAdapter {
 }
 
 ///|
-impl QuotaSource for QuotaPortAdapter with fn read(
-  self : QuotaPortAdapter,
-) -> Result[Array[QuotaReading], String] {
+impl QuotaSource for QuotaPortAdapter with fn read(self : QuotaPortAdapter) -> Result[
+  Array[QuotaReading],
+  String,
+] {
   self.port.read_quota()
 }
 

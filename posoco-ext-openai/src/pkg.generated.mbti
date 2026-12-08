@@ -25,7 +25,7 @@ pub async fn fetch_codex_models(String, String, String, client_version? : String
 
 pub async fn fetch_codex_models_with_transport(&OpenAIModelsHttpTransport, String, String, String, String) -> Array[CodexModelInfo] raise @error.ModelError
 
-pub async fn fetch_codex_usage_with_transport(&OpenAIModelsHttpTransport, String, String, String, now_ms? : () -> Int64) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn fetch_codex_usage_with_transport(&OpenAIModelsHttpTransport, String, String, String, now_ms? : () -> Int64) -> Result[Array[@port.QuotaReading], String]
 
 pub async fn fetch_models(String, String) -> Array[String] raise @error.ModelError
 
@@ -39,9 +39,9 @@ pub fn openai_codex_models_client_version() -> String
 
 pub fn parse_codex_models(@json.Json) -> Array[CodexModelInfo] raise @error.ModelError
 
-pub fn parse_codex_quota_headers(Map[@http.CaseInsensitiveString, String], fetched_at_ms~ : Int64) -> Array[@devkit.QuotaReading]
+pub fn parse_codex_quota_headers(Map[@http.CaseInsensitiveString, String], fetched_at_ms~ : Int64) -> Array[@port.QuotaReading]
 
-pub fn parse_codex_usage(@json.Json, fetched_at_ms~ : Int64) -> Result[Array[@devkit.QuotaReading], String]
+pub fn parse_codex_usage(@json.Json, fetched_at_ms~ : Int64) -> Result[Array[@port.QuotaReading], String]
 
 pub fn parse_intelligence_metrics(String) -> Result[Array[@devkit.MetricsPoint], String]
 
@@ -77,7 +77,7 @@ pub struct CodexQuotaStatus {
   tracker : CodexQuotaTracker
   events : @events.Events?
   mut attached : Bool
-  mut last : Array[@devkit.QuotaReading]
+  mut last : Array[@port.QuotaReading]
   // private fields
 }
 pub fn CodexQuotaStatus::CodexQuotaStatus(events? : @events.Events?, tracker? : CodexQuotaTracker?) -> Self
@@ -92,15 +92,15 @@ pub impl @port.Lifecycle for CodexQuotaStatus
 pub impl @port.Observer for CodexQuotaStatus
 
 pub(all) struct CodexQuotaTracker {
-  mut latest : Array[@devkit.QuotaReading]?
+  mut latest : Array[@port.QuotaReading]?
   now_ms : () -> Int64
   // private fields
 }
 pub fn CodexQuotaTracker::CodexQuotaTracker(now_ms? : () -> Int64) -> Self
 pub fn CodexQuotaTracker::capture(Self, Map[@http.CaseInsensitiveString, String]) -> Unit
-pub fn CodexQuotaTracker::capture_readings(Self, Array[@devkit.QuotaReading]) -> Unit
-pub async fn CodexQuotaTracker::read(Self) -> Result[Array[@devkit.QuotaReading], String]
-pub fn CodexQuotaTracker::snapshots(Self) -> Array[@devkit.QuotaReading]
+pub fn CodexQuotaTracker::capture_readings(Self, Array[@port.QuotaReading]) -> Unit
+pub async fn CodexQuotaTracker::read(Self) -> Result[Array[@port.QuotaReading], String]
+pub fn CodexQuotaTracker::snapshots(Self) -> Array[@port.QuotaReading]
 pub impl @devkit.QuotaSource for CodexQuotaTracker
 
 pub(all) struct CodexReasoningLevel {
@@ -117,7 +117,7 @@ pub(all) struct CodexUsageQuotaSource {
   now_ms : () -> Int64
 }
 pub fn CodexUsageQuotaSource::CodexUsageQuotaSource(transport? : &OpenAIModelsHttpTransport?, api_base? : String, access_token~ : String, account_id~ : String, tracker? : CodexQuotaTracker?, now_ms? : () -> Int64) -> Self
-pub async fn CodexUsageQuotaSource::read(Self) -> Result[Array[@devkit.QuotaReading], String]
+pub async fn CodexUsageQuotaSource::read(Self) -> Result[Array[@port.QuotaReading], String]
 pub impl @devkit.QuotaSource for CodexUsageQuotaSource
 
 pub(all) struct DefaultOpenAIModelsHttpTransport {
