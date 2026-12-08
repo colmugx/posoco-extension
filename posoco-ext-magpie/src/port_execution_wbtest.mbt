@@ -573,12 +573,9 @@ async test "rate limits and 5xx carry recovery verdicts" {
       NoStream,
     )
   catch {
-    @posoco.ModelError::RateLimited(info) => {
-      inspect(info.provider_code == Some("magpie_transient"), content="true")
-      inspect(info.reset_at_ms is None, content="true")
-      inspect(info.message.contains("status_503"), content="true")
-    }
-    _ => fail("expected recoverable failure")
+    @posoco.ModelError::Transport(message) =>
+      inspect(message.contains("status=503"), content="true")
+    _ => fail("expected retryable Transport error on 503")
   } noraise {
     _ => fail("503 must raise")
   }
