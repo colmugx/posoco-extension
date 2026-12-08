@@ -15,6 +15,6 @@ description = "Posoco DeepSeek kit — the client-side half of DeepSeek's servin
 source = "src"
 
 import {
-  "colmugx/posoco@0.28.1",
+  "colmugx/posoco@0.28.2",
   "posoco/devkit@0.4.1",
 }
