@@ -513,18 +513,10 @@ async test "store_roundtrips_manifests_across_levels" {
 ///|
 async test "store_write_replaces_same_level_and_id" {
   let store = InMemoryProfileStore::InMemoryProfileStore()
-  let first = ProfileManifest(
-    id="web",
-    name="Web",
-    description="d",
-    exts=[],
-  )
-  let second = ProfileManifest(
-    id="web",
-    name="Web v2",
-    description="d2",
-    exts=["webfetch"],
-  )
+  let first = ProfileManifest(id="web", name="Web", description="d", exts=[])
+  let second = ProfileManifest(id="web", name="Web v2", description="d2", exts=[
+    "webfetch",
+  ])
   let _ = store.write("user", first)
   let _ = store.write("user", second)
   match store.read_all() {

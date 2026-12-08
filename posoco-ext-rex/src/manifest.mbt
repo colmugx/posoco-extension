@@ -10,9 +10,7 @@ pub impl @posoco.Extension for RexReporter with fn extension_id(
 /// `state=clear` on Agent shutdown), and one SystemPromptContributor (to
 /// surface the current `REX_BLOCK` identity and Rex CLI orchestration
 /// guidance).
-pub impl @posoco.Extension for RexReporter with fn manifest(
-  self,
-) -> @posoco.ExtensionManifest {
+pub impl @posoco.Extension for RexReporter with fn manifest(self) -> @posoco.ExtensionManifest {
   @posoco.ExtensionManifest(
     id="posoco_ext_rex",
     observers=[self],

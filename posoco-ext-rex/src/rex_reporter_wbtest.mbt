@@ -71,17 +71,11 @@ test "observer maps user requests onto blocked with kind and base64 msg, then ba
   )
   reporter.on_event(
     None,
-    @posoco.TurnEvent::UserRequestStarted(
-      kind="secret",
-      prompt="Enter API key",
-    ),
+    @posoco.TurnEvent::UserRequestStarted(kind="secret", prompt="Enter API key"),
   )
   reporter.on_event(
     None,
-    @posoco.TurnEvent::UserRequestStarted(
-      kind="select",
-      prompt="Which branch?",
-    ),
+    @posoco.TurnEvent::UserRequestStarted(kind="select", prompt="Which branch?"),
   )
   assert_eq(frames.length(), 4)
   assert_eq(

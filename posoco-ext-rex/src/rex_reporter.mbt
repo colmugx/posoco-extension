@@ -83,11 +83,7 @@ fn RexReporter::from_config(
 /// must be present and non-empty. `REX_SERVER` is optional metadata;
 /// `REX_BIN_PATH` defaults to `"rex"` when absent or blank.
 #cfg(any(target="native", target="js"))
-fn rex_gate(
-  block : String?,
-  server : String?,
-  bin : String?,
-) -> RexConfig? {
+fn rex_gate(block : String?, server : String?, bin : String?) -> RexConfig? {
   match block {
     Some(raw_block) => {
       let block = raw_block.trim().to_owned()
@@ -177,11 +173,10 @@ pub fn sanitize_status_message(text : String) -> String {
 pub fn base64_encode_utf8(text : String) -> String {
   let bytes = @utf8.encode(text)
   let alphabet : FixedArray[Char] = [
-    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O',
-    'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd',
-    'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's',
-    't', 'u', 'v', 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7',
-    '8', '9', '+', '/',
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P',
+    'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd', 'e', 'f',
+    'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v',
+    'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '/',
   ]
   let out : Array[Char] = []
   let len = bytes.length()
@@ -217,7 +212,10 @@ pub fn base64_encode_utf8(text : String) -> String {
 ///|
 /// Format an OSC 7501 Program Status Protocol escape sequence:
 /// `ESC ] 7501 ; state=<state>[:app=<app>][:kind=<kind>][:msg=<base64>] ESC \`
-pub fn format_osc7501(state : RexProgramState, app~ : String = "cetas") -> String {
+pub fn format_osc7501(
+  state : RexProgramState,
+  app~ : String = "cetas",
+) -> String {
   match state {
     Clear => "\u{1b}]7501;state=clear\u{1b}\\"
     _ => {

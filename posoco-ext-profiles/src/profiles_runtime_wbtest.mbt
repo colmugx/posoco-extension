@@ -756,12 +756,7 @@ test "menu_truncates_long_descriptions" {
   for _i in 0..<200 {
     long = long + "x"
   }
-  let manifest = ProfileManifest(
-    id="long",
-    name="Long",
-    description=long,
-    exts=[],
-  )
+  let manifest = ProfileManifest(id="long", name="Long", description=long, exts=[])
   let profiles = Profiles::build(
     manifests=[manifest],
     defer_set=[],

@@ -85,12 +85,7 @@ fn dedupe_strings(items : Array[String]) -> Array[String] {
 ///|
 fn normalize_optional_text(value : String?) -> String? {
   match value {
-    Some(text) =>
-      if text.trim().is_empty() {
-        None
-      } else {
-        Some(text)
-      }
+    Some(text) => if text.trim().is_empty() { None } else { Some(text) }
     None => None
   }
 }
@@ -284,8 +279,7 @@ pub fn ProfileManifest::to_json(self : ProfileManifest) -> Json {
     _ => ()
   }
   match self.category {
-    Some(c) if !c.trim().is_empty() =>
-      pairs.push(("category", Json::string(c)))
+    Some(c) if !c.trim().is_empty() => pairs.push(("category", Json::string(c)))
     _ => ()
   }
   if self.user_invoked_only {

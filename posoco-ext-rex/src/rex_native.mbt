@@ -9,7 +9,12 @@ extern "C" fn ffi_write_stderr(buf : Bytes, len : Int32) -> Int32 = "rex_ffi_wri
 ///|
 fn rex_write_stderr(sequence : String) -> Unit {
   let bytes = @utf8.encode(sequence)
-  ignore(ffi_write_stderr(bytes, bytes.length().reinterpret_as_uint().reinterpret_as_int()))
+  ignore(
+    ffi_write_stderr(
+      bytes,
+      bytes.length().reinterpret_as_uint().reinterpret_as_int(),
+    ),
+  )
 }
 
 ///|
