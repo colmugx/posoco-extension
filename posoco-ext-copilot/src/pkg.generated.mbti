@@ -1,0 +1,103 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-copilot"
+
+import {
+  "colmugx/posoco-ext-custom",
+  "colmugx/posoco-kit-provider",
+  "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
+  "colmugx/posoco/port",
+  "colmugx/posoco/types",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "posoco/devkit",
+  "posoco/ext-oauth",
+}
+
+// Values
+pub async fn fetch_copilot_usage(String, transport? : &@ext-oauth.OAuthHttpTransport, now_ms? : () -> Int64) -> Result[CopilotUsage, String]
+
+pub fn parse_copilot_usage(@json.Json, fetched_at_ms~ : Int64) -> Result[CopilotUsage, String]
+
+pub fn resolve_copilot_wire(String, @posoco-ext-custom.CustomProtocol, String, overrides? : Map[String, String]) -> (@posoco-ext-custom.CustomProtocol, String)
+
+// Errors
+
+// Types and methods
+pub(all) struct CopilotOAuth {
+  client_id : String
+  transport : &@ext-oauth.OAuthHttpTransport
+}
+pub fn CopilotOAuth::CopilotOAuth(String, transport~ : &@ext-oauth.OAuthHttpTransport) -> Self
+pub async fn CopilotOAuth::login(Self, &@ext-oauth.AuthInteraction) -> @ext-oauth.Credential raise @ext-oauth.OAuthError
+pub fn CopilotOAuth::provider_id(Self) -> String
+pub async fn CopilotOAuth::refresh(Self, @ext-oauth.Credential) -> @ext-oauth.Credential raise @ext-oauth.OAuthError
+pub fn CopilotOAuth::to_auth(Self, @ext-oauth.Credential) -> @ext-oauth.AuthHeader
+pub impl @ext-oauth.OAuthProvider for CopilotOAuth
+
+pub(all) struct CopilotProvider {
+  oauth : CopilotOAuth
+  ctx : @devkit.ExtContext
+}
+pub fn CopilotProvider::CopilotProvider(String, transport? : &@ext-oauth.OAuthHttpTransport, ctx? : @devkit.ExtContext) -> Self
+pub fn CopilotProvider::build(Self, @posoco-kit-provider.ProviderConfigSource) -> @posoco-kit-provider.ProviderBuildResult raise @error.CompositionError
+pub fn CopilotProvider::credential_id(Self) -> String
+pub async fn CopilotProvider::login(Self, &@ext-oauth.AuthInteraction) -> @ext-oauth.Credential raise @ext-oauth.OAuthError
+pub fn CopilotProvider::provider_id(Self) -> String
+pub async fn CopilotProvider::refresh(Self, @posoco-kit-provider.ProviderConfigSource) -> @posoco-kit-provider.ProviderBuildResult raise @error.CompositionError
+pub impl @posoco-kit-provider.OAuthFactory for CopilotProvider
+pub impl @posoco-kit-provider.ProviderFactory for CopilotProvider
+pub impl @posoco-kit-provider.RefreshableProviderFactory for CopilotProvider
+
+pub(all) struct CopilotQuotaSource {
+  access_token : String
+  transport : &@ext-oauth.OAuthHttpTransport
+  now_ms : () -> Int64
+}
+pub fn CopilotQuotaSource::CopilotQuotaSource(access_token~ : String, transport? : &@ext-oauth.OAuthHttpTransport, now_ms? : () -> Int64) -> Self
+pub async fn CopilotQuotaSource::read(Self) -> Result[Array[@port.QuotaReading], String]
+pub async fn CopilotQuotaSource::read_quota(Self) -> Result[Array[@port.QuotaReading], String]
+pub impl @port.QuotaPort for CopilotQuotaSource
+pub impl @devkit.QuotaSource for CopilotQuotaSource
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CopilotQuotaWindow {
+  used_percent : Double
+  remaining : Int32?
+  entitlement : Int32?
+  unlimited : Bool
+  overage_permitted : Bool
+  reset_at_ms : Int64?
+  rate_limited : Bool
+}
+pub fn CopilotQuotaWindow::equal(Self, Self) -> Bool
+pub fn CopilotQuotaWindow::not_equal(Self, Self) -> Bool
+pub fn CopilotQuotaWindow::to_repr(Self) -> @debug.Repr
+
+pub(all) struct CopilotRateLimitModelPort {
+  inner : &@port.ModelPort
+  access_token : String
+  transport : &@ext-oauth.OAuthHttpTransport
+  now_ms : () -> Int64
+}
+pub fn CopilotRateLimitModelPort::CopilotRateLimitModelPort(inner~ : &@port.ModelPort, access_token~ : String, transport? : &@ext-oauth.OAuthHttpTransport, now_ms? : () -> Int64) -> Self
+pub async fn CopilotRateLimitModelPort::chat(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @types.StreamMode) -> @kernel.ModelCallResult raise @error.ModelError
+pub async fn CopilotRateLimitModelPort::compact(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @kernel.CompactTrigger) -> @kernel.CompactResult raise @error.ModelError
+pub fn CopilotRateLimitModelPort::provider_config(Self) -> @port.ProviderConfig
+pub impl @port.ModelPort for CopilotRateLimitModelPort
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CopilotUsage {
+  premium_interactions : CopilotQuotaWindow?
+  chat : CopilotQuotaWindow?
+  completions : CopilotQuotaWindow?
+  reset_at_ms : Int64?
+  fetched_at_ms : Int64
+}
+pub fn CopilotUsage::equal(Self, Self) -> Bool
+pub fn CopilotUsage::not_equal(Self, Self) -> Bool
+pub fn CopilotUsage::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

@@ -22,7 +22,9 @@ let copilot_provider_id : String = "github-copilot"
 let copilot_user_url : String = "https://api.github.com/copilot_internal/user"
 
 ///|
-fn copilot_json_object(body : String) -> Map[String, Json] raise @oauth.OAuthError {
+fn copilot_json_object(
+  body : String,
+) -> Map[String, Json] raise @oauth.OAuthError {
   let value = @json.parse(body) catch {
     _ => raise @oauth.OAuthError::ParseError("invalid Copilot OAuth JSON")
   }
@@ -41,7 +43,10 @@ fn copilot_string(value : Json?) -> String? {
 }
 
 ///|
-fn copilot_required_string(fields : Map[String, Json], key : String) -> String raise @oauth.OAuthError {
+fn copilot_required_string(
+  fields : Map[String, Json],
+  key : String,
+) -> String raise @oauth.OAuthError {
   match copilot_string(fields.get(key)) {
     Some(value) => value
     None => raise @oauth.OAuthError::ParseError("missing OAuth field: " + key)
@@ -64,7 +69,11 @@ fn copilot_positive_int(value : Json?) -> Int32? {
         return None
       }
       let i = n.to_int()
-      if i.to_double() == n { Some(i) } else { None }
+      if i.to_double() == n {
+        Some(i)
+      } else {
+        None
+      }
     }
     _ => None
   }
@@ -108,7 +117,9 @@ fn copilot_user_credential(
     raise @oauth.OAuthError::InvalidGrant
   }
   if !copilot_is_true(fields.get("chat_enabled")) {
-    raise @oauth.OAuthError::HttpError("GitHub did not confirm Copilot chat entitlement for this account/application")
+    raise @oauth.OAuthError::HttpError(
+      "GitHub did not confirm Copilot chat entitlement for this account/application",
+    )
   }
   let endpoints = match fields.get("endpoints") {
     Some(Json::Object(value)) => value
@@ -119,7 +130,10 @@ fn copilot_user_credential(
     Some(Json::String(value)) =>
       match copilot_api_origin(value) {
         Some(value) => value
-        None => raise @oauth.OAuthError::ParseError("untrusted Copilot inference origin")
+        None =>
+          raise @oauth.OAuthError::ParseError(
+            "untrusted Copilot inference origin",
+          )
       }
     _ => raise @oauth.OAuthError::ParseError("invalid Copilot inference origin")
   }
@@ -173,20 +187,26 @@ async fn CopilotOAuth::authorize_account(
   if response.status == 403 || response.status == 404 {
     raise @oauth.OAuthError::HttpError(
       "Copilot inference access unavailable for this account/application (HTTP " +
-      response.status.to_string() + "); check subscription, organization policy and Posoco application access",
+      response.status.to_string() +
+      "); check subscription, organization policy and Posoco application access",
     )
   }
   if response.status < 200 || response.status >= 300 {
-    raise @oauth.OAuthError::HttpError("Copilot entitlement HTTP status=" + response.status.to_string())
+    raise @oauth.OAuthError::HttpError(
+      "Copilot entitlement HTTP status=" + response.status.to_string(),
+    )
   }
   let credential = copilot_user_credential(
-    copilot_json_object(response.body), github_token,
+    copilot_json_object(response.body),
+    github_token,
   )
   self.with_account_catalog(credential)
 }
 
 ///|
-pub impl @oauth.OAuthProvider for CopilotOAuth with fn provider_id(_self : CopilotOAuth) -> String {
+pub impl @oauth.OAuthProvider for CopilotOAuth with fn provider_id(
+  _self : CopilotOAuth,
+) -> String {
   copilot_provider_id
 }
 
@@ -196,22 +216,31 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn login(
   interaction : &@oauth.AuthInteraction,
 ) -> @oauth.Credential raise @oauth.OAuthError {
   if self.client_id.trim().length() == 0 {
-    raise @oauth.OAuthError::ParseError("Posoco GitHub OAuth client id is required")
+    raise @oauth.OAuthError::ParseError(
+      "Posoco GitHub OAuth client id is required",
+    )
   }
   if interaction.is_cancelled() {
     raise @oauth.OAuthError::Cancelled
   }
   let client = "client_id=" + @oauth.oauth_form_url_encode(self.client_id)
-  let start = self.post_form("https://github.com/login/device/code", client + "&scope=read%3Auser")
+  let start = self.post_form(
+    "https://github.com/login/device/code",
+    client + "&scope=read%3Auser",
+  )
   if start.status < 200 || start.status >= 300 {
-    raise @oauth.OAuthError::HttpError("GitHub device authorization HTTP status=" + start.status.to_string())
+    raise @oauth.OAuthError::HttpError(
+      "GitHub device authorization HTTP status=" + start.status.to_string(),
+    )
   }
   let fields = copilot_json_object(start.body)
   let device = copilot_required_string(fields, "device_code")
   let code = copilot_required_string(fields, "user_code")
   let verification = copilot_required_string(fields, "verification_uri")
   if verification != "https://github.com/login/device" {
-    raise @oauth.OAuthError::ParseError("unexpected GitHub device verification URL")
+    raise @oauth.OAuthError::ParseError(
+      "unexpected GitHub device verification URL",
+    )
   }
   let expires = match copilot_positive_int(fields.get("expires_in")) {
     Some(value) if value <= 1800 => value
@@ -239,11 +268,18 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn login(
     }
     let response = self.post_form(
       "https://github.com/login/oauth/access_token",
-      client + "&device_code=" + @oauth.oauth_form_url_encode(device) +
-      "&grant_type=" + @oauth.oauth_form_url_encode("urn:ietf:params:oauth:grant-type:device_code"),
+      client +
+      "&device_code=" +
+      @oauth.oauth_form_url_encode(device) +
+      "&grant_type=" +
+      @oauth.oauth_form_url_encode(
+        "urn:ietf:params:oauth:grant-type:device_code",
+      ),
     )
     if response.status >= 500 || response.status == 429 {
-      raise @oauth.OAuthError::HttpError("GitHub OAuth polling HTTP status=" + response.status.to_string())
+      raise @oauth.OAuthError::HttpError(
+        "GitHub OAuth polling HTTP status=" + response.status.to_string(),
+      )
     }
     let payload = copilot_json_object(response.body)
     match copilot_string(payload.get("error")) {
@@ -260,7 +296,9 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn login(
       Some(_) => raise @oauth.OAuthError::InvalidGrant
       None => {
         if response.status < 200 || response.status >= 300 {
-          raise @oauth.OAuthError::HttpError("GitHub OAuth polling HTTP status=" + response.status.to_string())
+          raise @oauth.OAuthError::HttpError(
+            "GitHub OAuth polling HTTP status=" + response.status.to_string(),
+          )
         }
         if interaction.is_cancelled() {
           raise @oauth.OAuthError::Cancelled
@@ -270,10 +308,15 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn login(
         }
         // OAuth App grants need not include refresh_token or expires_in.
         // GitHub App rotating user grants require a separate implementation.
-        if payload.get("refresh_token") is Some(_) || payload.get("expires_in") is Some(_) {
-          raise @oauth.OAuthError::ParseError("rotating GitHub App grants are not supported yet")
+        if payload.get("refresh_token") is Some(_) ||
+          payload.get("expires_in") is Some(_) {
+          raise @oauth.OAuthError::ParseError(
+            "rotating GitHub App grants are not supported yet",
+          )
         }
-        return self.authorize_account(copilot_required_string(payload, "access_token"))
+        return self.authorize_account(
+          copilot_required_string(payload, "access_token"),
+        )
       }
     }
   }
@@ -300,4 +343,9 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn to_auth(
 }
 
 ///|
-pub extend CopilotOAuth with @oauth.OAuthProvider::{provider_id, login, refresh, to_auth}
+pub extend CopilotOAuth with @oauth.OAuthProvider::{
+  provider_id,
+  login,
+  refresh,
+  to_auth,
+}
