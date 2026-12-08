@@ -10,9 +10,17 @@ on:
       - 'posoco-ext-session-bridge/ts/**'
       - '.github/workflows/session-bridge-bun.yml'
 
+concurrency:
+  group: session-bridge-bun-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

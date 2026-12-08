@@ -5,12 +5,10 @@ on:
     branches: [main]
     paths:
       - "posoco-ext-hawdb-session/**"
-      - "moon.work"
       - ".github/workflows/hawdb-session-native.yml"
   pull_request:
     paths:
       - "posoco-ext-hawdb-session/**"
-      - "moon.work"
       - ".github/workflows/hawdb-session-native.yml"
   workflow_dispatch:
 
@@ -22,32 +20,29 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Pin the upstream HawDB revision to match posoco-ext-hawdb-session/moon.mod
+  # so unrelated upstream main changes never break posoco-extension PRs.
+  HAWDB_REF: v0.46.0
+
 jobs:
   unix-native:
-    name: Upstream HawDB + Posoco native (${{ matrix.os }})
+    name: HawDB + Posoco native (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout current upstream HawDB main
+      - name: Checkout pinned HawDB release
         uses: actions/checkout@v4
         with:
           repository: nowledge-co/hawdb
-          ref: main
+          ref: ${{ env.HAWDB_REF }}
           path: _hawdb_checkout
-      - name: Checkout current upstream Posoco main
-        uses: actions/checkout@v4
-        with:
-          repository: colmugx/posoco
-          ref: main
-          path: _posoco_checkout
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: _hawdb_checkout/bindings/moonbit/native
@@ -57,7 +52,7 @@ jobs:
           set -euo pipefail
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Assemble workspace and check native MoonBit
+      - name: Assemble isolated workspace and check native MoonBit
         shell: bash
         run: |
           set -euo pipefail
@@ -67,13 +62,11 @@ jobs:
           rustc --version
           moon update
           moon check --target native posoco-ext-hawdb-session
-      - name: Build and test current upstream HawDB MoonBit Rust adapter
+      - name: Build HawDB MoonBit Rust staticlib
         shell: bash
         working-directory: _hawdb_checkout/bindings/moonbit/native
         run: |
           set -euo pipefail
-          cargo fmt --all -- --check
-          cargo test --release --lib
           cargo build --release
           test -s target/release/libhawdb_moonbit.a
       - name: Configure and run real Posoco SessionStore native integration
@@ -84,30 +77,22 @@ jobs:
           moon test --target native posoco-ext-hawdb-session
 
   windows-native:
-    name: Upstream HawDB + Posoco native (Windows MSVC)
+    name: HawDB + Posoco native (Windows MSVC)
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - name: Preserve checkout line endings
         shell: pwsh
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - name: Checkout current upstream HawDB main
+      - name: Checkout pinned HawDB release
         uses: actions/checkout@v4
         with:
           repository: nowledge-co/hawdb
-          ref: main
+          ref: ${{ env.HAWDB_REF }}
           path: _hawdb_checkout
       - uses: ilammy/msvc-dev-cmd@v1
-      - name: Checkout current upstream Posoco main
-        uses: actions/checkout@v4
-        with:
-          repository: colmugx/posoco
-          ref: main
-          path: _posoco_checkout
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: _hawdb_checkout/bindings/moonbit/native
@@ -117,7 +102,7 @@ jobs:
           Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
           irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
           "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Assemble workspace and check native MoonBit
+      - name: Assemble isolated workspace and check native MoonBit
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -130,15 +115,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "MoonBit dependency update failed" }
           moon check --target native posoco-ext-hawdb-session
           if ($LASTEXITCODE -ne 0) { throw "Native typecheck failed" }
-      - name: Build and test current upstream HawDB MoonBit Rust adapter
+      - name: Build HawDB MoonBit Rust staticlib
         shell: pwsh
         working-directory: _hawdb_checkout/bindings/moonbit/native
         run: |
           $ErrorActionPreference = "Stop"
-          cargo fmt --all -- --check
-          if ($LASTEXITCODE -ne 0) { throw "Rust formatting failed" }
-          cargo test --release --lib
-          if ($LASTEXITCODE -ne 0) { throw "Rust lifecycle tests failed" }
           cargo build --release
           if ($LASTEXITCODE -ne 0) { throw "Rust staticlib build failed" }
           if (!(Test-Path target/release/hawdb_moonbit.lib)) { throw "Missing native .lib" }

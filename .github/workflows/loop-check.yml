@@ -12,6 +12,13 @@ on:
       - 'moon.work'
       - '.github/workflows/loop-check.yml'
 
+concurrency:
+  group: loop-check-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   loop-check:
     runs-on: ubuntu-latest
