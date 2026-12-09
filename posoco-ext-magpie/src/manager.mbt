@@ -151,6 +151,7 @@ fn copy_entry(entry : MagpieCatalogEntry) -> MagpieCatalogEntry {
       max_input_tokens: meta.max_input_tokens,
       max_output_tokens: meta.max_output_tokens,
       modalities_input: meta.modalities_input.map(fn(names) { names.copy() }),
+      modalities_output: meta.modalities_output.map(fn(names) { names.copy() }),
       reasoning_declared: meta.reasoning_declared,
       reasoning_levels: meta.reasoning_levels.map(fn(levels) { levels.copy() }),
       native_endpoints: meta.native_endpoints.map(fn(endpoints) {

@@ -1,0 +1,50 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-image-gen"
+
+import {
+  "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
+  "colmugx/posoco/port",
+}
+
+// Values
+pub const EXTENSION_ID : String = "posoco_ext_image_gen"
+
+// Errors
+
+// Types and methods
+pub(all) struct GeneratedImage {
+  media_type : String
+  b64_data : String
+  revised_prompt : String?
+}
+
+pub struct ImageGenExtension {
+  backend : &ImageGenBackend
+}
+pub async fn ImageGenExtension::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
+pub fn ImageGenExtension::extension_id(Self) -> String
+pub fn ImageGenExtension::list_tools(Self) -> Array[@kernel.ToolDef]
+pub fn ImageGenExtension::manifest(Self) -> @port.ExtensionManifest
+pub fn ImageGenExtension::new(&ImageGenBackend) -> Self
+pub impl @port.Extension for ImageGenExtension
+pub impl @port.ToolProvider for ImageGenExtension
+
+pub(all) struct ImageGenRequest {
+  prompt : String
+  model : String?
+  size : String?
+  quality : String?
+  background : String?
+  n : Int32?
+  output_format : String?
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait ImageGenBackend {
+  fn backend_name(Self) -> String
+  fn available_models(Self) -> Array[String]
+  async fn generate(Self, ImageGenRequest) -> Result[Array[GeneratedImage], String] noraise
+}

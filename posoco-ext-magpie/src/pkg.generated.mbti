@@ -229,6 +229,12 @@ pub fn MagpieGatewayIntelligence::service_availability(Self, service~ : MagpieSe
 pub async fn MagpieGatewayIntelligence::usage_requests(Self, offset? : Int32, limit? : Int32, period? : MagpieUsagePeriod?) -> MagpieUsageRequestsPage raise @error.ModelError
 pub async fn MagpieGatewayIntelligence::usage_summary(Self, period? : MagpieUsagePeriod) -> MagpieUsageSummary raise @error.ModelError
 
+pub(all) struct MagpieGeneratedImage {
+  media_type : String
+  b64_data : String
+  revised_prompt : String?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct MagpieIdentity {
   name : String
@@ -237,6 +243,16 @@ pub(all) struct MagpieIdentity {
 pub fn MagpieIdentity::equal(Self, Self) -> Bool
 pub fn MagpieIdentity::not_equal(Self, Self) -> Bool
 pub fn MagpieIdentity::to_repr(Self) -> @debug.Repr
+
+pub(all) struct MagpieImageGenRequest {
+  prompt : String
+  model : String?
+  size : String?
+  quality : String?
+  background : String?
+  n : Int32?
+  output_format : String?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MagpieIncompatibility {
@@ -285,6 +301,7 @@ pub(all) struct MagpieModelMetadata {
   max_input_tokens : Int32?
   max_output_tokens : Int32?
   modalities_input : Array[String]?
+  modalities_output : Array[String]?
   reasoning_declared : Bool?
   reasoning_levels : Array[String]?
   native_endpoints : Array[MagpieNativeEndpoint]?
@@ -292,6 +309,7 @@ pub(all) struct MagpieModelMetadata {
 pub fn MagpieModelMetadata::equal(Self, Self) -> Bool
 pub fn MagpieModelMetadata::native_path_for(Self, MagpieProtocol) -> String?
 pub fn MagpieModelMetadata::not_equal(Self, Self) -> Bool
+pub fn MagpieModelMetadata::supports_image_output(Self) -> Bool
 pub fn MagpieModelMetadata::to_repr(Self) -> @debug.Repr
 
 pub struct MagpieModelPort {
@@ -528,8 +546,10 @@ pub struct MagpieRuntime {
 pub fn MagpieRuntime::activate(settings? : @json.Json?, transport? : &MagpieTransport) -> Self
 pub fn MagpieRuntime::commands(Self) -> Array[@port.CommandDef]
 pub fn MagpieRuntime::extension_id(Self) -> String
+pub async fn MagpieRuntime::generate_image(Self, MagpieImageGenRequest) -> Result[Array[MagpieGeneratedImage], String] noraise
 pub fn MagpieRuntime::intelligence(Self) -> MagpieGatewayIntelligence
 pub async fn MagpieRuntime::invoke(Self, String, @json.Json) -> @port.CommandOutcome raise @error.CommandError
+pub fn MagpieRuntime::list_image_models(Self) -> Array[String]
 pub fn MagpieRuntime::manager(Self) -> MagpieManager
 pub fn MagpieRuntime::manifest(Self) -> @port.ExtensionManifest
 pub fn MagpieRuntime::model_port(Self) -> MagpieModelPort

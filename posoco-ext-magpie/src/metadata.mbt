@@ -80,6 +80,8 @@ pub(all) struct MagpieModelMetadata {
   max_output_tokens : Int32?
   /// Declared input modalities, in server order; `None` = not declared.
   modalities_input : Array[String]?
+  /// Declared output modalities, in server order; `None` = not declared.
+  modalities_output : Array[String]?
   /// Declared reasoning support; `None` = not declared.
   reasoning_declared : Bool?
   /// Advertised effort names, exact strings in server order; `None` = the
@@ -106,6 +108,33 @@ fn[T] find_first(items : Iter[T], pred : (T) -> Bool) -> T? {
     }
   }
   None
+}
+
+///|
+/// Reports whether this catalog entry advertises image generation capability
+/// (via `modalities.output`, `/v1/images/generations` native endpoint, or a
+/// recognized image-generation model identifier).
+pub fn MagpieModelMetadata::supports_image_output(
+  self : MagpieModelMetadata,
+) -> Bool {
+  match self.modalities_output {
+    Some(outputs) if outputs.contains("image") => return true
+    _ => ()
+  }
+  match self.native_endpoints {
+    Some(endpoints) =>
+      for ep in endpoints {
+        if ep.path == "/v1/images/generations" || ep.path == "/v1/images/edits" {
+          return true
+        }
+      }
+    None => ()
+  }
+  let lower = self.model_id.to_lower()
+  lower.contains("gpt-image") ||
+  lower.contains("dall-e") ||
+  lower.contains("imagen") ||
+  lower.contains("flux")
 }
 
 ///|
@@ -165,6 +194,7 @@ pub fn decode_model_metadata(
   let max_input_tokens = optional_int(fields, "max_input_tokens", where_)
   let max_output_tokens = optional_int(fields, "max_output_tokens", where_)
   let modalities_input = decode_modalities_input(fields, where_)
+  let modalities_output = decode_modalities_output(fields, where_)
   let reasoning_declared = match fields.get("reasoning") {
     None => None
     Some(Json::True) => Some(true)
@@ -233,6 +263,7 @@ pub fn decode_model_metadata(
     max_input_tokens,
     max_output_tokens,
     modalities_input,
+    modalities_output,
     reasoning_declared,
     reasoning_levels,
     native_endpoints,
@@ -266,6 +297,41 @@ fn decode_modalities_input(
         Some(_) =>
           raise MagpieGatewayError::InvalidResponse(
             "/v1/models: \{where_} modalities.input must be an array",
+          )
+      }
+    Some(_) =>
+      raise MagpieGatewayError::InvalidResponse(
+        "/v1/models: \{where_} modalities must be an object",
+      )
+  }
+}
+
+///|
+/// Declared output modalities, in server order; `None` = field absent.
+fn decode_modalities_output(
+  fields : Map[String, Json],
+  where_ : String,
+) -> Array[String]? raise MagpieGatewayError {
+  match fields.get("modalities") {
+    None => None
+    Some(Json::Object(modalities)) =>
+      match modalities.get("output") {
+        None => None
+        Some(Json::Array(outputs)) => {
+          let names : Array[String] = []
+          for output in outputs {
+            guard output is Json::String(modality) else {
+              raise MagpieGatewayError::InvalidResponse(
+                "/v1/models: \{where_} modalities.output must hold strings",
+              )
+            }
+            names.push(modality)
+          }
+          Some(names)
+        }
+        Some(_) =>
+          raise MagpieGatewayError::InvalidResponse(
+            "/v1/models: \{where_} modalities.output must be an array",
           )
       }
     Some(_) =>

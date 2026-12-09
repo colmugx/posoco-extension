@@ -13,6 +13,7 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/random",
   "moonbitlang/core/string",
+  "moonbitlang/core/encoding/base64" @std_base64,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/x/codec/base64",
   "moonbitlang/x/crypto",

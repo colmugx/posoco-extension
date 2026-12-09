@@ -33,6 +33,8 @@ pub async fn fetch_openai_models(String, String) -> Array[OpenAIModelInfo] raise
 
 pub async fn fetch_openai_models_with_transport(&OpenAIModelsHttpTransport, String, String) -> Array[OpenAIModelInfo] raise @error.ModelError
 
+pub async fn generate_openai_image(api_key~ : String, base_url? : String, OpenAIImageGenRequest) -> Result[Array[OpenAIGeneratedImage], String] noraise
+
 pub fn intelligence_metrics_source() -> &@devkit.ModelMetricsSource
 
 pub fn openai_codex_models_client_version() -> String
@@ -152,6 +154,22 @@ pub fn OpenAIConfig::from_codex_credential(@ext-oauth.Credential, String) -> Sel
 pub fn OpenAIConfig::with_base_url(String, String, String) -> Self
 pub fn OpenAIConfig::with_reasoning_effort(Self, String) -> Self
 pub fn OpenAIConfig::with_web_search(Self, OpenAIWebSearchMode) -> Self
+
+pub(all) struct OpenAIGeneratedImage {
+  media_type : String
+  b64_data : String
+  revised_prompt : String?
+}
+
+pub(all) struct OpenAIImageGenRequest {
+  prompt : String
+  model : String?
+  size : String?
+  quality : String?
+  background : String?
+  n : Int32?
+  output_format : String?
+}
 
 pub(all) struct OpenAIModelInfo {
   id : String
