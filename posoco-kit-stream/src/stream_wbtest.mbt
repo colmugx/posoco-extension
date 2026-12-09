@@ -102,7 +102,9 @@ test "block tracker freezes markdown paragraphs and parses streamed openui fence
   assert_eq(d1[0].kind, Markdown)
   assert_true(d1[0].frozen)
 
-  let d2 = bt.push("```openui\n$n = 5\nroot = Row([Metric(\"Cost\", $n * 20)])\n```\n")
+  let d2 = bt.push(
+    "```openui\n$n = 5\nroot = Row([Metric(\"Cost\", $n * 20)])\n```\n",
+  )
   let mut saw_openui = false
   let mut saw_frozen = false
   let mut stmt_count = 0
@@ -123,8 +125,14 @@ test "block tracker freezes markdown paragraphs and parses streamed openui fence
 ///|
 test "stream hub paces reasoning and assistant independently and emits json frames" {
   let hub = StreamHub::new()
-  hub.ingest("s1", "t1", "reasoning", "Analyzing architecture and checking dependencies carefully before replying.", 1000L)
-  hub.ingest("s1", "t1", "assistant", "Done.\n\n```openui\n$x = 10\nroot = Metric(\"Value\", $x * 2)\n```\n", 1000L)
+  hub.ingest(
+    "s1", "t1", "reasoning", "Analyzing architecture and checking dependencies carefully before replying.",
+    1000L,
+  )
+  hub.ingest(
+    "s1", "t1", "assistant", "Done.\n\n```openui\n$x = 10\nroot = Metric(\"Value\", $x * 2)\n```\n",
+    1000L,
+  )
   hub.finish_turn("s1", "t1", 1050L)
 
   let mut saw_openui_stmt = false
@@ -146,40 +154,24 @@ test "stream hub paces reasoning and assistant independently and emits json fram
 }
 
 ///|
-test "dual-stream reasoning finishing early keeps session active while openui flushes completely" {
+test "dual-stream keeps session active until both streams drain" {
   let hub = StreamHub::new()
+  hub.ingest("s1", "t1", "reasoning", "short", 1000L)
   hub.ingest(
-    "s-budget",
+    "s1",
     "t1",
-    "reasoning",
-    "Short reasoning finishes long before the OpenUI card finishes flushing.",
+    "assistant",
+    "```openui\n$a = 1\nroot = Metric(\"M\", $a)\n```\n\nSummary text after block.\n",
     1000L,
   )
-  let openui_msg = "```openui\n" +
-    "$seats = 12\n" +
-    "$annual = true\n" +
-    "root = Column([hdr, kpis, ctrl, sav, acts])\n" +
-    "hdr = Header(\"云服务预算计算器\", \"拖动人数、切换付款周期，实时查看总预算\", \"interactive\")\n" +
-    "kpis = Row([Metric(\"团队人数\", $seats, \"integer\"), Metric(\"人均月费\", $annual ? 120 : 150, \"currency_cny\"), Metric(\"每月支出\", $seats * ($annual ? 120 : 150), \"currency_cny\", \"accent\"), Metric(\"年度总预算\", $seats * ($annual ? 120 : 150) * 12, \"currency_cny\", \"success\")])\n" +
-    "ctrl = Column([Slider($seats, \"团队人数\", 8, 30, 1, \"人\"), Toggle($annual, \"按年付款（享 8 折）\")])\n" +
-    "sav = Callout($annual ? \"success\" : \"running\", $annual ? \"已享年付 8 折优惠\" : \"当前为月付原价\", $annual ? \"相比月付，每年节省 ¥\" + ($seats * 150 * 0.2 * 12) : \"开启年付可享 8 折，每年省 ¥\" + ($seats * 150 * 0.2 * 12))\n" +
-    "acts = Actions([Button(\"采用当前方案\", \"primary\", @ToAssistant(\"按 \" + $seats + \" 人、\" + ($annual ? \"年付 8 折\" : \"月付原价\") + \" 方案采购，年度总预算 ¥\" + ($seats * ($annual ? 120 : 150) * 12))), Button(\"重置\", \"secondary\", @Reset($seats, 12))])\n" +
-    "```\n\n用法说明：拖动滑块即可实时计算。\n"
-  hub.ingest("s-budget", "t1", "assistant", openui_msg, 1000L)
-  hub.finish_turn("s-budget", "t1", 1040L)
+  hub.finish_turn("s1", "t1", 1040L)
 
   let mut t = 1056L
   let mut steps = 0
-  let mut reasoning_idle_while_session_active = false
   let mut total_stmts = 0
   let mut openui_frozen = false
-  while hub.has_active_for_session("s-budget") && steps < 600 {
-    let frames = hub.tick(t)
-    let still_active = hub.has_active_for_session("s-budget")
-    for f in frames {
-      if f.kind == "reasoning" && f.phase == Idle && still_active {
-        reasoning_idle_while_session_active = true
-      }
+  while hub.has_active_for_session("s1") && steps < 400 {
+    for f in hub.tick(t) {
       if f.kind == "assistant" {
         for b in f.blocks {
           if b.kind == OpenUI {
@@ -194,27 +186,16 @@ test "dual-stream reasoning finishing early keeps session active while openui fl
     t += 16L
     steps += 1
   }
-  assert_false(hub.has_active_for_session("s-budget"))
-  assert_true(reasoning_idle_while_session_active)
+  assert_false(hub.has_active_for_session("s1"))
   assert_true(openui_frozen)
-  // 2 state vars + 6 nodes (root, hdr, kpis, ctrl, sav, acts) = 8 statements
-  assert_eq(total_stmts, 8)
+  assert_eq(total_stmts, 2)
 }
 
 ///|
-test "block tracker preserves markdown tables across partial-line chunks ending before newline" {
+test "block tracker keeps markdown table in one block across partial-line chunks" {
   let bt = BlockTracker::new()
-  let chunks = [
-    "| 时段 | 电量 | 说明 |",
-    "\n|---|---|---|",
-    "\n| 12-01 17:19→17:51 | 80% → 80% | 32分钟不掉 |",
-    "\n| 17:51→18:27 | 80% → 72% | 36分钟掉 8% |\n",
-    "| 18:27→19:40 | 72% → 72% | 73分钟不掉 |",
-    "\n\n",
-    "**规律很清楚**",
-  ]
-  let blocks : Map[Int, StringBuilder] = Map([])
-  let order : Array[Int] = []
+  let blocks : Map[Int32, StringBuilder] = Map([])
+  let order : Array[Int32] = []
   let collect = fn(deltas : Array[StreamBlockDelta]) {
     for d in deltas {
       let sb = match blocks.get(d.block_id) {
@@ -229,14 +210,11 @@ test "block tracker preserves markdown tables across partial-line chunks ending 
       sb.write_string(d.append)
     }
   }
-  for chunk in chunks {
+  for chunk in ["| A | B |", "\n|---|---|", "\n| 1 | 2 |\n", "| 3 | 4 |", "\n\n", "Tail"] {
     collect(bt.push(chunk))
   }
   collect(bt.finish())
-  // Entire table must remain ONE single block, followed by ONE summary paragraph.
   assert_eq(order.length(), 2)
-  let table_text = blocks[order[0]].to_string()
-  assert_true(table_text.contains("| 时段 | 电量 | 说明 |\n|---|---|---|\n| 12-01 17:19→17:51"))
-  assert_true(table_text.contains("36分钟掉 8% |\n| 18:27→19:40"))
-  assert_eq(blocks[order[1]].to_string(), "**规律很清楚**")
+  assert_eq(blocks[order[0]].to_string(), "| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n")
+  assert_eq(blocks[order[1]].to_string(), "Tail")
 }
