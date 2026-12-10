@@ -67,11 +67,17 @@ pub fn OpenUIExpr::to_json(self : OpenUIExpr) -> Json {
       )
     EVar(name) =>
       Json::object(
-        Map::from_array([("k", Json::string("var")), ("name", Json::string(name))]),
+        Map::from_array([
+          ("k", Json::string("var")),
+          ("name", Json::string(name)),
+        ]),
       )
     EIdent(name) =>
       Json::object(
-        Map::from_array([("k", Json::string("ref")), ("name", Json::string(name))]),
+        Map::from_array([
+          ("k", Json::string("ref")),
+          ("name", Json::string(name)),
+        ]),
       )
     EArray(items) =>
       Json::object(
@@ -182,21 +188,21 @@ priv enum Tok {
 }
 
 ///|
-fn is_ident_start(ch : Int) -> Bool {
+fn is_ident_start(ch : Int32) -> Bool {
   (ch >= 'a'.to_int() && ch <= 'z'.to_int()) ||
   (ch >= 'A'.to_int() && ch <= 'Z'.to_int()) ||
   ch == '_'.to_int()
 }
 
 ///|
-fn is_ident_cont(ch : Int) -> Bool {
+fn is_ident_cont(ch : Int32) -> Bool {
   is_ident_start(ch) ||
   (ch >= '0'.to_int() && ch <= '9'.to_int()) ||
   ch == '-'.to_int()
 }
 
 ///|
-fn is_digit(ch : Int) -> Bool {
+fn is_digit(ch : Int32) -> Bool {
   ch >= '0'.to_int() && ch <= '9'.to_int()
 }
 
@@ -206,7 +212,8 @@ fn parse_number_str(s : String) -> Double {
   let len = s.length()
   let mut int_part = 0.0
   while i < len && is_digit(s.code_unit_at(i).to_int()) {
-    int_part = int_part * 10.0 + (s.code_unit_at(i).to_int() - '0'.to_int()).to_double()
+    int_part = int_part * 10.0 +
+      (s.code_unit_at(i).to_int() - '0'.to_int()).to_double()
     i += 1
   }
   let mut frac = 0.0
@@ -229,13 +236,20 @@ fn tokenize_openui(src : String) -> Array[Tok] {
   let mut i = 0
   while i < len {
     let ch = src.code_unit_at(i).to_int()
-    if ch == ' '.to_int() || ch == '\t'.to_int() || ch == '\r'.to_int() || ch == '\n'.to_int() {
+    if ch == ' '.to_int() ||
+      ch == '\t'.to_int() ||
+      ch == '\r'.to_int() ||
+      ch == '\n'.to_int() {
       i += 1
       continue
     }
     // Line comment `// ...` or `# ...`
-    if (ch == '/'.to_int() && i + 1 < len && src.code_unit_at(i + 1).to_int() == '/'.to_int()) ||
-       ch == '#'.to_int() {
+    if (
+        ch == '/'.to_int() &&
+        i + 1 < len &&
+        src.code_unit_at(i + 1).to_int() == '/'.to_int()
+      ) ||
+      ch == '#'.to_int() {
       break
     }
     if ch == '('.to_int() {
@@ -309,8 +323,10 @@ fn tokenize_openui(src : String) -> Array[Tok] {
       while i < len && is_digit(src.code_unit_at(i).to_int()) {
         i += 1
       }
-      if i < len && src.code_unit_at(i).to_int() == '.'.to_int() &&
-         i + 1 < len && is_digit(src.code_unit_at(i + 1).to_int()) {
+      if i < len &&
+        src.code_unit_at(i).to_int() == '.'.to_int() &&
+        i + 1 < len &&
+        is_digit(src.code_unit_at(i + 1).to_int()) {
         i += 1
         while i < len && is_digit(src.code_unit_at(i).to_int()) {
           i += 1
@@ -347,13 +363,20 @@ fn tokenize_openui(src : String) -> Array[Tok] {
         toks.push(TOp(src[i:i + 1].to_owned()))
         i += 1
       }
-    } else if ch == '&'.to_int() && i + 1 < len && src.code_unit_at(i + 1).to_int() == '&'.to_int() {
+    } else if ch == '&'.to_int() &&
+      i + 1 < len &&
+      src.code_unit_at(i + 1).to_int() == '&'.to_int() {
       toks.push(TOp("&&"))
       i += 2
-    } else if ch == '|'.to_int() && i + 1 < len && src.code_unit_at(i + 1).to_int() == '|'.to_int() {
+    } else if ch == '|'.to_int() &&
+      i + 1 < len &&
+      src.code_unit_at(i + 1).to_int() == '|'.to_int() {
       toks.push(TOp("||"))
       i += 2
-    } else if ch == '+'.to_int() || ch == '-'.to_int() || ch == '*'.to_int() || ch == '/'.to_int() {
+    } else if ch == '+'.to_int() ||
+      ch == '-'.to_int() ||
+      ch == '*'.to_int() ||
+      ch == '/'.to_int() {
       toks.push(TOp(src[i:i + 1].to_owned()))
       i += 1
     } else {
@@ -367,7 +390,7 @@ fn tokenize_openui(src : String) -> Array[Tok] {
 ///|
 priv struct ExprParser {
   toks : Array[Tok]
-  mut pos : Int
+  mut pos : Int32
 }
 
 ///|
@@ -715,7 +738,7 @@ pub fn parse_openui_line(line : String) -> OpenUIStmt? {
   if toks.length() < 4 {
     return None
   }
-  let p : ExprParser = { toks, pos: 0 }
+  let p : ExprParser = { toks, pos: 0, }
   match p.next() {
     TVar(name) => {
       if name.is_empty() {
@@ -734,7 +757,8 @@ pub fn parse_openui_line(line : String) -> OpenUIStmt? {
       match p.next() {
         TEq =>
           match p.parse_expr() {
-            Some(ECall(component, args)) => Some(NodeDef(id~, component~, args~))
+            Some(ECall(component, args)) =>
+              Some(NodeDef(id~, component~, args~))
             _ => None
           }
         _ => None
@@ -752,7 +776,7 @@ pub struct OpenUIStreamParser {
 
 ///|
 pub fn OpenUIStreamParser::new() -> OpenUIStreamParser {
-  { pending_line: "", stmts: [] }
+  { pending_line: "", stmts: [], }
 }
 
 ///|

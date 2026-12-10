@@ -1,6 +1,6 @@
 import {
   "colmugx/posoco",
-  "posoco/devkit" @devkit,
+  "posoco/devkit",
   "colmugx/posoco-kit-rate-limit" @ratelimit,
   "posoco/ext-llm" @llm,
   "posoco/ext-oauth" @oauth,

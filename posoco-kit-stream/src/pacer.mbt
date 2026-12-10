@@ -35,7 +35,7 @@ pub(all) struct PacerConfig {
   min_cps : Double
   max_cps : Double
   default_cps : Double
-  large_append : Int
+  large_append : Int32
   flush_max_seconds : Double
   flush_speedup : Double
   min_flush_cps : Double
@@ -63,33 +63,33 @@ pub fn PacerConfig::default() -> PacerConfig {
 ///|
 struct ArrivalSample {
   ts_ms : Int64
-  chars : Int
+  chars : Int32
 }
 
 ///|
 pub(all) struct PacerTickResult {
   delta : String
   phase : StreamPhase
-  backlog : Int
+  backlog : Int32
   current_cps : Double
-  render_stalls : Int
-  api_stalls : Int
+  render_stalls : Int32
+  api_stalls : Int32
 }
 
 ///|
 pub struct StreamPacer {
   priv cfg : PacerConfig
   priv mut target : String
-  priv mut displayed_len : Int
+  priv mut displayed_len : Int32
   priv mut streaming : Bool
   priv mut phase : StreamPhase
   priv mut last_frame_ms : Int64
   priv mut last_input_ms : Int64
   priv mut stream_start_ms : Int64
-  priv mut stream_start_len : Int
+  priv mut stream_start_len : Int32
   priv mut max_gap_ms : Int64
-  priv mut stall_count : Int
-  priv mut render_stalls : Int
+  priv mut stall_count : Int32
+  priv mut render_stalls : Int32
   priv mut was_rendering : Bool
   priv mut char_accum : Double
   priv mut current_cps : Double
@@ -134,7 +134,7 @@ fn clamp_double(v : Double, lo : Double, hi : Double) -> Double {
 ///|
 /// Aligns a UTF-16 code-unit end offset so slices never split a surrogate pair
 /// (emoji / supplementary planes). MoonBit `String` is UTF-16 indexed.
-pub fn align_slice_end(text : String, end : Int) -> Int {
+pub fn align_slice_end(text : String, end : Int32) -> Int32 {
   let len = text.length()
   if end <= 0 {
     return 0
@@ -156,9 +156,13 @@ pub fn StreamPacer::phase(self : StreamPacer) -> StreamPhase {
 }
 
 ///|
-pub fn StreamPacer::backlog(self : StreamPacer) -> Int {
+pub fn StreamPacer::backlog(self : StreamPacer) -> Int32 {
   let b = self.target.length() - self.displayed_len
-  if b < 0 { 0 } else { b }
+  if b < 0 {
+    0
+  } else {
+    b
+  }
 }
 
 ///|
@@ -172,17 +176,17 @@ pub fn StreamPacer::target_text(self : StreamPacer) -> String {
 }
 
 ///|
-pub fn StreamPacer::displayed_len(self : StreamPacer) -> Int {
+pub fn StreamPacer::displayed_len(self : StreamPacer) -> Int32 {
   self.displayed_len
 }
 
 ///|
-pub fn StreamPacer::render_stalls(self : StreamPacer) -> Int {
+pub fn StreamPacer::render_stalls(self : StreamPacer) -> Int32 {
   self.render_stalls
 }
 
 ///|
-pub fn StreamPacer::api_stalls(self : StreamPacer) -> Int {
+pub fn StreamPacer::api_stalls(self : StreamPacer) -> Int32 {
   self.stall_count
 }
 
@@ -215,13 +219,12 @@ pub fn StreamPacer::ingest(
   }
   self.last_input_ms = now_ms
   self.target = self.target + chunk
-  self.arrivals.push({ ts_ms: now_ms, chars: chunk.length() })
+  self.arrivals.push({ ts_ms: now_ms, chars: chunk.length(), })
   // Keep a bounded sliding window (last 24 samples / 4 seconds).
   while self.arrivals.length() > 24 {
     ignore(self.arrivals.remove(0))
   }
-  while self.arrivals.length() > 2 &&
-        now_ms - self.arrivals[0].ts_ms > 4000L {
+  while self.arrivals.length() > 2 && now_ms - self.arrivals[0].ts_ms > 4000L {
     ignore(self.arrivals.remove(0))
   }
   if self.phase == Idle {
@@ -260,7 +263,10 @@ pub fn StreamPacer::flush_immediate(self : StreamPacer) -> String {
 }
 
 ///|
-fn StreamPacer::recent_arrival_cps(self : StreamPacer, now_ms : Int64) -> Double {
+fn StreamPacer::recent_arrival_cps(
+  self : StreamPacer,
+  now_ms : Int64,
+) -> Double {
   if self.arrivals.length() < 2 {
     return self.cfg.default_cps
   }
@@ -278,10 +284,7 @@ fn StreamPacer::recent_arrival_cps(self : StreamPacer, now_ms : Int64) -> Double
 ///|
 /// Advance the pacer by one VSync frame timestamp (`now_ms`) and return ONLY
 /// the newly released slice for this frame.
-pub fn StreamPacer::tick(
-  self : StreamPacer,
-  now_ms : Int64,
-) -> PacerTickResult {
+pub fn StreamPacer::tick(self : StreamPacer, now_ms : Int64) -> PacerTickResult {
   let total = self.target.length()
   let cur = self.displayed_len
   let backlog = if total > cur { total - cur } else { 0 }
@@ -313,7 +316,11 @@ pub fn StreamPacer::tick(
   let dt_s = if self.last_frame_ms <= 0L || now_ms <= self.last_frame_ms {
     0.016
   } else {
-    clamp_double((now_ms - self.last_frame_ms).to_double() / 1000.0, 0.001, 0.05)
+    clamp_double(
+      (now_ms - self.last_frame_ms).to_double() / 1000.0,
+      0.001,
+      0.05,
+    )
   }
   self.last_frame_ms = now_ms
 
@@ -321,7 +328,8 @@ pub fn StreamPacer::tick(
   if !self.streaming {
     self.phase = Flushing
     let recent = self.recent_arrival_cps(now_ms)
-    let natural_cps = if recent * self.cfg.flush_speedup > self.cfg.min_flush_cps {
+    let natural_cps = if recent * self.cfg.flush_speedup >
+      self.cfg.min_flush_cps {
       recent * self.cfg.flush_speedup
     } else {
       self.cfg.min_flush_cps
@@ -332,7 +340,11 @@ pub fn StreamPacer::tick(
     } else {
       catchup_cps
     }
-    let cps = clamp_double(raw_cps, self.cfg.min_flush_cps, self.cfg.max_flush_cps)
+    let cps = clamp_double(
+      raw_cps,
+      self.cfg.min_flush_cps,
+      self.cfg.max_flush_cps,
+    )
     self.current_cps = cps
     self.char_accum += cps * dt_s
     let mut step = self.char_accum.to_int()
@@ -362,7 +374,11 @@ pub fn StreamPacer::tick(
     return {
       delta,
       phase: self.phase,
-      backlog: if rem > 0 { rem } else { 0 },
+      backlog: if rem > 0 {
+        rem
+      } else {
+        0
+      },
       current_cps: self.current_cps,
       render_stalls: self.render_stalls,
       api_stalls: self.stall_count,
@@ -378,15 +394,23 @@ pub fn StreamPacer::tick(
   }
   let gap_factor = {
     let g = self.max_gap_ms.to_double() * 2.0 / 1000.0
-    if g > 1.0 { g } else { 1.0 }
+    if g > 1.0 {
+      g
+    } else {
+      1.0
+    }
   }
   let min_initial_buf = {
     let computed = (self.cfg.min_cps * 2.0 * gap_factor).to_int()
-    if computed > 48 { computed } else { 48 }
+    if computed > 48 {
+      computed
+    } else {
+      48
+    }
   }
   if never_rendered &&
-     elapsed_ms < self.cfg.wait_timeout_ms &&
-     backlog < min_initial_buf {
+    elapsed_ms < self.cfg.wait_timeout_ms &&
+    backlog < min_initial_buf {
     self.phase = Waiting
     self.current_cps = 0.0
     return {
@@ -413,7 +437,11 @@ pub fn StreamPacer::tick(
   }
   let max_gap_s = {
     let g = self.max_gap_ms.to_double() / 1000.0
-    if g > 0.5 { g } else { 0.5 }
+    if g > 0.5 {
+      g
+    } else {
+      0.5
+    }
   }
   let safety = 1.5 + self.stall_count.to_double() * 0.2
   let safe_cps = backlog.to_double() / (max_gap_s * safety)
@@ -451,7 +479,11 @@ pub fn StreamPacer::tick(
   {
     delta,
     phase: Rendering,
-    backlog: if rem > 0 { rem } else { 0 },
+    backlog: if rem > 0 {
+      rem
+    } else {
+      0
+    },
     current_cps: cps,
     render_stalls: self.render_stalls,
     api_stalls: self.stall_count,

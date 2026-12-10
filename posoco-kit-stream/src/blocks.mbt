@@ -39,7 +39,7 @@ pub fn StreamBlockKind::lang(self : StreamBlockKind) -> String {
 
 ///|
 pub(all) struct StreamBlockDelta {
-  block_id : Int
+  block_id : Int32
   kind : StreamBlockKind
   append : String
   frozen : Bool
@@ -61,15 +61,17 @@ pub fn StreamBlockDelta::to_json(self : StreamBlockDelta) -> Json {
     m["append"] = Json::string(self.append)
   }
   if !self.openui_stmts.is_empty() {
-    m["openui_stmts"] = Json::array(self.openui_stmts.map(fn(s) { s.to_json() }))
+    m["openui_stmts"] = Json::array(
+      self.openui_stmts.map(fn(s) { s.to_json() }),
+    )
   }
   Json::object(m)
 }
 
 ///|
 pub struct BlockTracker {
-  priv mut next_block_id : Int
-  priv mut cur_block_id : Int
+  priv mut next_block_id : Int32
+  priv mut cur_block_id : Int32
   priv mut cur_kind : StreamBlockKind
   priv mut cur_has_content : Bool
   priv mut cur_line_emitted : Bool
@@ -91,7 +93,10 @@ pub fn BlockTracker::new() -> BlockTracker {
 }
 
 ///|
-fn BlockTracker::start_block(self : BlockTracker, kind : StreamBlockKind) -> Unit {
+fn BlockTracker::start_block(
+  self : BlockTracker,
+  kind : StreamBlockKind,
+) -> Unit {
   self.cur_block_id = self.next_block_id
   self.next_block_id += 1
   self.cur_kind = kind
@@ -222,7 +227,7 @@ pub fn BlockTracker::push(
         if !self.cur_line_emitted {
           let trimmed_start = self.line_buf.trim_start().to_owned()
           if trimmed_start.is_empty() ||
-             (trimmed_start.has_prefix("`") && trimmed_start.length() <= 16) {
+            (trimmed_start.has_prefix("`") && trimmed_start.length() <= 16) {
             break
           }
         }

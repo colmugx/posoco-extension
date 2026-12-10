@@ -20,10 +20,10 @@ pub(all) struct StreamFrameDelta {
   kind : String
   phase : StreamPhase
   delta : String
-  backlog : Int
+  backlog : Int32
   current_cps : Double
-  render_stalls : Int
-  api_stalls : Int
+  render_stalls : Int32
+  api_stalls : Int32
   blocks : Array[StreamBlockDelta]
 }
 
@@ -56,10 +56,8 @@ pub struct StreamHub {
 }
 
 ///|
-pub fn StreamHub::new(
-  cfg~ : PacerConfig = PacerConfig::default(),
-) -> StreamHub {
-  { cfg, streams: Map::from_array([]), order: [] }
+pub fn StreamHub::new(cfg~ : PacerConfig = PacerConfig::default()) -> StreamHub {
+  { cfg, streams: Map::from_array([]), order: [], }
 }
 
 ///|
@@ -164,7 +162,9 @@ pub fn StreamHub::flush_turn_immediate(
           []
         }
         st.finished_blocks = true
-        if !delta.is_empty() || !block_deltas.is_empty() || st.last_phase != Idle {
+        if !delta.is_empty() ||
+          !block_deltas.is_empty() ||
+          st.last_phase != Idle {
           out.push({
             session_id: st.session_id,
             turn_id: st.turn_id,
