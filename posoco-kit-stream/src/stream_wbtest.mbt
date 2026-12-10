@@ -158,10 +158,7 @@ test "dual-stream keeps session active until both streams drain" {
   let hub = StreamHub::new()
   hub.ingest("s1", "t1", "reasoning", "short", 1000L)
   hub.ingest(
-    "s1",
-    "t1",
-    "assistant",
-    "```openui\n$a = 1\nroot = Metric(\"M\", $a)\n```\n\nSummary text after block.\n",
+    "s1", "t1", "assistant", "```openui\n$a = 1\nroot = Metric(\"M\", $a)\n```\n\nSummary text after block.\n",
     1000L,
   )
   hub.finish_turn("s1", "t1", 1040L)
@@ -210,11 +207,17 @@ test "block tracker keeps markdown table in one block across partial-line chunks
       sb.write_string(d.append)
     }
   }
-  for chunk in ["| A | B |", "\n|---|---|", "\n| 1 | 2 |\n", "| 3 | 4 |", "\n\n", "Tail"] {
+  for
+    chunk in [
+      "| A | B |", "\n|---|---|", "\n| 1 | 2 |\n", "| 3 | 4 |", "\n\n", "Tail",
+    ] {
     collect(bt.push(chunk))
   }
   collect(bt.finish())
   assert_eq(order.length(), 2)
-  assert_eq(blocks[order[0]].to_string(), "| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n")
+  assert_eq(
+    blocks[order[0]].to_string(),
+    "| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n",
+  )
   assert_eq(blocks[order[1]].to_string(), "Tail")
 }

@@ -28,7 +28,10 @@ pub(all) struct GeneratedImage {
 pub(open) trait ImageGenBackend {
   fn backend_name(Self) -> String
   fn available_models(Self) -> Array[String]
-  async fn generate(Self, ImageGenRequest) -> Result[Array[GeneratedImage], String] noraise
+  async fn generate(Self, ImageGenRequest) -> Result[
+    Array[GeneratedImage],
+    String,
+  ] noraise
 }
 
 ///|
@@ -70,7 +73,12 @@ fn generate_image_tool_def(models : Array[String]) -> @posoco.ToolDef {
       Json::object(
         Map::from_array([
           ("type", Json::string("string")),
-          ("description", Json::string("Detailed text prompt describing the image to generate.")),
+          (
+            "description",
+            Json::string(
+              "Detailed text prompt describing the image to generate.",
+            ),
+          ),
         ]),
       ),
     ),
@@ -88,7 +96,12 @@ fn generate_image_tool_def(models : Array[String]) -> @posoco.ToolDef {
       Json::object(
         Map::from_array([
           ("type", Json::string("string")),
-          ("description", Json::string("Optional image dimensions, e.g. 1024x1024, 1536x1024, 1024x1536, or auto.")),
+          (
+            "description",
+            Json::string(
+              "Optional image dimensions, e.g. 1024x1024, 1536x1024, 1024x1536, or auto.",
+            ),
+          ),
         ]),
       ),
     ),
@@ -97,7 +110,10 @@ fn generate_image_tool_def(models : Array[String]) -> @posoco.ToolDef {
       Json::object(
         Map::from_array([
           ("type", Json::string("string")),
-          ("description", Json::string("Optional quality tier: low, medium, high, or auto.")),
+          (
+            "description",
+            Json::string("Optional quality tier: low, medium, high, or auto."),
+          ),
         ]),
       ),
     ),
@@ -106,7 +122,12 @@ fn generate_image_tool_def(models : Array[String]) -> @posoco.ToolDef {
       Json::object(
         Map::from_array([
           ("type", Json::string("string")),
-          ("description", Json::string("Optional background mode: transparent, opaque, or auto.")),
+          (
+            "description",
+            Json::string(
+              "Optional background mode: transparent, opaque, or auto.",
+            ),
+          ),
         ]),
       ),
     ),
@@ -124,7 +145,10 @@ fn generate_image_tool_def(models : Array[String]) -> @posoco.ToolDef {
       Json::object(
         Map::from_array([
           ("type", Json::string("string")),
-          ("description", Json::string("Optional image format: png, jpeg, or webp.")),
+          (
+            "description",
+            Json::string("Optional image format: png, jpeg, or webp."),
+          ),
         ]),
       ),
     ),

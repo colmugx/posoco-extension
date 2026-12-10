@@ -80,15 +80,18 @@ pub async fn MagpieRuntime::generate_image(
     ("prompt", Json::string(prompt)),
   ])
   match req.size {
-    Some(v) if !v.trim().is_empty() => body_fields["size"] = Json::string(v.trim().to_owned())
+    Some(v) if !v.trim().is_empty() =>
+      body_fields["size"] = Json::string(v.trim().to_owned())
     _ => ()
   }
   match req.quality {
-    Some(v) if !v.trim().is_empty() => body_fields["quality"] = Json::string(v.trim().to_owned())
+    Some(v) if !v.trim().is_empty() =>
+      body_fields["quality"] = Json::string(v.trim().to_owned())
     _ => ()
   }
   match req.background {
-    Some(v) if !v.trim().is_empty() => body_fields["background"] = Json::string(v.trim().to_owned())
+    Some(v) if !v.trim().is_empty() =>
+      body_fields["background"] = Json::string(v.trim().to_owned())
     _ => ()
   }
   match req.n {
@@ -123,9 +126,13 @@ pub async fn MagpieRuntime::generate_image(
     Json::Object(root) =>
       match root.get("data") {
         Some(Json::Array(arr)) => arr
-        _ => return Err("magpie /v1/images/generations response missing data array")
+        _ =>
+          return Err(
+            "magpie /v1/images/generations response missing data array",
+          )
       }
-    _ => return Err("magpie /v1/images/generations response must be a JSON object")
+    _ =>
+      return Err("magpie /v1/images/generations response must be a JSON object")
   }
   let default_mime = image_mime_for_output_format(req.output_format)
   let images : Array[MagpieGeneratedImage] = []
@@ -174,13 +181,14 @@ pub async fn MagpieRuntime::generate_image(
 async fn fetch_magpie_image_url(
   url : String,
   fallback_mime : String,
-) -> (String, String) raise {
+) -> (String, String) {
   let (resp, body) = @http.get(url)
   if resp.code < 200 || resp.code >= 300 {
     fail("image download failed with status " + resp.code.to_string())
   }
   let bytes = body.binary()
-  let mime = match resp.headers.get(@http.CaseInsensitiveString("content-type")) {
+  let mime = match
+    resp.headers.get(@http.CaseInsensitiveString("content-type")) {
     Some(ct) if ct.has_prefix("image/") =>
       match ct.find(";") {
         Some(idx) => ct[:idx].trim().to_owned()

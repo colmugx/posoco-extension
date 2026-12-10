@@ -120,7 +120,8 @@ pub async fn generate_openai_image(
     Json::Object(root) =>
       match root.get("data") {
         Some(Json::Array(arr)) => arr
-        _ => return Err("OpenAI /images/generations response missing data array")
+        _ =>
+          return Err("OpenAI /images/generations response missing data array")
       }
     _ => return Err("OpenAI /images/generations response must be a JSON object")
   }
@@ -171,13 +172,14 @@ pub async fn generate_openai_image(
 async fn fetch_openai_image_url(
   url : String,
   fallback_mime : String,
-) -> (String, String) raise {
+) -> (String, String) {
   let (resp, body) = @http.get(url)
   if resp.code < 200 || resp.code >= 300 {
     fail("image download failed with status " + resp.code.to_string())
   }
   let bytes = body.binary()
-  let mime = match resp.headers.get(@http.CaseInsensitiveString("content-type")) {
+  let mime = match
+    resp.headers.get(@http.CaseInsensitiveString("content-type")) {
     Some(ct) if ct.has_prefix("image/") =>
       match ct.find(";") {
         Some(idx) => ct[:idx].trim().to_owned()
