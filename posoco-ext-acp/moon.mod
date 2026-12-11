@@ -4,7 +4,7 @@ version = "0.3.1"
 
 import {
   "colmugx/posoco@0.28.2",
-  "colmugx/acp@0.3.0",
+  "colmugx/acp@0.4.0",
   "posoco/devkit@0.4.1",
   "colmugx/posoco-ext-permission@0.2.1",
 }
