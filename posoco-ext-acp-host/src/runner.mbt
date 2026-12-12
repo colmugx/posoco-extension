@@ -86,7 +86,7 @@ pub async fn AcpHostRunner::run_turn(
   mcp_servers~ : Array[AcpMcpServerConfig] = [],
   on_bound~ : (String) -> Unit = fn(_) { () },
   on_update~ : (AcpSessionUpdate) -> Unit = fn(_) { () },
-  on_permission~ : async (AcpPermissionRequest) -> AcpPermissionOutcome noraise = async fn(
+  on_permission~ : async (AcpPermissionRequest) -> AcpPermissionOutcome noraise = fn(
     _,
   ) -> AcpPermissionOutcome noraise {
     AcpPermissionOutcome::Cancelled

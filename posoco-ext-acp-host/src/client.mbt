@@ -23,7 +23,7 @@ pub(all) struct AcpClientCallbacks {
 pub fn AcpClientCallbacks::default() -> AcpClientCallbacks {
   {
     on_update: fn(_, _) { () },
-    on_permission: async fn(_) -> AcpPermissionOutcome noraise {
+    on_permission: fn(_) -> AcpPermissionOutcome noraise {
       AcpPermissionOutcome::Cancelled
     },
   }

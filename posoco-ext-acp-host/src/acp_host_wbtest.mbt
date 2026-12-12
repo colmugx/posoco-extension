@@ -195,7 +195,7 @@ async test "acp_host_client_initialize_stream_permission_and_resume" {
         let res : String? = Some(inbox.get()) catch { _ => None }
         res
       },
-      write_line: async fn(line : String) -> Result[Unit, String] noraise {
+      write_line: fn(line : String) -> Result[Unit, String] noraise {
         let parsed = @json.parse(line) catch { _ => return Ok(()) }
         let fields = match parsed {
           Json::Object(m) => m
@@ -288,7 +288,7 @@ async test "acp_host_client_initialize_stream_permission_and_resume" {
 
     let updates : Array[String] = []
     let runner = AcpHostRunner::new(
-      transport_factory=Some(async fn(
+      transport_factory=Some(fn(
         cfg,
         _cwd,
         cbs,
@@ -312,7 +312,7 @@ async test "acp_host_client_initialize_stream_permission_and_resume" {
         ),
       ],
       on_update=fn(u) { updates.push(u.kind) },
-      on_permission=async fn(req) -> AcpPermissionOutcome noraise {
+      on_permission=fn(req) -> AcpPermissionOutcome noraise {
         saw_perm_tc.val = req.tool_call_id
         AcpPermissionOutcome::Selected("allow_once")
       },
