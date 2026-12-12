@@ -28,7 +28,7 @@ pub fn Pstack::from_skills(
         announced_sessions: {},
         scope: None,
         model_policy_config: model_policy,
-        active_policy: { val: PstackModelPolicy::default() },
+        active_policy: { val: PstackModelPolicy::default(), },
       })
     None => None
   }

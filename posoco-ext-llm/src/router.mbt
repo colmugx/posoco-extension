@@ -749,7 +749,9 @@ async fn RouterModelPort::decision_slot_for_chat(
             probabilities[index] >= 0.6 =>
             match slot.rebuild_on_effort {
               Some(rebuild) =>
-                return Some(self.wrap_slot(rebuild(slot.thinking_efforts[index])))
+                return Some(
+                  self.wrap_slot(rebuild(slot.thinking_efforts[index])),
+                )
               None => return None
             }
           _ => return None

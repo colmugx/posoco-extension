@@ -66,7 +66,7 @@ test "validate_model_policy rejects unknown slots and unsupported efforts" {
     version: PSTACK_MODEL_POLICY_VERSION,
     default_manager: None,
     roles: {
-      "implementer": { model: "missing/slot", effort: None, manager: None },
+      "implementer": { model: "missing/slot", effort: None, manager: None, },
     },
   }
   assert_true(validate_model_policy(bad_slot, available) is Err(_))

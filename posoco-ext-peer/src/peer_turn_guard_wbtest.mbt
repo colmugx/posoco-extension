@@ -38,8 +38,8 @@ test "peer context envelope keeps provenance attributes and escapes metadata and
   )
   for
     attribute in [
-      "from_surface=\"cetas-js\"", "from_name=\"X&quot; &amp; O&apos;Keefe\"",
-      "peer_kind=\"ask\"", "correlation_id=\"corr_01\"", "message_id=\"msg_98a1f\"",
+      "from_surface=\"cetas-js\"", "from_name=\"X&quot; &amp; O&apos;Keefe\"", "peer_kind=\"ask\"",
+      "correlation_id=\"corr_01\"", "message_id=\"msg_98a1f\"",
     ] {
     assert_true(envelope.contains(attribute))
   }

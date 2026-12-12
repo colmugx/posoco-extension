@@ -58,7 +58,7 @@ fn fake_terminal_context(host : FakeTerminalHost) -> @acp.AgentContext {
           match host.fail_create {
             Some(error) => raise error
             None =>
-              AgentReplyTerminalCreate({ terminal_id: "term-1", meta: Omitted })
+              AgentReplyTerminalCreate({ terminal_id: "term-1", meta: Omitted, })
           }
         }
         TerminalOutput(_) => {
@@ -118,11 +118,11 @@ fn fake_terminal_context(host : FakeTerminalHost) -> @acp.AgentContext {
         }
         TerminalKill(_) => {
           host.kills = host.kills + 1
-          AgentReplyTerminalKill({ meta: Omitted })
+          AgentReplyTerminalKill({ meta: Omitted, })
         }
         TerminalRelease(_) => {
           host.releases = host.releases + 1
-          AgentReplyTerminalRelease({ meta: Omitted })
+          AgentReplyTerminalRelease({ meta: Omitted, })
         }
         _ => raise AgentContextBrokerFailure(method_name="unused-request")
       }

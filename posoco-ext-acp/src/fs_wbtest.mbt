@@ -31,14 +31,14 @@ fn fake_fs_context(host : FakeFsHost) -> @acp.AgentContext {
           match host.fail {
             Some(error) => raise error
             None =>
-              AgentReplyFsReadTextFile({ content: host.content, meta: Omitted })
+              AgentReplyFsReadTextFile({ content: host.content, meta: Omitted, })
           }
         }
         FsWriteTextFile(params) => {
           host.writes.push(params)
           match host.fail {
             Some(error) => raise error
-            None => AgentReplyFsWriteTextFile({ meta: Omitted })
+            None => AgentReplyFsWriteTextFile({ meta: Omitted, })
           }
         }
         _ => raise AgentContextBrokerFailure(method_name="unused-request")

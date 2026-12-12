@@ -80,7 +80,7 @@ pub(all) struct PstackModelPolicy {
 ///|
 /// Return an empty v1 policy (every role falls back to host defaults).
 pub fn PstackModelPolicy::default() -> PstackModelPolicy {
-  { version: PSTACK_MODEL_POLICY_VERSION, default_manager: None, roles: {} }
+  { version: PSTACK_MODEL_POLICY_VERSION, default_manager: None, roles: {}, }
 }
 
 ///|
@@ -159,7 +159,7 @@ fn parse_role_choice(
 ) -> Result[PstackRoleChoice, String] {
   match value {
     Json::String(raw_model) =>
-      Ok({ model: normalize_model_ref(raw_model), effort: None, manager: None })
+      Ok({ model: normalize_model_ref(raw_model), effort: None, manager: None, })
     Json::Object(fields) => {
       let raw_model = match json_opt_string(fields, "model") {
         Ok(Some(s)) => s
@@ -175,7 +175,7 @@ fn parse_role_choice(
         Ok(opt) => normalize_manager_opt(opt)
         Err(msg) => return Err("role '" + role + "': " + msg)
       }
-      Ok({ model: normalize_model_ref(raw_model), effort, manager })
+      Ok({ model: normalize_model_ref(raw_model), effort, manager, })
     }
     _ => Err("role '" + role + "' must be a string or object")
   }
@@ -217,7 +217,7 @@ fn parse_policy_json(root : Json) -> Result[PstackModelPolicy, String] {
       }
     Some(_) => return Err("field 'roles' must be an object")
   }
-  Ok({ version, default_manager, roles })
+  Ok({ version, default_manager, roles, })
 }
 
 ///|

@@ -349,7 +349,7 @@ async fn terminal_release_call(
 ///     request_broker=request => {
 ///       match request {
 ///         TerminalCreate(_) =>
-///           AgentReplyTerminalCreate({ terminal_id: "t1", meta: Omitted })
+///           AgentReplyTerminalCreate({ terminal_id: "t1", meta: Omitted, })
 ///         TerminalOutput(_) => {
 ///           let exit : @acp.ProtocolNullable[@acp.TerminalExitStatus] = Value({
 ///             exit_code: Value(0UL),
@@ -369,7 +369,7 @@ async fn terminal_release_call(
 ///             signal: Null,
 ///             meta: Omitted,
 ///           })
-///         TerminalRelease(_) => AgentReplyTerminalRelease({ meta: Omitted })
+///         TerminalRelease(_) => AgentReplyTerminalRelease({ meta: Omitted, })
 ///         _ => raise AgentContextBrokerFailure(method_name="unexpected")
 ///       }
 ///     },
