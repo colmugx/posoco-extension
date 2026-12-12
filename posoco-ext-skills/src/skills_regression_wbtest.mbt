@@ -9,21 +9,17 @@ async test "explicit: scan respects boundaries, code spans, fences, IME prefixes
       descriptor("v1.2-check", "Check", "/skills/check"),
     ]),
   )
-  assert_eq(skills.scan_explicit_mentions("帮我用$design优化界面"), ["design"])
+  assert_eq(skills.scan_explicit_mentions("帮我用$design优化界面"), [
+    "design",
+  ])
   assert_eq(skills.scan_explicit_mentions("¥design and ￥org:deploy."), [
     "design", "org:deploy",
   ])
   assert_eq(skills.scan_explicit_mentions("run $v1.2-check: now"), [
     "v1.2-check",
   ])
-  assert_eq(
-    skills.scan_explicit_mentions("foo$design bar_¥design $$design"),
-    [],
-  )
-  assert_eq(
-    skills.scan_explicit_mentions("run `echo $design` outside code"),
-    [],
-  )
+  assert_eq(skills.scan_explicit_mentions("foo$design bar_¥design $$design"), [])
+  assert_eq(skills.scan_explicit_mentions("run `echo $design` outside code"), [])
   assert_eq(
     skills.scan_explicit_mentions(
       "```bash\necho $design\n```\n~~~sh\n$org:deploy\n~~~\nthen $v1.2-check",
@@ -40,13 +36,11 @@ async test "explicit: queued user message activates newly mentioned skill withou
   let fs = FakeFs()
   fs.add_dir("/skills/alpha", ["SKILL.md"])
   fs.add_file(
-    "/skills/alpha/SKILL.md",
-    "---\nname: alpha\ndescription: A\n---\nAlpha body.",
+    "/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: A\n---\nAlpha body.",
   )
   fs.add_dir("/skills/beta", ["SKILL.md"])
   fs.add_file(
-    "/skills/beta/SKILL.md",
-    "---\nname: beta\ndescription: B\n---\nBeta body.",
+    "/skills/beta/SKILL.md", "---\nname: beta\ndescription: B\n---\nBeta body.",
   )
   let skills = must_skills(
     fs,

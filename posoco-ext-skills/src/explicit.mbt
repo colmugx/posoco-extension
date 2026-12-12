@@ -261,10 +261,7 @@ fn Skills::scan_explicit_mentions(
         j = j + 1
       }
       match self.resolve_mention_name(token.to_string()) {
-        Some(name) =>
-          if !found.contains(name) {
-            found.push(name)
-          }
+        Some(name) => if !found.contains(name) { found.push(name) }
         None => ()
       }
       at_line_start = false
