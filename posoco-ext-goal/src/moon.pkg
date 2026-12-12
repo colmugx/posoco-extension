@@ -19,5 +19,6 @@ options(
     "posoco_ext_goal_wbtest.mbt": [ "native" ],
     "gate_loop_wbtest.mbt": [ "native" ],
     "composition_wbtest.mbt": [ "native" ],
+    "refactor_wbtest.mbt": [ "native" ],
   },
 )

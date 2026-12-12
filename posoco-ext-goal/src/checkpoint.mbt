@@ -62,7 +62,15 @@ fn cp_obj(value : Json, name : String) -> Result[Map[String, Json], String] {
 
 ///|
 pub fn GoalRunner::checkpoint(self : GoalRunner) -> Result[Json, String] {
-  if self.executing_turn || self.executing_loop {
+  self.checkpoint_internal(allow_in_loop=false)
+}
+
+///|
+fn GoalRunner::checkpoint_internal(
+  self : GoalRunner,
+  allow_in_loop~ : Bool,
+) -> Result[Json, String] {
+  if self.executing_turn || (!allow_in_loop && self.executing_loop) {
     return Err("checkpoint requires a settled, stopped goal loop")
   }
   let session = match self.active_session_id {
@@ -70,8 +78,8 @@ pub fn GoalRunner::checkpoint(self : GoalRunner) -> Result[Json, String] {
     None => return Err("goal has no session to checkpoint")
   }
   match self.status {
-    Paused | Running | BudgetExhausted => ()
-    _ => return Err("cannot checkpoint a terminal or idle goal")
+    Paused | Running | Stopped | BudgetExhausted | Blocked(_) | Failed(_) => ()
+    Idle | Completed => return Err("cannot checkpoint a terminal or idle goal")
   }
   let history : Array[Json] = self.history.map(fn(item) {
     Json::object(
@@ -362,4 +370,66 @@ pub fn GoalRunner::restore_checkpoint(
   self.semantic_probability = None
   self.status = Paused
   Ok(())
+}
+
+///|
+/// Restore a persisted checkpoint into an `Idle` runner while adopting its
+/// saved goal objective, acceptance criteria, and protocol markers directly
+/// (so restarted sessions can resume without reconstructing the exact prior
+/// options by hand).
+pub fn GoalRunner::restore_any_checkpoint(
+  self : GoalRunner,
+  snapshot : Json,
+) -> Result[Unit, String] {
+  if self.executing_loop || self.status != Idle {
+    return Err("checkpoint restore requires an idle runner")
+  }
+  let fields = match cp_obj(snapshot, "checkpoint") {
+    Ok(x) => x
+    Err(e) => return Err(e)
+  }
+  let goal = match cp_string(fields, "goal") {
+    Ok(v) if !v.trim().is_empty() => v
+    _ => return Err("checkpoint goal is missing")
+  }
+  let criteria : Array[String] = []
+  match fields.get("criteria") {
+    Some(Json::Array(items)) =>
+      for item in items {
+        match item {
+          Json::String(s) => criteria.push(s)
+          _ => return Err("checkpoint criterion is malformed")
+        }
+      }
+    _ => return Err("checkpoint criteria are missing")
+  }
+  let completion = match cp_string(fields, "completion_marker") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let blocked = match cp_string(fields, "blocked_marker") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let tool_name = match cp_string(fields, "plan_tool_name") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let prev_opts = self.options
+  let next_opts : GoalOptions = {
+    ..prev_opts,
+    goal_condition: goal,
+    completion_checklist: criteria,
+    completion_marker: completion,
+    blocked_marker: blocked,
+    plan_tool_name: tool_name,
+  }
+  self.options = next_opts
+  match self.restore_checkpoint(snapshot) {
+    Ok(_) => Ok(())
+    Err(e) => {
+      self.options = prev_opts
+      Err(e)
+    }
+  }
 }

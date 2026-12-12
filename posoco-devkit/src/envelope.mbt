@@ -24,6 +24,33 @@ fn escape_xml(s : String) -> String {
 }
 
 ///|
+/// Canonical Posoco protocol envelope namespace. All Posoco extensions render
+/// `<posoco-context type="..." trust="true|false" ...>` via `posoco_envelope`
+/// so hosts only need one uniform trust-hierarchy rule regardless of which
+/// extensions are composed.
+pub const POSOCO_CONTEXT_NS : String = "posoco"
+
+///|
+/// Render one canonical `<posoco-context>` envelope with XML-escaped `source`,
+/// attribute values, and `content`.
+pub fn posoco_envelope(
+  kind~ : String,
+  trust~ : Bool,
+  source? : String,
+  attrs~ : Array[(String, String)] = [],
+  content~ : String,
+) -> String {
+  context_envelope(
+    ns=POSOCO_CONTEXT_NS,
+    kind~,
+    trust~,
+    source?,
+    attrs~,
+    content~,
+  )
+}
+
+///|
 /// Render one context envelope element:
 /// `<{ns}-context type="{kind}" trust="{trust}"[ source="{source}"][ {name}="{value}"…]…</{ns}-context>`.
 /// `ns` is the composing host's bare namespace (e.g. cetas hosts pass

@@ -17,11 +17,32 @@ pub(all) enum GoalStatus {
   Idle // No goal set
   Running // Actively pursuing a goal
   Paused // Goal paused (user or stall detection)
+  Stopped // Goal explicitly stopped/cancelled by user
   Completed // Goal condition satisfied and verified
   Blocked(String) // Agent declared it cannot proceed
   BudgetExhausted // Hit turn or token limit
   Failed(String) // Error during execution
 }
+
+///|
+/// Policy governing what happens when the worker claims completion and no
+/// external `GoalVerifier` is attached:
+/// - `ExternalOnly`: fail closed to `Paused` (`Inconclusive`) until an external
+///   host verifier supplies evidence.
+/// - `SelfVerifyFallback`: run a dedicated independent verification turn using
+///   `build_verification_prompt()`; if gaps remain, automatically loop into
+///   another working round with the failure details.
+#derive(Eq, Debug)
+pub(all) enum GoalVerificationPolicy {
+  ExternalOnly
+  SelfVerifyFallback
+}
+
+///|
+pub extend GoalVerificationPolicy with Eq::{not_equal, equal}
+
+///|
+pub extend GoalVerificationPolicy with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub extend GoalStatus with Eq::{not_equal, equal}
@@ -35,6 +56,7 @@ pub impl Show for GoalStatus with fn to_string(self) -> String {
     Idle => "Idle"
     Running => "Running"
     Paused => "Paused"
+    Stopped => "Stopped"
     Completed => "Completed"
     Blocked(reason) => "Blocked(\{reason})"
     BudgetExhausted => "BudgetExhausted"
@@ -87,6 +109,7 @@ pub(all) struct GoalOptions {
   mut enable_semantic_advice : Bool // opt-in; may disclose claim context to DecisionPort
   mut max_semantic_stall_deferrals : Int32 // bounded rescue attempts, default 1
   mut semantic_stall_threshold : Double // strictly advisory probability gate
+  mut verification_policy : GoalVerificationPolicy
 }
 
 ///|
@@ -166,6 +189,9 @@ pub struct GoalRunner {
   mut active_run_id : String?
   mut verifier : &GoalVerifier?
   mut adviser : DecisionGoalAdviser?
+  mut store : &GoalStore?
+  mut on_abort : (() -> Unit)?
+  mut pending_steering : Array[String]
   mut assessment : GoalAssessment
   mut semantic_probability : Double?
   mut semantic_stall_deferrals : Int32
@@ -196,6 +222,7 @@ pub fn GoalOptions::default(goal_condition~ : String) -> GoalOptions {
     enable_semantic_advice: false,
     max_semantic_stall_deferrals: 1,
     semantic_stall_threshold: 0.75,
+    verification_policy: GoalVerificationPolicy::ExternalOnly,
   }
 }
 
@@ -250,6 +277,9 @@ pub fn GoalRunner::GoalRunner(options~ : GoalOptions) -> GoalRunner {
     active_run_id: None,
     verifier: None,
     adviser: None,
+    store: None,
+    on_abort: None,
+    pending_steering: [],
     assessment: Inconclusive("not assessed"),
     semantic_probability: None,
     semantic_stall_deferrals: 0,
@@ -558,6 +588,13 @@ fn GoalRunner::build_turn_prompt(self : GoalRunner) -> String {
     None => ""
   }
   self.last_retraction = None
+  let steering = if self.pending_steering.is_empty() {
+    ""
+  } else {
+    let notes = self.pending_steering.join("\n- ")
+    self.pending_steering = []
+    "User steering guidance for this round:\n- " + notes + "\n\n"
+  }
   let charter_prefix = if self.charter_delivered {
     ""
   } else {
@@ -565,6 +602,7 @@ fn GoalRunner::build_turn_prompt(self : GoalRunner) -> String {
   }
   self.charter_delivered = true
   intro +
+  steering +
   charter_prefix +
   build_progress(
     turn=self.current_turn + 1,
@@ -587,15 +625,38 @@ pub fn GoalRunner::status(self : GoalRunner) -> GoalStatus {
 pub fn GoalRunner::pause(self : GoalRunner) -> Unit {
   if self.status == Running {
     self.status = Paused
+    self.persist_checkpoint()
   }
 }
 
 ///|
-/// Resume a paused goal. Caller must re-call execute() to continue.
-pub fn GoalRunner::resume_goal(self : GoalRunner) -> Unit {
-  if self.status == Paused {
-    self.status = Running
-    self.last_stall_reason = None
+/// Resume an interrupted goal (`Paused`, `Stopped`, `Blocked`, `Failed`, or
+/// `BudgetExhausted`). Optionally extends the turn budget (useful after
+/// `BudgetExhausted`) and queues steering guidance before the caller re-calls
+/// `execute()`.
+pub fn GoalRunner::resume_goal(
+  self : GoalRunner,
+  extra_turns~ : Int32 = 0,
+  guidance~ : String? = None,
+) -> Unit {
+  match guidance {
+    Some(note) => self.steer(note)
+    None => ()
+  }
+  match self.status {
+    Paused | Stopped | Blocked(_) | Failed(_) | BudgetExhausted => {
+      if extra_turns > 0 && self.options.budget.max_turns > 0 {
+        self.options.budget.max_turns = self.options.budget.max_turns +
+          extra_turns
+      }
+      self.status = Running
+      self.last_stall_reason = None
+      self.stall_count = 0
+      self.repeat_count = 0
+      self.plan_streak = 0
+      self.wrapup_sent = false
+    }
+    _ => ()
   }
 }
 
@@ -606,7 +667,9 @@ pub fn GoalRunner::clear(self : GoalRunner) -> Unit {
   if self.executing_loop {
     return
   }
+  self.delete_persisted_checkpoint()
   self.status = Idle
+  self.pending_steering = []
   self.usage = { turns: 0, total_tokens: 0, }
   self.history = []
   self.current_turn = 0
@@ -726,14 +789,14 @@ pub async fn GoalRunner::execute(
       )
       self.active_session_id = Some(session_id)
     }
-    Paused | Running =>
+    Paused | Running | Stopped | Blocked(_) | Failed(_) | BudgetExhausted =>
       match self.active_session_id {
         Some(saved) if saved != session_id =>
           return self.result(
             Failed("cannot resume goal in a different session"),
           )
         Some(_) => ()
-        None => return self.result(Failed("goal has no active session"))
+        None => self.active_session_id = Some(session_id)
       }
     _ => return self.result(self.status)
   }
@@ -788,9 +851,10 @@ pub async fn GoalRunner::execute(
       usage: usage_snapshot,
       summary,
     })
-    if self.status == Paused {
-      // A pause requested during an in-flight turn takes effect as soon
-      // as the turn settles; the completed turn remains in history.
+    if self.status == Paused || self.status == Stopped {
+      // A pause or stop requested during an in-flight turn takes effect as
+      // soon as the turn settles; the completed turn remains in history.
+      self.persist_checkpoint()
       break
     }
 
@@ -848,18 +912,93 @@ pub async fn GoalRunner::execute(
         let outcome = match self.verifier {
           Some(verifier) => verifier.verify(request)
           None =>
-            GoalAssessment::Inconclusive(
-              "no independent GoalVerifier configured",
-            )
+            match self.options.verification_policy {
+              GoalVerificationPolicy::ExternalOnly =>
+                GoalAssessment::Inconclusive(
+                  "no independent GoalVerifier configured",
+                )
+              GoalVerificationPolicy::SelfVerifyFallback => {
+                // Dispatch an independent verification turn asking the agent to
+                // re-check every Definition-of-Done item against actual state.
+                self.verifying = true
+                let verify_prompt = build_verification_prompt(
+                  checklist=self.options.completion_checklist,
+                  completion_marker=self.options.completion_marker,
+                  blocked_marker=self.options.blocked_marker,
+                )
+                let verify_input : @posoco.Message = @posoco.Message::UserMessage(content=[
+                    @posoco.Content::Text(verify_prompt),
+                  ],
+                )
+                let verify_session = match self.active_session_id {
+                  Some(v) => v
+                  None => session_id
+                }
+                self.active_run_id = None
+                self.executing_turn = true
+                let verify_res : Result[@posoco.TurnResult, String] = Ok(
+                  agent.run_turn(verify_input, verify_session),
+                ) catch {
+                  e => Err(e.to_string())
+                }
+                self.executing_turn = false
+                self.verifying = false
+                match verify_res {
+                  Err(msg) =>
+                    GoalAssessment::Rejected("verification turn failed: " + msg)
+                  Ok(vr) => {
+                    self.active_session_id = Some(vr.final_session_id)
+                    let v_text = text_of_message(vr.message)
+                    let v_verdict = scan_final_message(
+                      message=vr.message,
+                      completion_marker=self.options.completion_marker,
+                      blocked_marker=self.options.blocked_marker,
+                    )
+                    match v_verdict {
+                      CompletionClaimed => {
+                        let criteria = if self.options.completion_checklist.is_empty() {
+                          ["goal"]
+                        } else {
+                          self.options.completion_checklist
+                        }
+                        let evidence = criteria.map(fn(c) {
+                          GoalEvidence::{
+                            criterion: c,
+                            source: "verification-turn",
+                            reference: truncate_text(v_text, 160),
+                          }
+                        })
+                        GoalAssessment::Verified(evidence)
+                      }
+                      BlockedClaimed(reason~) =>
+                        GoalAssessment::Rejected(
+                          if reason.is_empty() {
+                            "verification found unfinished criteria"
+                          } else {
+                            reason
+                          },
+                        )
+                      NoSignal =>
+                        GoalAssessment::Rejected(
+                          "verification turn did not confirm completion: " +
+                          truncate_text(v_text, 160),
+                        )
+                    }
+                  }
+                }
+              }
+            }
         }
         self.assessment = outcome.validated(self.options.completion_checklist)
         match self.assessment {
           Verified(_) => {
             self.status = Completed
+            self.delete_persisted_checkpoint()
             break
           }
           Rejected(reason) => {
             self.last_retraction = Some(reason)
+            self.persist_checkpoint()
             continue
           }
           Inconclusive(_) => {
@@ -867,15 +1006,17 @@ pub async fn GoalRunner::execute(
             self.last_stall_reason = Some(
               "completion requires verified evidence",
             )
+            self.persist_checkpoint()
             break
           }
         }
       }
       BlockedClaimed(reason~) => {
         self.status = Blocked(reason)
+        self.persist_checkpoint()
         break
       }
-      NoSignal => ()
+      NoSignal => self.persist_checkpoint()
     }
 
     // A hard resource cap takes precedence over heuristic stall handling.

@@ -55,7 +55,7 @@ const DEEPSEEK_COMPACTION_INSTRUCTION : String =
   #|Output rules:
   #|- Do NOT mention this summarization request or that the context was compacted.
   #|- Output only the checkpoint text: do not call any tool or take any other action.
-  #|- If the conversation ABOVE already contains a compaction checkpoint (a <cetas-context type="compact"> envelope), recompress it together with the newer messages: preserve still-true facts, drop stale ones, and merge everything into one consolidated summary under the same structure.
+  #|- If the conversation ABOVE already contains a compaction checkpoint (a <posoco-context type="compact"> envelope), recompress it together with the newer messages: preserve still-true facts, drop stale ones, and merge everything into one consolidated summary under the same structure.
 
 ///|
 /// Framing of the replacement checkpoint user message, placed before the
@@ -70,12 +70,7 @@ const DEEPSEEK_CHECKPOINT_PREAMBLE : String =
 fn ds_compact_checkpoint_text(summary : String) -> String {
   DEEPSEEK_CHECKPOINT_PREAMBLE +
   "\n\n" +
-  @devkit.context_envelope(
-    ns="cetas",
-    kind="compact",
-    trust=true,
-    content=summary,
-  )
+  @devkit.posoco_envelope(kind="compact", trust=true, content=summary)
 }
 
 ///|

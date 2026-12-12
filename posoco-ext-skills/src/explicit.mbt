@@ -11,7 +11,10 @@
 /// Opening tag of the envelope this hook injects. Doubles as the
 /// idempotency marker: a trailing user-message run that already carries it
 /// is left untouched, so hook registration order cannot double-inject.
-const SKILL_ACTIVATION_ENVELOPE_PREFIX = "<cetas-context type=\"skill_activation\""
+const SKILL_ACTIVATION_ENVELOPE_PREFIX = "<posoco-context type=\"skill_activation\""
+
+///|
+const LEGACY_SKILL_ACTIVATION_ENVELOPE_PREFIX = "<cetas-context type=\"skill_activation\""
 
 ///|
 fn is_skill_name_char(ch : Char) -> Bool {
@@ -75,8 +78,7 @@ fn Skills::activation_envelope(
   }
   match outcome {
     @posoco.ToolOutcome::Success(content~, ..) =>
-      @devkit.context_envelope(
-        ns="cetas",
+      @devkit.posoco_envelope(
         kind="skill_activation",
         trust=false,
         source="skill:" + name,
@@ -84,8 +86,7 @@ fn Skills::activation_envelope(
         content~,
       )
     @posoco.ToolOutcome::ToolReportedError(content~, ..) =>
-      @devkit.context_envelope(
-        ns="cetas",
+      @devkit.posoco_envelope(
         kind="skill_activation_error",
         trust=true,
         source="skill:" + name,
@@ -96,8 +97,7 @@ fn Skills::activation_envelope(
           content,
       )
     _ =>
-      @devkit.context_envelope(
-        ns="cetas",
+      @devkit.posoco_envelope(
         kind="skill_activation_error",
         trust=true,
         source="skill:" + name,
@@ -137,7 +137,8 @@ impl @posoco.PipelineHook for Skills with fn before_model(
         for block in content {
           match block {
             @posoco.Content::Text(text) => {
-              if text.has_prefix(SKILL_ACTIVATION_ENVELOPE_PREFIX) {
+              if text.has_prefix(SKILL_ACTIVATION_ENVELOPE_PREFIX) ||
+                text.has_prefix(LEGACY_SKILL_ACTIVATION_ENVELOPE_PREFIX) {
                 return messages
               }
               text_all.write_string(text)

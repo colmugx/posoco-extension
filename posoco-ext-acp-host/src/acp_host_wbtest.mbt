@@ -1,0 +1,336 @@
+///|
+priv struct MemWorkspaceFs {
+  files : Map[String, String]
+}
+
+///|
+fn MemWorkspaceFs::new() -> MemWorkspaceFs {
+  { files: Map::from_array([]), }
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn read_file(
+  self : MemWorkspaceFs,
+  path : String,
+) -> String raise @workspace.WorkspaceFsError {
+  match self.files.get(path) {
+    Some(text) => text
+    None =>
+      raise @workspace.WorkspaceFsError::WorkspaceFsError("not found: " + path)
+  }
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn write_file(
+  self : MemWorkspaceFs,
+  path : String,
+  content : String,
+) -> Unit raise @workspace.WorkspaceFsError {
+  self.files[path] = content
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn write_file_atomic(
+  self : MemWorkspaceFs,
+  path : String,
+  content : String,
+) -> Unit raise @workspace.WorkspaceFsError {
+  self.files[path] = content
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn exists(
+  self : MemWorkspaceFs,
+  path : String,
+) -> Bool raise @workspace.WorkspaceFsError {
+  self.files.contains(path)
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn kind(
+  self : MemWorkspaceFs,
+  path : String,
+  follow_symlink~ : Bool,
+) -> @workspace.WorkspaceFileKind raise @workspace.WorkspaceFsError {
+  ignore(follow_symlink)
+  if self.files.contains(path) {
+    @workspace.WorkspaceFileKind::File
+  } else {
+    raise @workspace.WorkspaceFsError::WorkspaceFsError("not found: " + path)
+  }
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn mkdir(
+  _self : MemWorkspaceFs,
+  _path : String,
+  recursive~ : Bool,
+) -> Unit raise @workspace.WorkspaceFsError {
+  ignore(recursive)
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn readdir(
+  _self : MemWorkspaceFs,
+  _path : String,
+  include_hidden~ : Bool,
+) -> Array[String] raise @workspace.WorkspaceFsError {
+  ignore(include_hidden)
+  []
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn rename(
+  self : MemWorkspaceFs,
+  from : String,
+  to : String,
+  replace~ : Bool,
+) -> Unit raise @workspace.WorkspaceFsError {
+  ignore(replace)
+  match self.files.get(from) {
+    Some(content) => {
+      self.files.remove(from)
+      self.files[to] = content
+    }
+    None => ()
+  }
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn realpath(
+  _self : MemWorkspaceFs,
+  path : String,
+) -> String raise @workspace.WorkspaceFsError {
+  path
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn walk(
+  _self : MemWorkspaceFs,
+  _path : String,
+  _visit : async (String, Array[String]) -> Unit,
+) -> Unit raise @workspace.WorkspaceFsError {
+  ()
+}
+
+///|
+impl @workspace.WorkspaceFs for MemWorkspaceFs with fn remove(
+  self : MemWorkspaceFs,
+  path : String,
+) -> Unit raise @workspace.WorkspaceFsError {
+  self.files.remove(path)
+}
+
+///|
+async test "acp_host_registry_defaults_empty_and_persists_cleanly" {
+  let fs = MemWorkspaceFs::new()
+  let path = "/tmp/scena-test/acp.json"
+  // Zero ACP agents bound by default when file is missing.
+  match load_acp_registry(fs as &@workspace.WorkspaceFs, path) {
+    Ok(list) => assert_eq(list.length(), 0)
+    Err(e) => fail(e)
+  }
+  let agy = builtin_acp_presets()[0]
+  match save_acp_registry(fs as &@workspace.WorkspaceFs, path, [agy]) {
+    Ok(saved) => assert_eq(saved.length(), 1)
+    Err(e) => fail(e)
+  }
+  match load_acp_registry(fs as &@workspace.WorkspaceFs, path) {
+    Ok(reloaded) => {
+      assert_eq(reloaded.length(), 1)
+      assert_eq(reloaded[0].id, "agy")
+      assert_eq(reloaded[0].engine_name(), "acp:agy")
+      assert_eq(enabled_acp_agents(reloaded).length(), 1)
+    }
+    Err(e) => fail(e)
+  }
+  // Probe uses non-invasive fs lookup, never spawns the binary.
+  fs.files["/usr/local/bin/fake-acp"] = "#!/bin/sh\n"
+  let probe = probe_agent(fs as &@workspace.WorkspaceFs, {
+    ..agy,
+    command: "/usr/local/bin/fake-acp",
+  })
+  assert_true(probe.available)
+  assert_eq(probe.resolved_path, "/usr/local/bin/fake-acp")
+}
+
+///|
+async test "acp_host_mcp_sharing_merges_user_workspace_and_orchestration" {
+  let fs = MemWorkspaceFs::new()
+  let user_mcp =
+    #|{"mcpServers":{"fs":{"command":"npx","args":["-y","fs-mcp"]},"off":{"disabled":true,"command":"nope"}}}
+  let ws_mcp =
+    #|{"mcpServers":{"docs":{"type":"http","url":"http://127.0.0.1:9000/mcp","headers":{"X-Key":"abc"}}}}
+  fs.files["/home/.scena/mcp.json"] = user_mcp
+  fs.files["/proj/.mcp.json"] = ws_mcp
+  let shared = load_shared_mcp_servers(
+    fs as &@workspace.WorkspaceFs,
+    "/home/.scena/mcp.json",
+    "/proj",
+  )
+  assert_eq(shared.length(), 2)
+  let merged = merge_mcp_servers(shared, [
+    AcpMcpServerConfig::http(
+      ORCHESTRATION_MCP_SERVER_NAME,
+      "http://127.0.0.1:9123/mcp",
+      headers=[("Authorization", "Bearer tok")],
+    ),
+  ])
+  assert_eq(merged.length(), 3)
+  assert_eq(merged[2].name, ORCHESTRATION_MCP_SERVER_NAME)
+}
+
+///|
+async test "acp_host_client_initialize_stream_permission_and_resume" {
+  @async.with_task_group(async fn(group) {
+    let inbox : @async.Queue[String] = @async.Queue(kind=Unbounded)
+    let enqueue = fn(s : String) { ignore(inbox.try_put(s)) catch { _ => () } }
+    let saw_init_no_tools : Ref[Bool] = { val: false, }
+    let saw_orch_mcp : Ref[Bool] = { val: false, }
+    let saw_perm_tc : Ref[String] = { val: "", }
+    let saw_perm_selected : Ref[String] = { val: "", }
+
+    let transport : AcpTransport = {
+      read_line: async fn() -> String? noraise {
+        let res : String? = Some(inbox.get()) catch { _ => None }
+        res
+      },
+      write_line: async fn(line : String) -> Result[Unit, String] noraise {
+        let parsed = @json.parse(line) catch { _ => return Ok(()) }
+        let fields = match parsed {
+          Json::Object(m) => m
+          _ => return Ok(())
+        }
+        let method_name = json_str(fields, "method")
+        let req_id = fields.get("id").unwrap_or(Json::null())
+        if method_name == "initialize" {
+          let params_s = fields
+            .get("params")
+            .unwrap_or(Json::null())
+            .stringify()
+          saw_init_no_tools.val = params_s.contains("\"readTextFile\":false") &&
+            params_s.contains("\"terminal\":false")
+          let resp = Json::object(
+            Map::from_array([
+              ("jsonrpc", Json::string("2.0")),
+              ("id", req_id),
+              (
+                "result",
+                Json::object(
+                  Map::from_array([
+                    ("protocolVersion", Json::number(1.0)),
+                    (
+                      "agentCapabilities",
+                      Json::object(
+                        Map::from_array([("loadSession", Json::boolean(true))]),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ]),
+          )
+          enqueue(resp.stringify())
+        } else if method_name == "session/new" {
+          let params_s = fields
+            .get("params")
+            .unwrap_or(Json::null())
+            .stringify()
+          saw_orch_mcp.val = params_s.contains(ORCHESTRATION_MCP_SERVER_NAME)
+          let resp = Json::object(
+            Map::from_array([
+              ("jsonrpc", Json::string("2.0")),
+              ("id", req_id),
+              (
+                "result",
+                Json::object(
+                  Map::from_array([("sessionId", Json::string("acp-s-1"))]),
+                ),
+              ),
+            ]),
+          )
+          enqueue(resp.stringify())
+        } else if method_name == "session/prompt" {
+          // Stream reasoning, tool call, permission ask, then answer, then prompt result.
+          let thought =
+            #|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-s-1","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"thinking..."}}}}
+          let perm_req =
+            #|{"jsonrpc":"2.0","id":9001,"method":"session/request_permission","params":{"sessionId":"acp-s-1","toolCall":{"toolCallId":"tc-1","title":"Run tests","kind":"execute"},"options":[{"optionId":"allow_once","name":"Allow once","kind":"allow_once"}]}}
+          let answer =
+            #|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-s-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"All done from fake ACP!"}}}}
+          enqueue(thought)
+          enqueue(perm_req)
+          enqueue(answer)
+          let resp = Json::object(
+            Map::from_array([
+              ("jsonrpc", Json::string("2.0")),
+              ("id", req_id),
+              (
+                "result",
+                Json::object(
+                  Map::from_array([("stopReason", Json::string("end_turn"))]),
+                ),
+              ),
+            ]),
+          )
+          enqueue(resp.stringify())
+        } else if fields.contains("result") {
+          // Capture reverse permission response sent by client.
+          let res_s = fields.get("result").unwrap_or(Json::null()).stringify()
+          if res_s.contains("allow_once") {
+            saw_perm_selected.val = "allow_once"
+          }
+        }
+        Ok(())
+      },
+      close: fn() { () },
+    }
+
+    let updates : Array[String] = []
+    let runner = AcpHostRunner::new(
+      transport_factory=Some(async fn(
+        cfg,
+        _cwd,
+        cbs,
+      ) -> Result[AcpClient, String] noraise {
+        let client = AcpClient::from_transport(cfg.id, transport, callbacks=cbs)
+        client.start_reader(group)
+        Ok(client)
+      }),
+    )
+    runner.sync_agents([builtin_acp_presets()[0]])
+    let res = runner.run_turn(
+      group,
+      "scena-s-1",
+      "agy",
+      "/tmp/proj",
+      "verify build",
+      mcp_servers=[
+        AcpMcpServerConfig::http(
+          ORCHESTRATION_MCP_SERVER_NAME,
+          "http://127.0.0.1:9123/mcp",
+        ),
+      ],
+      on_update=fn(u) { updates.push(u.kind) },
+      on_permission=async fn(req) -> AcpPermissionOutcome noraise {
+        saw_perm_tc.val = req.tool_call_id
+        AcpPermissionOutcome::Selected("allow_once")
+      },
+    )
+    match res {
+      Err(e) => fail(e)
+      Ok(turn) => {
+        assert_eq(turn.acp_session_id, "acp-s-1")
+        assert_eq(turn.stop_reason, "end_turn")
+        assert_eq(turn.assistant_text, "All done from fake ACP!")
+        assert_eq(turn.reasoning_text, "thinking...")
+      }
+    }
+    assert_true(saw_init_no_tools.val)
+    assert_true(saw_orch_mcp.val)
+    assert_eq(saw_perm_tc.val, "tc-1")
+    assert_eq(saw_perm_selected.val, "allow_once")
+    assert_true(updates.contains("agent_message_chunk"))
+    runner.shutdown()
+  })
+}

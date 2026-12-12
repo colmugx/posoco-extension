@@ -630,7 +630,7 @@ async test "manual quota refresh posts and decodes the refreshed list" {
     refreshed.post_calls[0].contains("/v1/magpie/quotas/refresh"),
     content="true",
   )
-  inspect(refreshed.post_auths[0], content="Bearer magpie-posoco")
+  inspect(refreshed.post_auths[0], content="Bearer magpie-posoco-app")
 }
 
 ///|

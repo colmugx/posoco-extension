@@ -79,7 +79,10 @@ fn plan_reminder_count(messages : Array[@kernel.Message]) -> Int32 {
   let mut count = 0
   for msg in messages {
     match text_of(msg) {
-      Some(text) => if text.has_prefix("<plan-context") { count = count + 1 }
+      Some(text) =>
+        if text.has_prefix("<posoco-context type=\"plan.") {
+          count = count + 1
+        }
       None => ()
     }
   }
@@ -343,7 +346,7 @@ async test "before_model injects planning reminder at the end" {
   let result = plan.before_model(messages)
   assert_eq(result.length(), 2)
   let reminder = text_of(result[1]).unwrap()
-  assert_true(reminder.has_prefix("<plan-context"))
+  assert_true(reminder.has_prefix("<posoco-context type=\"plan."))
   assert_true(reminder.contains("PLAN MODE"))
   assert_true(reminder.contains("Only writes are gated"))
   assert_true(reminder.contains("exit_plan_mode"))

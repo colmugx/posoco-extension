@@ -12,6 +12,8 @@ pub(all) struct MagpieRuntimeSettings {
   base_url : String?
   gateway_key : String?
   enabled : Bool?
+  app_id : String?
+  app_version : String?
   model : String?
   effort : String?
 }
@@ -33,6 +35,8 @@ pub fn MagpieRuntimeSettings::from_settings(
         base_url: None,
         gateway_key: None,
         enabled: None,
+        app_id: None,
+        app_version: None,
         model: None,
         effort: None,
       }
@@ -64,6 +68,22 @@ pub fn MagpieRuntimeSettings::from_settings(
       Some(_) =>
         raise MagpieGatewayError::InvalidConfig(
           "settings.enabled must be a boolean",
+        )
+    },
+    app_id: match fields.get("app_id") {
+      None => None
+      Some(Json::String(value)) => Some(value)
+      Some(_) =>
+        raise MagpieGatewayError::InvalidConfig(
+          "settings.app_id must be a string",
+        )
+    },
+    app_version: match fields.get("app_version") {
+      None => None
+      Some(Json::String(value)) => Some(value)
+      Some(_) =>
+        raise MagpieGatewayError::InvalidConfig(
+          "settings.app_version must be a string",
         )
     },
     model: match fields.get("model") {
@@ -109,6 +129,8 @@ const RUNTIME_REPORT_LOG_LIMIT : Int32 = 20
 pub fn MagpieRuntime::activate(
   settings~ : Json? = None,
   transport~ : &MagpieTransport = HttpMagpieTransport::HttpMagpieTransport(),
+  app_id~ : String? = None,
+  app_version~ : String? = None,
 ) -> MagpieRuntime {
   let reason : Ref[String?] = Ref(None)
   // Invalid settings must never silently activate the default gateway.
@@ -116,6 +138,8 @@ pub fn MagpieRuntime::activate(
     base_url: None,
     gateway_key: None,
     enabled: Some(false),
+    app_id: None,
+    app_version: None,
     model: None,
     effort: None,
   }
@@ -125,10 +149,20 @@ pub fn MagpieRuntime::activate(
       fallback
     }
   }
+  let resolved_app_id = match app_id {
+    Some(id) => id
+    None => parsed.app_id.unwrap_or(DEFAULT_APP_ID)
+  }
+  let resolved_app_version = match app_version {
+    Some(v) => Some(v)
+    None => parsed.app_version
+  }
   let config = MagpieConfig::MagpieConfig(
     base_url=parsed.base_url.unwrap_or(DEFAULT_GATEWAY_URL),
     credential=parsed.gateway_key,
     enabled=parsed.enabled.unwrap_or(true),
+    app_id=resolved_app_id,
+    app_version=resolved_app_version,
     selected_model=parsed.model,
     selected_effort=parsed.effort,
   ) catch {
@@ -139,6 +173,8 @@ pub fn MagpieRuntime::activate(
         credential: None,
         connect_timeout_ms: DEFAULT_CONNECT_TIMEOUT_MS,
         enabled: false,
+        app_id: DEFAULT_APP_ID,
+        app_version: None,
         selected_model: None,
         selected_effort: None,
       }

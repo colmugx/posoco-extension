@@ -608,7 +608,9 @@ async test "before_model injects the read-only reminder as one user message, ide
     @kernel.Message::UserMessage(content~) =>
       match content {
         [@kernel.Content::Text(text)] => {
-          assert_true(text.has_prefix("<permission-context"))
+          assert_true(
+            text.has_prefix("<posoco-context type=\"permission.mode\""),
+          )
           assert_true(text.contains("read-only"))
         }
         _ => fail("expected single text content")
@@ -702,7 +704,7 @@ async test "before_model replaces a stale reminder in place" {
   assert_eq(r1.length(), 2)
   match user_text(r1[1]) {
     Some(text) => {
-      assert_true(text.has_prefix("<permission-context"))
+      assert_true(text.has_prefix("<posoco-context type=\"permission.mode\""))
       assert_true(text.contains("read-only"))
       assert_false(text.contains("stale wording"))
     }
@@ -1669,7 +1671,7 @@ async test "auto mode injects a standing reminder; leaving auto removes it" {
   assert_eq(r1.length(), 2)
   assert_true(
     user_text(r1[1]) is Some(text) &&
-    text.has_prefix("<permission-context") &&
+    text.has_prefix("<posoco-context type=\"permission.mode\"") &&
     text.contains("auto"),
   )
   match user_text(r1[1]) {

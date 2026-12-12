@@ -24,6 +24,8 @@ pub fn continue_instruction(Int32) -> String
 
 pub fn goal_extension(goal_condition~ : String) -> GoalRunner
 
+pub fn goal_interactive_extension(goal_condition~ : String, checklist? : Array[String], max_turns? : Int32) -> GoalRunner
+
 pub fn scan_final_message(message~ : @kernel.Message, completion_marker~ : String, blocked_marker~ : String) -> TurnVerdict
 
 // Errors
@@ -90,6 +92,7 @@ pub(all) struct GoalOptions {
   mut enable_semantic_advice : Bool
   mut max_semantic_stall_deferrals : Int32
   mut semantic_stall_threshold : Double
+  mut verification_policy : GoalVerificationPolicy
 }
 pub fn GoalOptions::default(goal_condition~ : String) -> Self
 pub fn GoalOptions::to_repr(Self) -> @debug.Repr
@@ -173,6 +176,9 @@ pub struct GoalRunner {
   mut active_run_id : String?
   mut verifier : &GoalVerifier?
   mut adviser : DecisionGoalAdviser?
+  mut store : &GoalStore?
+  mut on_abort : (() -> Unit)?
+  mut pending_steering : Array[String]
   mut assessment : GoalAssessment
   mut semantic_probability : Double?
   mut semantic_stall_deferrals : Int32
@@ -183,9 +189,12 @@ pub fn GoalRunner::GoalRunner(options~ : GoalOptions) -> Self
 pub fn GoalRunner::assessment(Self) -> GoalAssessment
 pub fn GoalRunner::checkpoint(Self) -> Result[@json.Json, String]
 pub fn GoalRunner::clear(Self) -> Unit
+pub fn GoalRunner::commands(Self) -> Array[@port.CommandDef]
 pub async fn GoalRunner::execute(Self, @posoco.Agent, String) -> GoalResult
 pub fn GoalRunner::extension_id(Self) -> String
+pub async fn GoalRunner::invoke(Self, String, @json.Json) -> @port.CommandOutcome raise @error.CommandError
 pub fn GoalRunner::list_tools(Self) -> Array[@kernel.ToolDef]
+pub fn GoalRunner::load_persisted(Self, String) -> Result[Bool, String]
 pub fn GoalRunner::manifest(Self) -> @port.ExtensionManifest
 pub fn GoalRunner::on_compose(Self, @port.CompositionView) -> Unit raise @error.CompositionError
 pub fn GoalRunner::on_event(Self, @types.EventScope?, @types.TurnEvent) -> Unit
@@ -194,11 +203,19 @@ pub async fn GoalRunner::on_start(Self) -> Unit
 pub fn GoalRunner::pause(Self) -> Unit
 pub fn GoalRunner::plan(Self) -> GoalPlan
 pub fn GoalRunner::prepare_goal(Self, String) -> Result[Unit, String]
+pub fn GoalRunner::restore_any_checkpoint(Self, @json.Json) -> Result[Unit, String]
 pub fn GoalRunner::restore_checkpoint(Self, @json.Json) -> Result[Unit, String]
-pub fn GoalRunner::resume_goal(Self) -> Unit
+pub fn GoalRunner::resume_goal(Self, extra_turns? : Int32, guidance? : String?) -> Unit
+pub fn GoalRunner::set_abort_hook(Self, () -> Unit) -> Unit
 pub fn GoalRunner::set_decision_adviser(Self, &@port.DecisionPort) -> Unit
+pub fn GoalRunner::set_store(Self, &GoalStore) -> Unit
+pub fn GoalRunner::set_verification_policy(Self, GoalVerificationPolicy) -> Unit
 pub fn GoalRunner::set_verifier(Self, &GoalVerifier) -> Unit
 pub fn GoalRunner::status(Self) -> GoalStatus
+pub fn GoalRunner::steer(Self, String) -> Unit
+pub fn GoalRunner::stop(Self) -> Unit
+pub fn GoalRunner::ui_resource_draft(Self) -> @port.UiResourceDraft
+pub impl @port.CommandPort for GoalRunner
 pub impl @port.Extension for GoalRunner
 pub impl @port.Lifecycle for GoalRunner
 pub impl @port.Observer for GoalRunner
@@ -209,6 +226,7 @@ pub(all) enum GoalStatus {
   Idle
   Running
   Paused
+  Stopped
   Completed
   Blocked(String)
   BudgetExhausted
@@ -230,6 +248,15 @@ pub fn GoalUsage::equal(Self, Self) -> Bool
 pub fn GoalUsage::not_equal(Self, Self) -> Bool
 pub fn GoalUsage::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum GoalVerificationPolicy {
+  ExternalOnly
+  SelfVerifyFallback
+}
+pub fn GoalVerificationPolicy::equal(Self, Self) -> Bool
+pub fn GoalVerificationPolicy::not_equal(Self, Self) -> Bool
+pub fn GoalVerificationPolicy::to_repr(Self) -> @debug.Repr
+
 #derive(@debug.Debug)
 pub(all) struct GoalVerificationRequest {
   goal : String
@@ -238,6 +265,15 @@ pub(all) struct GoalVerificationRequest {
   claim : String
 }
 pub fn GoalVerificationRequest::to_repr(Self) -> @debug.Repr
+
+pub struct MemoryGoalStore {
+  // private fields
+}
+pub fn MemoryGoalStore::delete(Self, String) -> Result[Unit, String]
+pub fn MemoryGoalStore::load(Self, String) -> Result[@json.Json?, String]
+pub fn MemoryGoalStore::new() -> Self
+pub fn MemoryGoalStore::save(Self, String, @json.Json) -> Result[Unit, String]
+pub impl GoalStore for MemoryGoalStore
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TurnVerdict {
@@ -252,6 +288,12 @@ pub fn TurnVerdict::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
+pub(open) trait GoalStore {
+  fn save(Self, String, @json.Json) -> Result[Unit, String]
+  fn load(Self, String) -> Result[@json.Json?, String]
+  fn delete(Self, String) -> Result[Unit, String]
+}
+
 pub(open) trait GoalVerifier {
   async fn verify(Self, GoalVerificationRequest) -> GoalAssessment
 }

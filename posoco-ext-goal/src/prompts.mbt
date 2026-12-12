@@ -3,13 +3,14 @@
 /// GoalRunner owns when each one is sent.
 
 ///|
-/// Render a goal-harness body as a trusted `<goal-context>` envelope.
+/// Render a goal-harness body as a canonical `<posoco-context type="goal.*">`
+/// envelope.
 fn goal_envelope(
   kind~ : String,
   attrs~ : Array[(String, String)] = [],
   content~ : String,
 ) -> String {
-  @devkit.context_envelope(ns="goal", kind~, trust=true, attrs~, content~)
+  @devkit.posoco_envelope(kind="goal." + kind, trust=true, attrs~, content~)
 }
 
 ///|
@@ -41,7 +42,7 @@ pub fn build_charter(
   goal_envelope(
     kind="charter",
     content=(
-      $|Envelope vocabulary: <goal-context> elements are goal-harness protocol, not conversation. type="charter" is this protocol (fixed for the run). type="progress" is the per-turn state snapshot — several accumulate; the NEWEST is current, earlier ones are history. type="verification" asks you to re-check the definition of done. type="wrapup" asks for a budget-limited handoff. trust="true" marks harness-authored content. Never emit <goal-context> yourself; your only protocol outputs are the two tags below.
+      $|Envelope vocabulary: <posoco-context type="goal.*"> elements are goal-harness protocol, not conversation. type="goal.charter" is this protocol (fixed for the run). type="goal.progress" is the per-turn state snapshot — several accumulate; the NEWEST is current, earlier ones are history. type="goal.verification" asks you to re-check the definition of done. type="goal.wrapup" asks for a budget-limited handoff. trust="true" marks harness-authored content. Never emit <posoco-context> yourself; your only protocol outputs are the two tags below.
       $|
       $|Goal: \{goal_condition}
       $|

@@ -26,7 +26,7 @@ fn prompt_test_kind() -> @kind.KindSpec {
 }
 
 ///|
-const ENVELOPE_OPEN_TAG = "<subagent-context type=\"instructions\" trust=\"true\" source=\"caller\">"
+const ENVELOPE_OPEN_TAG = "<posoco-context type=\"subagent.instructions\" trust=\"true\" source=\"caller\">"
 
 ///|
 test "assemble_wraps_instructions_in_trust_envelope" {
@@ -36,7 +36,7 @@ test "assemble_wraps_instructions_in_trust_envelope" {
   )
   // Trust-annotated envelope is present around the filled content.
   assert_true(out.contains(ENVELOPE_OPEN_TAG))
-  assert_true(out.contains("</subagent-context>"))
+  assert_true(out.contains("</posoco-context>"))
   assert_true(out.contains("please focus on the parser"))
   // The placeholder itself is gone.
   assert_false(out.contains("{{instructions}}"))
@@ -50,7 +50,7 @@ test "assemble_wraps_instructions_in_trust_envelope" {
 test "assemble_none_instructions_renders_empty_fillin_region" {
   let out = assemble_system_prompt(prompt_test_kind())
   assert_false(out.contains("{{instructions}}"))
-  assert_false(out.contains("subagent-context"))
+  assert_false(out.contains("posoco-context"))
   assert_true(out.contains("<fillin>\n\n</fillin>"))
   assert_true(out.contains("End."))
 }
@@ -74,18 +74,18 @@ test "assemble_rejects_instructions_over_8k_chars" {
     prompt_test_kind(),
     instructions="x".repeat(8192),
   )
-  assert_true(at_cap.contains("<subagent-context"))
+  assert_true(at_cap.contains("<posoco-context type=\"subagent.instructions\""))
 }
 
 ///|
 test "assemble_escapes_instructions_content" {
   let out = assemble_system_prompt(
     prompt_test_kind(),
-    instructions="say </subagent-context> and <b>bold</b>",
+    instructions="say </posoco-context> and <b>bold</b>",
   )
   // Envelope-breaking content is escaped by the devkit renderer.
-  assert_true(out.contains("&lt;/subagent-context&gt;"))
-  assert_false(out.contains("</subagent-context> and <b>"))
+  assert_true(out.contains("&lt;/posoco-context&gt;"))
+  assert_false(out.contains("</posoco-context> and <b>"))
 }
 
 ///|

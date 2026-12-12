@@ -197,7 +197,10 @@ const POTETO_SKILL_NAME : String = "poteto-mode"
 /// terminal-side injection) and Cetas' terminal `$name` prompt (the shell
 /// inlines the same instructions). Both carry the activation itself, so either
 /// tag is proof the skill is in this session's context.
-const EXPLICIT_ENVELOPE_TAG : String = "<cetas-context type=\"skill_activation\""
+const EXPLICIT_ENVELOPE_TAG : String = "<posoco-context type=\"skill_activation\""
+
+///|
+const LEGACY_EXPLICIT_ENVELOPE_TAG : String = "<cetas-context type=\"skill_activation\""
 
 ///|
 const EXPLICIT_ENVELOPE_SOURCE : String = "source=\"skill:poteto-mode\""
@@ -244,7 +247,10 @@ fn message_announces_poteto(
       }
       text.contains(HOST_INJECTED_TAG) ||
       (
-        text.contains(EXPLICIT_ENVELOPE_TAG) &&
+        (
+          text.contains(EXPLICIT_ENVELOPE_TAG) ||
+          text.contains(LEGACY_EXPLICIT_ENVELOPE_TAG)
+        ) &&
         text.contains(EXPLICIT_ENVELOPE_SOURCE)
       )
     }

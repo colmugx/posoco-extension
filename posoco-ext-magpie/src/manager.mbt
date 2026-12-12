@@ -259,7 +259,7 @@ async fn MagpieManager::fetch_validated(
 ) -> String raise MagpieGatewayError {
   let (code, body) = self.transport.get(
     gateway_url(self.config, path),
-    gateway_headers(token),
+    gateway_headers_for_config(self.config, token),
   )
   if code == 401 || code == 403 {
     raise MagpieGatewayError::AuthenticationFailed(

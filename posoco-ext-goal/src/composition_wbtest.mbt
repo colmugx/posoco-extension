@@ -229,17 +229,19 @@ async test "charter_rides_first_work_turn_input" {
   // First working turn: charter and progress merged into one user input.
   assert_eq(model.received_messages[0].length(), 1)
   let first_text = cw_call_text(model, 0)
-  assert_true(first_text.contains("<goal-context type=\"charter\""))
+  assert_true(first_text.contains("<posoco-context type=\"goal.charter\""))
   assert_true(first_text.contains("Goal: make tests green"))
-  assert_true(first_text.contains("<goal-context type=\"progress\""))
+  assert_true(first_text.contains("<posoco-context type=\"goal.progress\""))
 
   // Claim turn (a later working turn): the freshly appended input message
   // carries progress alone; the earlier merged entry stays in the
   // append-only transcript that precedes it.
   let claim_newest = cw_latest_input_text(model, 1)
-  assert_true(claim_newest.contains("<goal-context type=\"progress\""))
-  assert_false(claim_newest.contains("<goal-context type=\"charter\""))
-  assert_true(cw_call_text(model, 1).contains("<goal-context type=\"charter\""))
+  assert_true(claim_newest.contains("<posoco-context type=\"goal.progress\""))
+  assert_false(claim_newest.contains("<posoco-context type=\"goal.charter\""))
+  assert_true(
+    cw_call_text(model, 1).contains("<posoco-context type=\"goal.charter\""),
+  )
 
   // No goal-injected system message anywhere: with no prompt contributors
   // the hook is not even registered and messages pass through untouched.

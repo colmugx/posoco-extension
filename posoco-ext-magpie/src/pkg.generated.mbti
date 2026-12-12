@@ -13,11 +13,13 @@ import {
 }
 
 // Values
+pub const DEFAULT_APP_ID : String = "posoco-app"
+
 pub const DEFAULT_CONNECT_TIMEOUT_MS : Int32 = 5000
 
 pub const DEFAULT_GATEWAY_URL : String = "http://127.0.0.1:3425"
 
-pub const LOCAL_APP_TOKEN : String = "magpie-posoco"
+pub const LOCAL_APP_TOKEN : String = "magpie-posoco-app"
 
 pub const MANAGER_ID : String = "magpie"
 
@@ -29,11 +31,17 @@ pub fn effective_token(MagpieConfig) -> String?
 
 pub fn evaluate_protocol(MagpieCatalogEntry, MagpieProtocol, requirements~ : MagpieRequirements) -> MagpieProtocolEvaluation
 
-pub fn gateway_headers(String) -> Map[String, String]
+pub fn format_user_agent(String, app_version? : String?) -> String
+
+pub fn gateway_headers(String, app_id? : String, app_version? : String?) -> Map[String, String]
+
+pub fn gateway_headers_for_config(MagpieConfig, String) -> Map[String, String]
 
 pub fn gateway_url(MagpieConfig, String) -> String
 
 pub fn is_loopback_url(String) -> Bool
+
+pub fn local_app_token(String) -> String
 
 pub fn magpie_http_transport(timeout_ms? : Int32) -> &MagpieTransport
 
@@ -134,10 +142,12 @@ pub struct MagpieConfig {
   credential : String?
   connect_timeout_ms : Int32
   enabled : Bool
+  app_id : String
+  app_version : String?
   selected_model : String?
   selected_effort : String?
 }
-pub fn MagpieConfig::MagpieConfig(base_url? : String, credential? : String?, connect_timeout_ms? : Int32, enabled? : Bool, selected_model? : String?, selected_effort? : String?) -> Self raise MagpieGatewayError
+pub fn MagpieConfig::MagpieConfig(base_url? : String, credential? : String?, connect_timeout_ms? : Int32, enabled? : Bool, app_id? : String, app_version? : String?, selected_model? : String?, selected_effort? : String?) -> Self raise MagpieGatewayError
 pub fn MagpieConfig::equal(Self, Self) -> Bool
 pub fn MagpieConfig::not_equal(Self, Self) -> Bool
 pub fn MagpieConfig::output(Self, &Logger) -> Unit
@@ -543,7 +553,7 @@ pub fn MagpieRouteTry::to_repr(Self) -> @debug.Repr
 pub struct MagpieRuntime {
   // private fields
 }
-pub fn MagpieRuntime::activate(settings? : @json.Json?, transport? : &MagpieTransport) -> Self
+pub fn MagpieRuntime::activate(settings? : @json.Json?, transport? : &MagpieTransport, app_id? : String?, app_version? : String?) -> Self
 pub fn MagpieRuntime::commands(Self) -> Array[@port.CommandDef]
 pub fn MagpieRuntime::extension_id(Self) -> String
 pub async fn MagpieRuntime::generate_image(Self, MagpieImageGenRequest) -> Result[Array[MagpieGeneratedImage], String] noraise
@@ -567,6 +577,8 @@ pub(all) struct MagpieRuntimeSettings {
   base_url : String?
   gateway_key : String?
   enabled : Bool?
+  app_id : String?
+  app_version : String?
   model : String?
   effort : String?
 }

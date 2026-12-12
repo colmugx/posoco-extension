@@ -23,8 +23,8 @@ async test "refresh validates identity then loads the catalog" {
     transport.calls,
     content="[\"http://127.0.0.1:3425/api/hello\", \"http://127.0.0.1:3425/v1/models\"]",
   )
-  inspect(transport.auths[0], content="Bearer magpie-posoco")
-  inspect(transport.auths[1], content="Bearer magpie-posoco")
+  inspect(transport.auths[0], content="Bearer magpie-posoco-app")
+  inspect(transport.auths[1], content="Bearer magpie-posoco-app")
   guard manager.connection_status() is Connected(Some(version)) else {
     fail("expected Connected with a version")
   }

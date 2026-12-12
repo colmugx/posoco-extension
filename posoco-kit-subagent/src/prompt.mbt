@@ -36,9 +36,8 @@ pub fn assemble_system_prompt(
   let filled = if text.is_empty() {
     ""
   } else {
-    @devkit.context_envelope(
-      ns="subagent",
-      kind="instructions",
+    @devkit.posoco_envelope(
+      kind="subagent.instructions",
       trust=true,
       source="caller",
       content=text,

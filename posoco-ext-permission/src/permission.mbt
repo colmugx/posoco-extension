@@ -231,18 +231,16 @@ fn PermissionPolicy::mode_reminder_text(self : PermissionPolicy) -> String? {
   match self.mode {
     ReadOnly =>
       Some(
-        @devkit.context_envelope(
-          ns="permission",
-          kind="mode",
+        @devkit.posoco_envelope(
+          kind="permission.mode",
           trust=true,
           content="Mode: read-only. Reads and provably read-only shell are pre-approved. File mutation, other shell execution, and unknown tools are rejected; do not attempt them.",
         ),
       )
     Auto =>
       Some(
-        @devkit.context_envelope(
-          ns="permission",
-          kind="mode",
+        @devkit.posoco_envelope(
+          kind="permission.mode",
           trust=true,
           content="Mode: auto. Reads are pre-approved; every other operation is judged per call by a semantic gate and may be declined without asking the user. Prefer safe task-scoped operations; a decline is steering, not an error to retry blindly.",
         ),
@@ -492,7 +490,13 @@ fn shell_call_is_read_only(call : @posoco.ToolCall) -> Bool {
 
 ///|
 fn mode_reminder_prefix() -> String {
-  "<permission-context"
+  "<posoco-context type=\"permission.mode\""
+}
+
+///|
+fn is_mode_reminder_text(text : String) -> Bool {
+  text.has_prefix(mode_reminder_prefix()) ||
+  text.has_prefix("<permission-context")
 }
 
 ///|
@@ -507,7 +511,7 @@ fn find_mode_reminder(messages : Array[@kernel.Message]) -> Int32? {
       @kernel.Message::UserMessage(content~) =>
         match content {
           [@kernel.Content::Text(text), ..] =>
-            if text.has_prefix(mode_reminder_prefix()) {
+            if is_mode_reminder_text(text) {
               return Some(i)
             }
           _ => ()

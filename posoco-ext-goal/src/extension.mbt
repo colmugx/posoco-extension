@@ -18,6 +18,7 @@ pub impl @posoco.Extension for GoalRunner with fn manifest(self) -> @posoco.Exte
     tools=[self],
     observers=[self],
     lifecycle=[self],
+    commands=[self],
     // CompositionView only exposes capabilities explicitly declared here.
     // Decision is optional even when declared: no provider => None.
     requires=if self.options.enable_semantic_advice {
@@ -41,6 +42,25 @@ pub extend GoalRunner with @posoco.Extension::{extension_id, manifest}
 /// directly.
 pub fn goal_extension(goal_condition~ : String) -> GoalRunner {
   GoalRunner(options=GoalOptions::default(goal_condition~))
+}
+
+///|
+/// Interactive desktop/CLI factory: enables automatic independent verification
+/// turns (`SelfVerifyFallback`) so claiming completion always triggers a real
+/// verification round (and auto-rework on gaps) even when no custom external
+/// `GoalVerifier` is attached.
+pub fn goal_interactive_extension(
+  goal_condition~ : String,
+  checklist~ : Array[String] = [],
+  max_turns~ : Int32 = 20,
+) -> GoalRunner {
+  let opts = GoalOptions::default(goal_condition~)
+  opts.budget.max_turns = max_turns
+  for item in checklist {
+    opts.completion_checklist.push(item)
+  }
+  opts.verification_policy = GoalVerificationPolicy::SelfVerifyFallback
+  GoalRunner(options=opts)
 }
 
 ///|

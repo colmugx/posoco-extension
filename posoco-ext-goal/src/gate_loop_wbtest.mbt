@@ -450,7 +450,7 @@ async test "goal checkpoint round trip resumes on a new runner" {
   let latest_prompt = text_of_message(
     restored_messages[restored_messages.length() - 1],
   )
-  assert_false(latest_prompt.contains("<goal-context type=\"charter\""))
+  assert_false(latest_prompt.contains("<posoco-context type=\"goal.charter\""))
 }
 
 ///|

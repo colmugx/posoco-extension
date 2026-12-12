@@ -179,15 +179,15 @@ fn build_plan_prompt(config : PlanModeConfig) -> String {
 }
 
 ///|
-/// Wrap plan-mode guidance in a `<plan-context>` envelope so it is easy to
-/// identify in the transcript and composes with other context envelopes.
+/// Wrap plan-mode guidance in a `<posoco-context type="plan.*">` envelope so
+/// it composes uniformly with every other Posoco context envelope.
 fn plan_envelope(kind~ : String, content~ : String) -> String {
-  @devkit.context_envelope(ns="plan", kind~, trust=true, content~)
+  @devkit.posoco_envelope(kind="plan." + kind, trust=true, content~)
 }
 
 ///|
 fn plan_context_prefix() -> String {
-  "<plan-context"
+  "<posoco-context type=\"plan."
 }
 
 ///|

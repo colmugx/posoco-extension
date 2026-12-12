@@ -137,7 +137,7 @@ async test "context hook injects host context and clears it at turn end" {
       match content[0] {
         @posoco.Content::Text(text) => {
           assert_true(text.contains("runtime context"))
-          assert_true(text.contains("<memoh-context"))
+          assert_true(text.contains("<posoco-context type=\"host_context\""))
         }
         _ => fail("expected text host context")
       }

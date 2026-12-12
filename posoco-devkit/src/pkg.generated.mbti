@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub const POSOCO_CONTEXT_NS : String = "posoco"
+
 #alias(render_context_envelope, deprecated)
 pub fn context_envelope(ns~ : String, kind~ : String, trust~ : Bool, source? : String, attrs? : Array[(String, String)], content~ : String) -> String
 
@@ -47,6 +49,8 @@ pub fn metrics_registry_lookup(String) -> &ModelMetricsSource?
 pub fn metrics_registry_register(String, &ModelMetricsSource) -> Unit
 
 pub fn metrics_registry_unregister(String) -> Unit
+
+pub fn posoco_envelope(kind~ : String, trust~ : Bool, source? : String, attrs? : Array[(String, String)], content~ : String) -> String
 
 pub fn pricing_registry_lookup(String) -> &PricingSource?
 

@@ -178,7 +178,7 @@ fn exec_headers(
         "magpie request build failure (stage=headers): remote gateway requires an explicitly configured credential",
       )
   }
-  let headers = gateway_headers(token)
+  let headers = gateway_headers_for_config(config, token)
   headers["Content-Type"] = "application/json"
   headers["Accept"] = if streaming {
     "text/event-stream"

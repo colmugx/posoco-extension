@@ -103,7 +103,7 @@ pub async fn MagpieRuntime::generate_image(
       body_fields["output_format"] = Json::string(v.trim().to_owned())
     _ => ()
   }
-  let headers = gateway_headers(token)
+  let headers = gateway_headers_for_config(self.manager.config, token)
   headers["Content-Type"] = "application/json"
   headers["Accept"] = "application/json"
   let endpoint = gateway_url(self.manager.config, "/v1/images/generations")

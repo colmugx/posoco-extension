@@ -71,7 +71,7 @@ async test "explicit: hook injects the activation envelope ahead of the user inp
   let envelope_text = single_user_text(rewritten, 1)
   assert_true(
     envelope_text.has_prefix(
-      "<cetas-context type=\"skill_activation\" trust=\"false\"",
+      "<posoco-context type=\"skill_activation\" trust=\"false\"",
     ),
   )
   assert_true(envelope_text.contains("source=\"skill:demo\""))
@@ -129,7 +129,7 @@ async test "explicit: several mentions inject one envelope each in mention order
   let text = single_user_text(rewritten, 0)
   // Splitting on the envelope opening tag yields exactly two envelopes:
   // beta first (first mention), alpha second; the duplicate beta is gone.
-  let parts = text.split("<cetas-context type=\"skill_activation\" ").collect()
+  let parts = text.split("<posoco-context type=\"skill_activation\" ").collect()
   assert_eq(parts.length(), 3)
   assert_true(
     parts[1].to_owned().has_prefix("trust=\"false\" source=\"skill:beta\""),
@@ -247,7 +247,7 @@ async test "explicit: activation failure surfaces a harness error envelope" {
   let text = single_user_text(rewritten, 0)
   assert_true(
     text.has_prefix(
-      "<cetas-context type=\"skill_activation_error\" trust=\"true\"",
+      "<posoco-context type=\"skill_activation_error\" trust=\"true\"",
     ),
   )
   assert_true(text.contains("metadata changed"))
@@ -325,7 +325,7 @@ async test "explicit: a user-invoked-only skill still injects on $mention" {
   let envelope_text = single_user_text(rewritten, 0)
   assert_true(
     envelope_text.has_prefix(
-      "<cetas-context type=\"skill_activation\" trust=\"false\"",
+      "<posoco-context type=\"skill_activation\" trust=\"false\"",
     ),
   )
   assert_true(envelope_text.contains("source=\"skill:figure-it-out\""))

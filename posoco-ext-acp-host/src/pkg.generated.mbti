@@ -1,0 +1,159 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "colmugx/posoco-ext-acp-host"
+
+import {
+  "colmugx/posoco-ext-workspace",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const ACP_PROTOCOL_VERSION : Int32 = 1
+
+pub const ORCHESTRATION_MCP_SERVER_NAME : String = "scena-orchestration"
+
+pub fn builtin_acp_presets() -> Array[AcpAgentConfig]
+
+pub fn enabled_acp_agents(Array[AcpAgentConfig]) -> Array[AcpAgentConfig]
+
+pub async fn load_acp_registry(&@posoco-ext-workspace.WorkspaceFs, String) -> Result[Array[AcpAgentConfig], String] noraise
+
+pub async fn load_shared_mcp_servers(&@posoco-ext-workspace.WorkspaceFs, String, String) -> Array[AcpMcpServerConfig] noraise
+
+pub fn merge_mcp_servers(Array[AcpMcpServerConfig], Array[AcpMcpServerConfig]) -> Array[AcpMcpServerConfig]
+
+pub fn normalize_agent_id(String) -> String
+
+pub async fn probe_agent(&@posoco-ext-workspace.WorkspaceFs, AcpAgentConfig) -> AcpProbeStatus noraise
+
+pub async fn save_acp_registry(&@posoco-ext-workspace.WorkspaceFs, String, Array[AcpAgentConfig]) -> Result[Array[AcpAgentConfig], String] noraise
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpAgentConfig {
+  id : String
+  name : String
+  command : String
+  args : Array[String]
+  env : Map[String, String]
+  auth_hint : String
+  enabled : Bool
+  preset : String
+}
+pub fn AcpAgentConfig::engine_name(Self) -> String
+pub fn AcpAgentConfig::from_json(@json.Json) -> Self?
+pub fn AcpAgentConfig::to_json(Self) -> @json.Json
+
+pub struct AcpClient {
+  agent_id : String
+  // private fields
+}
+pub async fn AcpClient::cancel(Self, String) -> Result[Unit, String] noraise
+pub fn AcpClient::close(Self) -> Unit
+pub fn AcpClient::from_transport(String, AcpTransport, callbacks? : AcpClientCallbacks) -> Self
+pub async fn AcpClient::initialize(Self, client_name? : String, client_version? : String) -> Result[@json.Json, String] noraise
+pub fn AcpClient::is_closed(Self) -> Bool
+pub async fn AcpClient::new_session(Self, String, mcp_servers? : Array[AcpMcpServerConfig]) -> Result[String, String] noraise
+pub async fn AcpClient::prompt(Self, String, String) -> Result[String, String] noraise
+pub async fn AcpClient::resume_session(Self, String, String, mcp_servers? : Array[AcpMcpServerConfig]) -> Result[String, String] noraise
+pub async fn AcpClient::set_mode(Self, String, String) -> Result[Unit, String] noraise
+pub async fn AcpClient::spawn(@async.TaskGroup, AcpAgentConfig, cwd? : String, callbacks? : AcpClientCallbacks) -> Result[Self, String] noraise
+pub fn AcpClient::start_reader(Self, @async.TaskGroup) -> Unit
+
+pub(all) struct AcpClientCallbacks {
+  on_update : (String, AcpSessionUpdate) -> Unit
+  on_permission : async (AcpPermissionRequest) -> AcpPermissionOutcome noraise
+}
+pub fn AcpClientCallbacks::default() -> Self
+
+pub struct AcpHostRunner {
+  // private fields
+}
+pub async fn AcpHostRunner::cancel_session(Self, String) -> Unit noraise
+pub fn AcpHostRunner::get_agent(Self, String) -> AcpAgentConfig?
+pub fn AcpHostRunner::is_busy(Self, String) -> Bool
+pub fn AcpHostRunner::new(transport_factory? : (async (AcpAgentConfig, String, AcpClientCallbacks) -> Result[AcpClient, String] noraise)?) -> Self
+pub async fn AcpHostRunner::run_turn(Self, @async.TaskGroup, String, String, String, String, resume_acp_session_id? : String, mode? : String, mcp_servers? : Array[AcpMcpServerConfig], on_bound? : (String) -> Unit, on_update? : (AcpSessionUpdate) -> Unit, on_permission? : async (AcpPermissionRequest) -> AcpPermissionOutcome noraise) -> Result[AcpTurnResult, String] noraise
+pub fn AcpHostRunner::shutdown(Self) -> Unit
+pub fn AcpHostRunner::sync_agents(Self, Array[AcpAgentConfig]) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpMcpServerConfig {
+  kind : String
+  name : String
+  command : String
+  args : Array[String]
+  env : Array[(String, String)]
+  url : String
+  headers : Array[(String, String)]
+}
+pub fn AcpMcpServerConfig::http(String, String, headers? : Array[(String, String)]) -> Self
+pub fn AcpMcpServerConfig::stdio(String, String, args? : Array[String], env? : Array[(String, String)]) -> Self
+pub fn AcpMcpServerConfig::to_wire_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpPermissionOption {
+  option_id : String
+  name : String
+  kind : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AcpPermissionOutcome {
+  Selected(String)
+  Cancelled
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpPermissionRequest {
+  acp_session_id : String
+  tool_call_id : String
+  title : String
+  kind : String
+  options : Array[AcpPermissionOption]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpProbeStatus {
+  id : String
+  available : Bool
+  resolved_path : String
+  auth_hint : String
+  error : String
+}
+pub fn AcpProbeStatus::to_json(Self) -> @json.Json
+
+pub(all) struct AcpSessionUpdate {
+  kind : String
+  text : String
+  tool_call_id : String
+  title : String
+  tool_kind : String
+  status : String
+  raw_input : @json.Json?
+  raw_output : @json.Json?
+  locations : Array[@json.Json]
+  current_mode_id : String
+  used_tokens : Int64
+  window_size : Int64
+}
+
+pub(all) struct AcpTransport {
+  read_line : async () -> String? noraise
+  write_line : async (String) -> Result[Unit, String] noraise
+  close : () -> Unit
+}
+
+pub(all) struct AcpTurnResult {
+  acp_session_id : String
+  stop_reason : String
+  assistant_text : String
+  reasoning_text : String
+}
+
+// Type aliases
+
+// Traits

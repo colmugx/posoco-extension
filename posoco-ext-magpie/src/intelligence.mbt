@@ -162,7 +162,7 @@ async fn MagpieGatewayIntelligence::fetch(
       )
     }
   }
-  let headers = gateway_headers(token)
+  let headers = gateway_headers_for_config(self.config, token)
   let (code, body) = self.transport.get(gateway_url(self.config, path), headers) catch {
     error => {
       self.record(service~, state=TemporarilyUnavailable)
@@ -573,7 +573,7 @@ pub async fn MagpieGatewayIntelligence::refresh_quota_cards(
         "magpie intelligence request build failure (stage=quotas.refresh): remote gateway requires an explicitly configured credential",
       )
   }
-  let headers = gateway_headers(token)
+  let headers = gateway_headers_for_config(self.config, token)
   headers["Content-Type"] = "application/json"
   let (code, body) = self.transport.post(
     gateway_url(self.config, "/v1/magpie/quotas/refresh"),

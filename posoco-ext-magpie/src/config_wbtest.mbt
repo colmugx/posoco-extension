@@ -10,8 +10,39 @@ test "default configuration uses the documented local gateway" {
   inspect(config.enabled, content="true")
   inspect(config.connect_timeout_ms, content="5000")
   debug_inspect(config.credential, content="None")
-  // Loopback endpoint with no credential: the documented local app token.
-  debug_inspect(effective_token(config), content="Some(\"magpie-posoco\")")
+  // Loopback endpoint with no credential: neutral default app token (never claims bare "posoco").
+  debug_inspect(effective_token(config), content="Some(\"magpie-posoco-app\")")
+}
+
+///|
+test "host app_id and app_version separate product attribution from posoco runtime" {
+  let scena_cfg = must_config(() => {
+    MagpieConfig::MagpieConfig(app_id="scena", app_version=Some("0.9.0"))
+  })
+  debug_inspect(effective_token(scena_cfg), content="Some(\"magpie-scena\")")
+  let headers = gateway_headers_for_config(scena_cfg, "magpie-scena")
+  inspect(
+    headers.get("User-Agent").unwrap_or(""),
+    content="scena/0.9.0 (posoco-ext-magpie)",
+  )
+  let third_party = must_config(() => {
+    MagpieConfig::MagpieConfig(app_id="acme-agent")
+  })
+  debug_inspect(
+    effective_token(third_party),
+    content="Some(\"magpie-acme-agent\")",
+  )
+  let tp_headers = gateway_headers_for_config(third_party, "magpie-acme-agent")
+  inspect(
+    tp_headers.get("User-Agent").unwrap_or(""),
+    content="acme-agent (posoco-ext-magpie)",
+  )
+  try MagpieConfig::MagpieConfig(app_id="bad/id with spaces") catch {
+    MagpieGatewayError::InvalidConfig(_) => ()
+    _ => fail("expected InvalidConfig for invalid app_id")
+  } noraise {
+    _ => fail("expected InvalidConfig for invalid app_id")
+  }
 }
 
 ///|

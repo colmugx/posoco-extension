@@ -75,7 +75,7 @@ pub fn effective_token(config : MagpieConfig) -> String? {
     Some(credential) => Some(credential)
     None =>
       if is_loopback_url(config.base_url) {
-        Some(LOCAL_APP_TOKEN)
+        Some(local_app_token(config.app_id))
       } else {
         None
       }
@@ -83,14 +83,41 @@ pub fn effective_token(config : MagpieConfig) -> String? {
 }
 
 ///|
+/// Format the HTTP User-Agent separating host product identity from the
+/// underlying Posoco transport library: `<app_id>[/<app_version>] (posoco-ext-magpie)`.
+pub fn format_user_agent(
+  app_id : String,
+  app_version~ : String? = None,
+) -> String {
+  let product = match app_version {
+    Some(v) if !v.is_empty() => "\{app_id}/\{v}"
+    _ => app_id
+  }
+  "\{product} (posoco-ext-magpie)"
+}
+
+///|
 /// Headers for one gateway request: the Bearer credential, a JSON accept,
-/// and an application User-Agent naming the app, as Magpie's integration
-/// guide documents. Built fresh for every request; the transport never
+/// and an application User-Agent attributing the host product separately from
+/// `posoco-ext-magpie`. Built fresh for every request; the transport never
 /// stores credentials.
-pub fn gateway_headers(token : String) -> Map[String, String] {
+pub fn gateway_headers(
+  token : String,
+  app_id~ : String = DEFAULT_APP_ID,
+  app_version~ : String? = None,
+) -> Map[String, String] {
   Map::from_array([
     ("Authorization", "Bearer \{token}"),
     ("Accept", "application/json"),
-    ("User-Agent", "magpie-posoco (posoco-ext-magpie)"),
+    ("User-Agent", format_user_agent(app_id, app_version~)),
   ])
+}
+
+///|
+/// Convenience header builder inheriting `app_id` and `app_version` from `config`.
+pub fn gateway_headers_for_config(
+  config : MagpieConfig,
+  token : String,
+) -> Map[String, String] {
+  gateway_headers(token, app_id=config.app_id, app_version=config.app_version)
 }

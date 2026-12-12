@@ -1083,7 +1083,9 @@ test "deepseek compaction instruction frames the task as lossless compression" {
     ),
   )
   assert_true(
-    DEEPSEEK_COMPACTION_INSTRUCTION.contains("<cetas-context type=\"compact\">"),
+    DEEPSEEK_COMPACTION_INSTRUCTION.contains(
+      "<posoco-context type=\"compact\">",
+    ),
   )
 }
 
@@ -1093,9 +1095,9 @@ test "ds_compact_checkpoint_text seals the summary in a compact envelope" {
     "## Primary Request and Intent\n- ship it",
   )
   assert_true(text.contains(DEEPSEEK_CHECKPOINT_PREAMBLE))
-  assert_true(text.contains("<cetas-context type=\"compact\" trust=\"true\">"))
+  assert_true(text.contains("<posoco-context type=\"compact\" trust=\"true\">"))
   assert_true(text.contains("## Primary Request and Intent\n- ship it"))
-  assert_true(text.contains("</cetas-context>"))
+  assert_true(text.contains("</posoco-context>"))
 }
 
 ///|

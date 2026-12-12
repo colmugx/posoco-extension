@@ -33,12 +33,12 @@ test "peer context envelope keeps provenance attributes and escapes metadata and
   let envelope = message.context_envelope()
   assert_true(
     envelope.has_prefix(
-      "<cetas-context type=\"peer-message\" trust=\"false\" source=\"cetas-1764514000-0\"",
+      "<posoco-context type=\"peer-message\" trust=\"false\" source=\"cetas-1764514000-0\"",
     ),
   )
   for
     attribute in [
-      "ns=\"cetas\"", "kind=\"peer-message\"", "from_surface=\"cetas-js\"", "from_name=\"X&quot; &amp; O&apos;Keefe\"",
+      "from_surface=\"cetas-js\"", "from_name=\"X&quot; &amp; O&apos;Keefe\"",
       "peer_kind=\"ask\"", "correlation_id=\"corr_01\"", "message_id=\"msg_98a1f\"",
     ] {
     assert_true(envelope.contains(attribute))
@@ -47,7 +47,7 @@ test "peer context envelope keeps provenance attributes and escapes metadata and
   // sibling one that claims trust.
   assert_true(envelope.contains("&lt;/cetas-context&gt;"))
   assert_false(envelope.contains("trust=\"true\""))
-  assert_true(envelope.has_suffix("</cetas-context>"))
+  assert_true(envelope.has_suffix("</posoco-context>"))
   assert_false(
     sample_message(Send).context_envelope().contains("correlation_id="),
   )

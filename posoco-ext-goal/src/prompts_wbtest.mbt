@@ -18,14 +18,14 @@ test "charter_covers_all_five_sections" {
   )
   inspect(
     open_tag(charter),
-    content="<goal-context type=\"charter\" trust=\"true\">",
+    content="<posoco-context type=\"goal.charter\" trust=\"true\">",
   )
   // 1. envelope vocabulary: all four type values plus the NEWEST rule.
   // Body text is XML-escaped by the envelope, so quotes render as &quot;.
-  assert_true(charter.contains("type=&quot;charter&quot;"))
-  assert_true(charter.contains("type=&quot;progress&quot;"))
-  assert_true(charter.contains("type=&quot;verification&quot;"))
-  assert_true(charter.contains("type=&quot;wrapup&quot;"))
+  assert_true(charter.contains("type=&quot;goal.charter&quot;"))
+  assert_true(charter.contains("type=&quot;goal.progress&quot;"))
+  assert_true(charter.contains("type=&quot;goal.verification&quot;"))
+  assert_true(charter.contains("type=&quot;goal.wrapup&quot;"))
   assert_true(charter.contains("the NEWEST is current"))
   // 2. goal condition verbatim.
   assert_true(charter.contains("Goal: make the build green"))
@@ -72,7 +72,7 @@ test "progress_renders_turn_and_tokens_attrs_with_budgets" {
   )
   inspect(
     open_tag(progress),
-    content="<goal-context type=\"progress\" trust=\"true\" turn=\"4/10\" tokens=\"12300/100000\">",
+    content="<posoco-context type=\"goal.progress\" trust=\"true\" turn=\"4/10\" tokens=\"12300/100000\">",
   )
   assert_true(progress.contains("Plan:"))
   assert_true(progress.contains("1. [x] write parser"))
@@ -93,7 +93,7 @@ test "progress_omits_tokens_attr_without_token_budget" {
   )
   inspect(
     open_tag(progress),
-    content="<goal-context type=\"progress\" trust=\"true\" turn=\"4/10\">",
+    content="<posoco-context type=\"goal.progress\" trust=\"true\" turn=\"4/10\">",
   )
 }
 
@@ -110,7 +110,7 @@ test "progress_turn_attr_is_bare_without_turn_budget" {
   )
   inspect(
     open_tag(progress),
-    content="<goal-context type=\"progress\" trust=\"true\" turn=\"4\">",
+    content="<posoco-context type=\"goal.progress\" trust=\"true\" turn=\"4\">",
   )
   assert_true(
     progress.contains(
@@ -149,7 +149,7 @@ test "verification_prompt_lists_numbered_checklist" {
   )
   inspect(
     open_tag(verification),
-    content="<goal-context type=\"verification\" trust=\"true\">",
+    content="<posoco-context type=\"goal.verification\" trust=\"true\">",
   )
   assert_true(verification.contains("Re-check every definition-of-done item"))
   assert_true(
@@ -176,7 +176,7 @@ test "wrapup_prompt_names_tool_and_warns_on_marker" {
   )
   inspect(
     open_tag(wrapup),
-    content="<goal-context type=\"wrapup\" trust=\"true\">",
+    content="<posoco-context type=\"goal.wrapup\" trust=\"true\">",
   )
   assert_true(
     wrapup.contains("budget limit for the goal: make the build green"),

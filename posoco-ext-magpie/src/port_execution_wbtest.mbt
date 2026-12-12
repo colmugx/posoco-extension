@@ -206,7 +206,7 @@ async test "session affinity is stable per session and isolated across sessions"
   )
   inspect(transport.post_calls[0].contains("/v1/messages"), content="true")
   // The local application credential authenticates the call.
-  inspect(transport.post_auths[0], content="Bearer magpie-posoco")
+  inspect(transport.post_auths[0], content="Bearer magpie-posoco-app")
 }
 
 ///|
