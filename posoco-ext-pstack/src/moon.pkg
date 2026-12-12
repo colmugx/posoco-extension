@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/json",
   "colmugx/posoco",
   "colmugx/posoco-ext-skills" @skills,
   "colmugx/posoco-ext-kind" @kind,

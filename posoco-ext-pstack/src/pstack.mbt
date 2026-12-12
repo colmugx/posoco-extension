@@ -7,6 +7,8 @@ pub struct Pstack {
   events : @posoco.Events?
   priv announced_sessions : Map[String, Bool]
   priv mut scope : @posoco.EventScope?
+  priv model_policy_config : PstackModelPolicyConfig?
+  priv active_policy : Ref[PstackModelPolicy]
 }
 
 ///|
@@ -16,9 +18,18 @@ pub struct Pstack {
 pub fn Pstack::from_skills(
   skills : @skills.Skills,
   events~ : @posoco.Events? = None,
+  model_policy~ : PstackModelPolicyConfig? = None,
 ) -> Pstack? {
   match skills.catalog().find("poteto-mode") {
-    Some(_) => Some({ skills, events, announced_sessions: {}, scope: None, })
+    Some(_) =>
+      Some({
+        skills,
+        events,
+        announced_sessions: {},
+        scope: None,
+        model_policy_config: model_policy,
+        active_policy: { val: PstackModelPolicy::default() },
+      })
     None => None
   }
 }
@@ -109,6 +120,7 @@ pub async fn Pstack::discover(
   discovery_options~ : @skills.SkillDiscoveryOptions = @skills.SkillDiscoveryOptions::default(),
   config~ : @skills.SkillsConfig = @skills.SkillsConfig::default(),
   events~ : @posoco.Events? = None,
+  model_policy~ : PstackModelPolicyConfig? = None,
 ) -> Pstack? noraise {
   if assets_root.trim().is_empty() {
     return None
@@ -135,7 +147,7 @@ pub async fn Pstack::discover(
       discovery_options=options,
       config~,
     ) {
-    Some(skills) => Pstack::from_skills(skills, events~)
+    Some(skills) => Pstack::from_skills(skills, events~, model_policy~)
     None => None
   }
 }
@@ -144,6 +156,12 @@ pub async fn Pstack::discover(
 /// Access the exact catalog used for model-facing skill activation.
 pub fn Pstack::catalog(self : Pstack) -> @skills.SkillCatalog {
   self.skills.catalog()
+}
+
+///|
+/// Snapshot of the currently active native PStack model policy.
+pub fn Pstack::model_policy(self : Pstack) -> PstackModelPolicy {
+  self.active_policy.val
 }
 
 ///|
@@ -325,15 +343,33 @@ pub impl @posoco.Extension for Pstack with fn manifest(self : Pstack) -> @posoco
   let inner = @posoco.Extension::manifest(self.skills)
   let hooks : Array[&@posoco.PipelineHook] = inner.hooks.copy()
   hooks.push(self)
+  let tools : Array[&@posoco.ToolProvider] = inner.tools.copy()
+  let prompt_contributors : Array[&@posoco.SystemPromptContributor] = inner.prompt_contributors.copy()
+  match self.model_policy_config {
+    Some(config) => {
+      let tool_provider : PstackModelPolicyTools = {
+        config,
+        active: self.active_policy,
+      }
+      let prompt_contributor : PstackModelPolicyPrompt = {
+        active: self.active_policy,
+      }
+      tools.push(tool_provider as &@posoco.ToolProvider)
+      prompt_contributors.push(
+        prompt_contributor as &@posoco.SystemPromptContributor,
+      )
+    }
+    None => ()
+  }
   let lifecycle : Array[&@posoco.Lifecycle] = [self]
   @posoco.ExtensionManifest(
     id="posoco_ext_pstack",
-    tools=inner.tools,
+    tools~,
     hooks~,
     commands=inner.commands,
     lifecycle~,
     observers=[self],
-    prompt_contributors=inner.prompt_contributors,
+    prompt_contributors~,
   )
 }
 
@@ -399,6 +435,19 @@ pub impl @posoco.PipelineHook for Pstack with fn before_model(
     }
   }
   messages
+}
+
+///|
+/// Hydrate the persisted native `pstack-models.json` policy when configured.
+pub impl @posoco.Lifecycle for Pstack with fn on_start(self : Pstack) -> Unit {
+  match self.model_policy_config {
+    Some(config) =>
+      match load_model_policy(config.fs, config.policy_path) {
+        Ok(Some(policy)) => self.active_policy.val = policy
+        Ok(None) | Err(_) => ()
+      }
+    None => ()
+  }
 }
 
 ///|
