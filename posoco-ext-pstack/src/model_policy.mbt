@@ -201,7 +201,7 @@ fn parse_policy_json(root : Json) -> Result[PstackModelPolicy, String] {
     Ok(opt) => normalize_manager_opt(opt)
     Err(msg) => return Err(msg)
   }
-  let roles : Map[String, PstackRoleChoice] = {}
+  let roles : Map[String, PstackRoleChoice] = Map([])
   match fields.get("roles") {
     None | Some(Json::Null) => ()
     Some(Json::Object(raw_roles)) =>
@@ -239,7 +239,7 @@ pub fn PstackModelPolicy::to_json(self : PstackModelPolicy) -> Json {
     role_keys.push(key)
   }
   role_keys.sort()
-  let roles_obj : Map[String, Json] = {}
+  let roles_obj : Map[String, Json] = Map([])
   for key in role_keys {
     if self.roles.get(key) is Some(choice) {
       roles_obj[key] = choice.to_json()
