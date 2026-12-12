@@ -10,9 +10,18 @@ import {
   "colmugx/posoco/kernel",
   "colmugx/posoco/port",
   "colmugx/posoco/types",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub const PSTACK_MODEL_AUTO : String = "auto"
+
+pub const PSTACK_MODEL_INHERIT_PARENT : String = "inherit-parent"
+
+pub const PSTACK_MODEL_POLICY_VERSION : Int32 = 1
+
+pub fn default_policy_path(String) -> String
+
 pub fn embedded_agent_bodies() -> Map[String, String]
 
 pub fn embedded_skill_bodies() -> Map[String, String]
@@ -27,7 +36,17 @@ pub fn embedded_skill_resources() -> Map[String, String]
 
 pub fn embedded_skill_user_invoked_only() -> Map[String, Bool]
 
+pub async fn load_model_policy(&@posoco-ext-workspace.WorkspaceFs, String) -> Result[PstackModelPolicy?, String] noraise
+
+pub fn normalize_effort(String) -> String?
+
+pub fn normalize_model_ref(String) -> String
+
 pub fn pstack_discovery_options(String, base? : @posoco-ext-skills.SkillDiscoveryOptions) -> @posoco-ext-skills.SkillDiscoveryOptions
+
+pub async fn save_model_policy(&@posoco-ext-workspace.WorkspaceFs, String, PstackModelPolicy) -> Result[Unit, String] noraise
+
+pub fn validate_model_policy(PstackModelPolicy, Array[PstackModelOption]) -> Result[Unit, String]
 
 // Errors
 
@@ -39,15 +58,16 @@ pub struct Pstack {
 }
 pub async fn Pstack::before_model(Self, Array[@kernel.Message]) -> Array[@kernel.Message] raise @port.HookAbort
 pub fn Pstack::catalog(Self) -> @posoco-ext-skills.SkillCatalog
-pub async fn Pstack::discover(&@posoco-ext-workspace.WorkspaceFs, cwd~ : String, home~ : String, assets_root~ : String, discovery_options? : @posoco-ext-skills.SkillDiscoveryOptions, config? : @posoco-ext-skills.SkillsConfig, events? : @events.Events?) -> Self? noraise
+pub async fn Pstack::discover(&@posoco-ext-workspace.WorkspaceFs, cwd~ : String, home~ : String, assets_root~ : String, discovery_options? : @posoco-ext-skills.SkillDiscoveryOptions, config? : @posoco-ext-skills.SkillsConfig, events? : @events.Events?, model_policy? : PstackModelPolicyConfig?) -> Self? noraise
 pub fn Pstack::embedded_descriptor() -> @posoco-ext-skills.SkillDescriptor
 pub fn Pstack::embedded_descriptors() -> Array[@posoco-ext-skills.SkillDescriptor]
 pub fn Pstack::embedded_kinds() -> Result[Array[@posoco-ext-kind.KindSpec], String]
 pub fn Pstack::extension_id(Self) -> String
-pub fn Pstack::from_skills(@posoco-ext-skills.Skills, events? : @events.Events?) -> Self?
+pub fn Pstack::from_skills(@posoco-ext-skills.Skills, events? : @events.Events?, model_policy? : PstackModelPolicyConfig?) -> Self?
 pub fn Pstack::is_announced(Self) -> Bool
 pub async fn Pstack::load_kinds(&@posoco-ext-workspace.WorkspaceFs, String) -> Result[Array[@posoco-ext-kind.KindSpec], String] noraise
 pub fn Pstack::manifest(Self) -> @port.ExtensionManifest
+pub fn Pstack::model_policy(Self) -> PstackModelPolicy
 pub fn Pstack::on_compose(Self, @port.CompositionView) -> Unit raise @error.CompositionError
 pub async fn Pstack::on_shutdown(Self) -> Unit
 pub async fn Pstack::on_start(Self) -> Unit
@@ -55,6 +75,41 @@ pub impl @port.Extension for Pstack
 pub impl @port.Lifecycle for Pstack
 pub impl @port.Observer for Pstack
 pub impl @port.PipelineHook for Pstack
+
+pub(all) struct PstackModelOption {
+  manager : String
+  slot_id : String
+  vendor : String
+  family : String
+  efforts : Array[String]
+  default_effort : String?
+}
+pub fn PstackModelOption::to_json(Self) -> @json.Json
+
+pub(all) struct PstackModelPolicy {
+  version : Int32
+  default_manager : String?
+  roles : Map[String, PstackRoleChoice]
+}
+pub fn PstackModelPolicy::default() -> Self
+pub fn PstackModelPolicy::is_empty(Self) -> Bool
+pub fn PstackModelPolicy::parse(String) -> Result[Self, String]
+pub fn PstackModelPolicy::render_prompt_section(Self) -> String
+pub fn PstackModelPolicy::resolve_role(Self, String) -> PstackRoleChoice?
+pub fn PstackModelPolicy::to_json(Self) -> @json.Json
+
+pub(all) struct PstackModelPolicyConfig {
+  fs : &@posoco-ext-workspace.WorkspaceFs
+  policy_path : String
+  list_models : () -> Array[PstackModelOption]
+}
+
+pub(all) struct PstackRoleChoice {
+  model : String
+  effort : String?
+  manager : String?
+}
+pub fn PstackRoleChoice::to_json(Self) -> @json.Json
 
 // Type aliases
 
