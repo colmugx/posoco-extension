@@ -218,6 +218,9 @@ fn Skills::rank_skills(
   let skills = self.catalog.skills
   let matches : Array[SkillMatch] = []
   for index, skill in skills {
+    if skill.user_invoked_only {
+      continue
+    }
     let (score, covered, accepted) = score_skill(skill, tokens)
     if accepted {
       matches.push({ index, score, covered, })

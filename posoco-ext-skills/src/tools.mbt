@@ -72,8 +72,19 @@ fn skill_search_success(
 }
 
 ///|
+fn model_discoverable_count(skills : Array[SkillDescriptor]) -> Int32 {
+  let mut count = 0
+  for skill in skills {
+    if !skill.user_invoked_only {
+      count = count + 1
+    }
+  }
+  count
+}
+
+///|
 fn Skills::search(self : Skills, query : String) -> @posoco.ToolOutcome {
-  let indexed = self.catalog.skills.length()
+  let indexed = model_discoverable_count(self.catalog.skills)
   let tokens = query_tokens(query)
   if tokens.is_empty() {
     return skill_search_success([], query, indexed)
