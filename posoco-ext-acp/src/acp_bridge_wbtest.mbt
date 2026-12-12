@@ -56,32 +56,27 @@ fn fake_acp_context(client : FakeAcpClient) -> @acp.AgentContext {
         SessionRequestPermission(ask) => {
           client.asked.push(ask)
           if client.fail_permission {
-            Err(
-              AgentContextBrokerFailure(
-                method_name="session/request_permission",
-              ),
+            raise AgentContextBrokerFailure(
+              method_name="session/request_permission",
             )
           } else {
-            Ok(AgentReplyRequestPermission(client.reply))
+            AgentReplyRequestPermission(client.reply)
           }
         }
         ElicitationCreate(params) => {
           client.elicitations.push(params)
           match client.fail_elicitation {
-            Some(error) => Err(error)
-            None => Ok(AgentReplyElicitationCreate(client.elicit_reply))
+            Some(error) => raise error
+            None => AgentReplyElicitationCreate(client.elicit_reply)
           }
         }
-        _ => Err(AgentContextBrokerFailure(method_name="unused-request"))
+        _ => raise AgentContextBrokerFailure(method_name="unused-request")
       }
     },
     notification_broker=notification => {
       match notification {
-        SessionUpdate(params) => {
-          client.sent.push(params)
-          Ok(())
-        }
-        _ => Ok(())
+        SessionUpdate(params) => client.sent.push(params)
+        _ => ()
       }
     },
   )
