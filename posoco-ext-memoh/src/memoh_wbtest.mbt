@@ -331,7 +331,7 @@ test "Memoh agent support advertises image embedded context and HTTP MCP" {
       cancel=tk_support_cancel,
     ),
     support=memoh_agent_support(),
-  ).unwrap()
+  )
   let caps = @acp.agent_endpoint_from_spec(spec).capabilities()
   match caps.prompt_capabilities {
     @acp.ProtocolNullable::Value(prompt) => {

@@ -29,27 +29,22 @@ fn fake_fs_context(host : FakeFsHost) -> @acp.AgentContext {
         FsReadTextFile(params) => {
           host.reads.push(params)
           match host.fail {
-            Some(error) => Err(error)
+            Some(error) => raise error
             None =>
-              Ok(
-                AgentReplyFsReadTextFile({
-                  content: host.content,
-                  meta: Omitted,
-                }),
-              )
+              AgentReplyFsReadTextFile({ content: host.content, meta: Omitted })
           }
         }
         FsWriteTextFile(params) => {
           host.writes.push(params)
           match host.fail {
-            Some(error) => Err(error)
-            None => Ok(AgentReplyFsWriteTextFile({ meta: Omitted, }))
+            Some(error) => raise error
+            None => AgentReplyFsWriteTextFile({ meta: Omitted })
           }
         }
-        _ => Err(AgentContextBrokerFailure(method_name="unused-request"))
+        _ => raise AgentContextBrokerFailure(method_name="unused-request")
       }
     },
-    notification_broker=_ => Ok(()),
+    notification_broker=_ => (),
   )
 }
 

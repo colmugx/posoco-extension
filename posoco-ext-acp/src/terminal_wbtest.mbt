@@ -56,21 +56,16 @@ fn fake_terminal_context(host : FakeTerminalHost) -> @acp.AgentContext {
         TerminalCreate(params) => {
           host.create_params.push(params)
           match host.fail_create {
-            Some(error) => Err(error)
+            Some(error) => raise error
             None =>
-              Ok(
-                AgentReplyTerminalCreate({
-                  terminal_id: "term-1",
-                  meta: Omitted,
-                }),
-              )
+              AgentReplyTerminalCreate({ terminal_id: "term-1", meta: Omitted })
           }
         }
         TerminalOutput(_) => {
           host.output_polls = host.output_polls + 1
           if host.fail_output_from_poll > 0 &&
             host.output_polls >= host.fail_output_from_poll {
-            Err(AgentContextBrokerFailure(method_name="terminal/output"))
+            raise AgentContextBrokerFailure(method_name="terminal/output")
           } else {
             let index = if host.output_polls - 1 < host.snapshots.length() {
               host.output_polls - 1
@@ -101,7 +96,7 @@ fn fake_terminal_context(host : FakeTerminalHost) -> @acp.AgentContext {
               exit_status: exit,
               meta: Omitted,
             }
-            Ok(AgentReplyTerminalOutput(result))
+            AgentReplyTerminalOutput(result)
           }
         }
         TerminalWaitForExit(_) => {
@@ -119,20 +114,20 @@ fn fake_terminal_context(host : FakeTerminalHost) -> @acp.AgentContext {
             },
             meta: Omitted,
           }
-          Ok(AgentReplyTerminalWaitForExit(result))
+          AgentReplyTerminalWaitForExit(result)
         }
         TerminalKill(_) => {
           host.kills = host.kills + 1
-          Ok(AgentReplyTerminalKill({ meta: Omitted, }))
+          AgentReplyTerminalKill({ meta: Omitted })
         }
         TerminalRelease(_) => {
           host.releases = host.releases + 1
-          Ok(AgentReplyTerminalRelease({ meta: Omitted, }))
+          AgentReplyTerminalRelease({ meta: Omitted })
         }
-        _ => Err(AgentContextBrokerFailure(method_name="unused-request"))
+        _ => raise AgentContextBrokerFailure(method_name="unused-request")
       }
     },
-    notification_broker=_ => Ok(()),
+    notification_broker=_ => (),
   )
 }
 
