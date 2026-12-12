@@ -349,35 +349,31 @@ async fn terminal_release_call(
 ///     request_broker=request => {
 ///       match request {
 ///         TerminalCreate(_) =>
-///           Ok(AgentReplyTerminalCreate({ terminal_id: "t1", meta: Omitted, }))
+///           AgentReplyTerminalCreate({ terminal_id: "t1", meta: Omitted })
 ///         TerminalOutput(_) => {
 ///           let exit : @acp.ProtocolNullable[@acp.TerminalExitStatus] = Value({
 ///             exit_code: Value(0UL),
 ///             signal: Null,
 ///             meta: Omitted,
 ///           })
-///           Ok(
-///             AgentReplyTerminalOutput({
-///               output: "done",
-///               truncated: false,
-///               exit_status: exit,
-///               meta: Omitted,
-///             }),
-///           )
+///           AgentReplyTerminalOutput({
+///             output: "done",
+///             truncated: false,
+///             exit_status: exit,
+///             meta: Omitted,
+///           })
 ///         }
 ///         TerminalWaitForExit(_) =>
-///           Ok(
-///             AgentReplyTerminalWaitForExit({
-///               exit_code: Value(0UL),
-///               signal: Null,
-///               meta: Omitted,
-///             }),
-///           )
-///         TerminalRelease(_) => Ok(AgentReplyTerminalRelease({ meta: Omitted, }))
-///         _ => Err(AgentContextBrokerFailure(method_name="unexpected"))
+///           AgentReplyTerminalWaitForExit({
+///             exit_code: Value(0UL),
+///             signal: Null,
+///             meta: Omitted,
+///           })
+///         TerminalRelease(_) => AgentReplyTerminalRelease({ meta: Omitted })
+///         _ => raise AgentContextBrokerFailure(method_name="unexpected")
 ///       }
 ///     },
-///     notification_broker=_ => Ok(()),
+///     notification_broker=_ => (),
 ///   )
 ///   let terminal = @posoco-ext-acp.AcpTerminal::AcpTerminal(
 ///     context~,
