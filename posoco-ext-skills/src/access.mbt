@@ -145,6 +145,10 @@ fn string_map_eq(a : Map[String, String], b : Map[String, String]) -> Bool {
 }
 
 ///|
+// Hosts may tighten `user_invoked_only` from `false` to `true` in memory
+// (e.g. profile-bound startup deferral) without editing SKILL.md, so allow
+// `discovered = true` when the file declares `false`, while still rejecting
+// disk drift that newly sets `disable-model-invocation: true` after discovery.
 fn descriptor_metadata_matches(
   discovered : SkillDescriptor,
   current : SkillDescriptor,
@@ -154,6 +158,7 @@ fn descriptor_metadata_matches(
   discovered.license == current.license &&
   discovered.compatibility == current.compatibility &&
   discovered.allowed_tools == current.allowed_tools &&
+  (discovered.user_invoked_only || !current.user_invoked_only) &&
   string_map_eq(discovered.metadata, current.metadata)
 }
 
