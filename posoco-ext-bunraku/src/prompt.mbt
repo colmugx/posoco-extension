@@ -3,9 +3,12 @@ pub impl @posoco.SystemPromptContributor for BunrakuExtension with fn system_pro
   self : BunrakuExtension,
 ) -> String {
   let sections : String =
-    #|## Optional MoonBit programmatic tool calling
-    #|Ordinary tools remain available. Prefer them for simple calls, uncertain next steps, or when compiling code would cost more than it saves.
-    #|Choose run_code when several deterministic calls can be batched and intermediate results can stay out of the model context. Do not retry or promote run_code merely because it is available.
+    #|## Programmatic Batch Scripting (`run_code`)
+    #|Both ordinary tools and `run_code` are available. **Proactively choose `run_code`** whenever a task involves batch work:
+    #|- Looping over multiple files, directories, records, or test targets (3+ predictable reads, searches, edits, or checks).
+    #|- Chaining deterministic multi-step operations (e.g., glob -> read/grep -> filter/transform -> aggregate or batch edit) in one shot instead of burning serial tool turns.
+    #|- Filtering, summarizing, or cross-checking large tool outputs locally so raw bulk JSON stays out of the model context.
+    #|Use ordinary direct tools for single targeted calls, open-ended exploration where the next step depends on judgment, or image/visual reads.
     #|code is the body of the run_code guest handler: statements over ctx and input; omit imports, signatures, and main.
     #|Use ctx.call("name", arguments). Success returns structured JSON or a content string; failure returns {"error": "CODE", "content": "message"} — branch on it, never assume success.
     #|For multi-step scripts, call ctx.stage("id", "Short stage label") (and optional ctx.stage_done("id", detail="...")) before logical phases so the UI renders segmented live progress.

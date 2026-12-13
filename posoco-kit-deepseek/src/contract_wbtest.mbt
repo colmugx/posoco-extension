@@ -76,6 +76,52 @@ test "new tool evidence interrupts repeated-call convergence guidance" {
 }
 
 ///|
+test "parallel incremental sed-slice loop triggers convergence guidance" {
+  let msgs : Array[@posoco.Message] = [user_turn("inspect release script")]
+  for round in 0..<4 {
+    let lo1 = round * 40 + 1
+    let hi1 = lo1 + 19
+    let lo2 = hi1 + 1
+    let hi2 = lo2 + 19
+    msgs.push(
+      @posoco.Message::AssistantMessage(
+        content=[],
+        tool_calls=[
+          {
+            call_id: @posoco.CallId::unchecked("c1-\{round}"),
+            name: @posoco.ToolName::unchecked("bash"),
+            arguments: Json::object({
+              "cmd": Json::string(
+                "sed -n '\{lo1},\{hi1}p' tools/release_package.py",
+              ),
+            }),
+          },
+          {
+            call_id: @posoco.CallId::unchecked("c2-\{round}"),
+            name: @posoco.ToolName::unchecked("bash"),
+            arguments: Json::object({
+              "command": Json::string(
+                "sed -n '\{lo2},\{hi2}p' tools/release_package.py",
+              ),
+            }),
+          },
+        ],
+        reasoning=None,
+        finish_reason=@posoco.FinishReason::ToolCalls,
+      ),
+    )
+    msgs.push(tool_result_message("chunk-\{lo1}"))
+    msgs.push(tool_result_message("chunk-\{lo2}"))
+    if round < 3 {
+      // 2, 4, 6 calls are below the 8-call spin threshold.
+      assert_false(repeated_tool_calls(msgs))
+    }
+  }
+  // 4 parallel rounds = 8 normalized sed-slice calls on the same file -> triggers!
+  assert_true(repeated_tool_calls(msgs))
+}
+
+///|
 test "canonical tool order makes equal tool sets share one prefix" {
   let read = work_tool("read_file", "read a file")
   let write = work_tool("write_file", "write a file")

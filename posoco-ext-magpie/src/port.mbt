@@ -105,6 +105,7 @@ fn MagpieModelPort::prepare_execution(
     session: session_identity(scope),
     lossy: plan.lossy_opt_in,
     supports_images: model_supports_images(entry),
+    catalog_max_output_tokens: entry.meta.max_output_tokens,
   }
 }
 

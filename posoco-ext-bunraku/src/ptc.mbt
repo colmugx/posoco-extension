@@ -142,7 +142,7 @@ pub impl @posoco.ToolProvider for BunrakuExtension with fn list_tools(
   [
     @posoco.ToolDef(
       name=@posoco.ToolName::unchecked("run_code"),
-      description="Optional MoonBit batching. Select only when several predictable tool calls can run without further model judgment and keeping intermediate results local saves tokens. For single calls, uncertain next steps, or high compilation overhead, use the existing tools instead. Supply code or source, not both; return concise final JSON.",
+      description="Programmatic MoonBit batch scripting (ctx.call + ctx.stage). Proactively prefer run_code over serial tool calls whenever a task needs 3+ predictable reads/searches/edits/checks, loops over files or items, bulk transforms, or local filtering/aggregation of large outputs. Use direct tools for single targeted calls, uncertain exploratory steps, or image inspection. Supply code or source, not both; return concise final JSON.",
       input_schema={
         "type": "object",
         "properties": {

@@ -27,6 +27,10 @@ let reserved_profile_id : String = "all"
 /// - `user_invoked_only` hides the profile from the Turn-1 resident
 ///   `## Profiles` menu to preserve first-turn token economy while keeping
 ///   it activatable on demand.
+/// - `layout_hint` is an optional host-defined visual stage layout preset
+///   identifier (e.g. `"creator_studio"`, `"split_focus"`, `"default"`).
+///   Terminal hosts ignore it; desktop hosts may morph their workspace layout
+///   when the profile activates.
 #derive(Eq, Debug)
 pub(all) struct ProfileManifest {
   id : String
@@ -38,6 +42,7 @@ pub(all) struct ProfileManifest {
   prompt : String?
   category : String?
   user_invoked_only : Bool
+  layout_hint : String?
 }
 
 ///|
@@ -57,6 +62,7 @@ pub fn ProfileManifest::ProfileManifest(
   prompt~ : String? = None,
   category~ : String? = None,
   user_invoked_only~ : Bool = false,
+  layout_hint~ : String? = None,
 ) -> ProfileManifest {
   {
     id,
@@ -68,6 +74,7 @@ pub fn ProfileManifest::ProfileManifest(
     prompt: normalize_optional_text(prompt),
     category: normalize_optional_text(category),
     user_invoked_only,
+    layout_hint: normalize_optional_text(layout_hint),
   }
 }
 
@@ -235,6 +242,10 @@ pub fn parse_profile_manifest(value : Json) -> Result[ProfileManifest, String] {
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let layout_hint = match parse_optional_string(fields, "layout_hint") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   Ok({
     id,
     name,
@@ -245,6 +256,7 @@ pub fn parse_profile_manifest(value : Json) -> Result[ProfileManifest, String] {
     prompt,
     category,
     user_invoked_only,
+    layout_hint,
   })
 }
 
@@ -284,6 +296,11 @@ pub fn ProfileManifest::to_json(self : ProfileManifest) -> Json {
   }
   if self.user_invoked_only {
     pairs.push(("user_invoked_only", Json::boolean(true)))
+  }
+  match self.layout_hint {
+    Some(hint) if !hint.trim().is_empty() =>
+      pairs.push(("layout_hint", Json::string(hint)))
+    _ => ()
   }
   Json::object(Map::from_array(pairs))
 }

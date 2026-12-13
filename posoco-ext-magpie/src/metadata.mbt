@@ -72,7 +72,7 @@ pub(all) struct MagpieModelMetadata {
   magpie_label : String?
   /// Provider attribution (`owned_by`).
   provider_id : String
-  /// `true` when the id lives in Magpie's `group/` namespace.
+  /// `true` when the id lives in Magpie's dynamic routing namespace (`group/` or `auto/`).
   is_routing_group : Bool
   context_window : Int32?
   context_length : Int32?
@@ -257,7 +257,8 @@ pub fn decode_model_metadata(
     display_name,
     magpie_label,
     provider_id,
-    is_routing_group: model_id.has_prefix("group/"),
+    is_routing_group: model_id.has_prefix("group/") ||
+    model_id.has_prefix("auto/"),
     context_window: optional_int(fields, "context_window", where_),
     context_length,
     max_input_tokens,

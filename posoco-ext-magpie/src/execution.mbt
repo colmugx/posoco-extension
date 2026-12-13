@@ -67,6 +67,7 @@ priv struct ExecCall {
   session : String?
   lossy : Bool
   supports_images : Bool
+  catalog_max_output_tokens : Int32?
 }
 
 ///|
@@ -87,12 +88,20 @@ async fn execute_planned(
 }
 
 ///|
-/// Resolves the output budget: the caller's bound when given, otherwise
-/// the execution default.
-fn output_budget(options : @posoco.ChatOptions) -> Int32 {
+/// Resolves the output budget for protocols requiring an explicit `max_tokens`
+/// (Anthropic Messages): caller bound first, then the catalog's declared
+/// `max_output_tokens`, falling back to `DEFAULT_MAX_OUTPUT_TOKENS`.
+fn output_budget(
+  options : @posoco.ChatOptions,
+  catalog_max_output_tokens : Int32?,
+) -> Int32 {
   match options.max_output_tokens {
     Some(n) => n
-    None => DEFAULT_MAX_OUTPUT_TOKENS
+    None =>
+      match catalog_max_output_tokens {
+        Some(n) if n > 0 => n
+        _ => DEFAULT_MAX_OUTPUT_TOKENS
+      }
   }
 }
 
@@ -212,7 +221,7 @@ async fn execute_messages(
   )
   let body = @messages.encode_request(
     model=call.model_id,
-    max_tokens=output_budget(options),
+    max_tokens=output_budget(options, call.catalog_max_output_tokens),
     system=system_json,
     messages=wire_messages,
     tools=wire_tools,
@@ -859,7 +868,10 @@ async fn execute_chat(
     Some(t) => body_map["temperature"] = Json::number(t)
     None => ()
   }
-  body_map["max_tokens"] = Json::number(output_budget(options).to_double())
+  match options.max_output_tokens {
+    Some(n) => body_map["max_tokens"] = Json::number(n.to_double())
+    None => ()
+  }
   match call.effort {
     Some(effort) => body_map["reasoning_effort"] = Json::string(effort)
     None => ()
@@ -891,7 +903,15 @@ async fn execute_chat(
   }
   let event_stream = open_event_stream(call, "chat", endpoint, headers, body)
   let acc = @posoco.StreamAccumulator::StreamAccumulator()
-  let on_chunk = stream_callback(stream)
+  let inner_on_chunk = stream_callback(stream)
+  let mut last_finish_reason = ""
+  let on_chunk : (@posoco.StreamChunk) -> Unit = fn(chunk) {
+    match chunk {
+      @posoco.StreamChunk::Finish(reason~) => last_finish_reason = reason
+      _ => ()
+    }
+    inner_on_chunk(chunk)
+  }
   let mut done = false
   let mut last_yield = @async.now()
   while !done {
@@ -957,7 +977,17 @@ async fn execute_chat(
       )
     }
   }
-  let completion = acc.to_completion()
+  let completion = acc.to_completion() catch {
+    @posoco.ModelError::ResponseParse(detail) if last_finish_reason == "length" &&
+      (
+        detail.contains("malformed tool-call arguments JSON") ||
+        detail.contains("incomplete streamed tool call")
+      ) =>
+      raise @posoco.ModelError::ResponseParse(
+        "magpie response parse failure (stage=chat.stream, category=truncated_tool_call_length): output hit max token limit (finish_reason=length) before tool-call JSON completed",
+      )
+    other => raise other
+  }
   (
     { completion, processed_messages: messages, },
     {

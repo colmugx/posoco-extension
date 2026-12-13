@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn handoff_ui_resource_draft(WorkSnapshot, WorkspaceSnapshot, document_path? : String, session_id? : String) -> @port.UiResourceDraft
+
 pub fn merge_work(WorkSnapshot, WorkSnapshot) -> WorkSnapshot
 
 pub fn render_handoff_document(WorkSnapshot, WorkspaceSnapshot) -> String

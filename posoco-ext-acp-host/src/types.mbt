@@ -266,6 +266,67 @@ pub(all) struct AcpSessionUpdate {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpModelOption {
+  id : String
+  name : String
+  description : String
+  group : String
+  efforts : Array[String]
+  default_effort : String
+}
+
+///|
+pub fn AcpModelOption::to_json(self : AcpModelOption) -> Json {
+  let fields : Array[(String, Json)] = [
+    ("id", Json::string(self.id)),
+    ("name", Json::string(self.name)),
+  ]
+  if !self.description.is_empty() {
+    fields.push(("description", Json::string(self.description)))
+  }
+  if !self.group.is_empty() {
+    fields.push(("group", Json::string(self.group)))
+  }
+  if !self.efforts.is_empty() {
+    fields.push(
+      ("efforts", Json::array(self.efforts.map(fn(e) { Json::string(e) }))),
+    )
+  }
+  if !self.default_effort.is_empty() {
+    fields.push(("default_effort", Json::string(self.default_effort)))
+  }
+  Json::object(Map::from_array(fields))
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpSessionCapabilities {
+  session_id : String
+  current_model_id : String
+  models : Array[AcpModelOption]
+  model_config_id : String
+  effort_config_id : String
+  efforts : Array[String]
+  current_effort : String
+}
+
+///|
+pub fn AcpSessionCapabilities::empty(
+  session_id~ : String = "",
+) -> AcpSessionCapabilities {
+  {
+    session_id,
+    current_model_id: "",
+    models: [],
+    model_config_id: "",
+    effort_config_id: "",
+    efforts: [],
+    current_effort: "",
+  }
+}
+
+///|
 pub(all) struct AcpTurnResult {
   acp_session_id : String
   stop_reason : String

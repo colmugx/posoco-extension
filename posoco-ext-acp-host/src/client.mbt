@@ -535,11 +535,197 @@ pub async fn AcpClient::initialize(
 }
 
 ///|
-pub async fn AcpClient::new_session(
+fn parse_config_select_options(
+  raw_opts : Json,
+  group_prefix : String,
+  out : Array[(String, String, String, String)],
+) -> Unit {
+  match raw_opts {
+    Json::Array(items) =>
+      for item in items {
+        match item {
+          Json::Object(om) =>
+            match om.get("options") {
+              Some(nested) => {
+                let grp_name = {
+                  let n = json_str(om, "name")
+                  if !n.is_empty() {
+                    n
+                  } else {
+                    json_str(om, "group")
+                  }
+                }
+                parse_config_select_options(nested, grp_name, out)
+              }
+              None => {
+                let val = json_str(om, "value")
+                if !val.is_empty() {
+                  let name = {
+                    let n = json_str(om, "name")
+                    if !n.is_empty() {
+                      n
+                    } else {
+                      val
+                    }
+                  }
+                  let desc = json_str(om, "description")
+                  out.push((val, name, desc, group_prefix))
+                }
+              }
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Parse ACP v1 `session/new` capabilities: supports both stable
+/// `configOptions` (`category: "model"` / `"thought_level"`, flat or grouped)
+/// and legacy `models.availableModels`.
+pub fn parse_session_new_capabilities(
+  fields : Map[String, Json],
+) -> AcpSessionCapabilities {
+  let session_id = json_str(fields, "sessionId")
+  let mut current_model_id = ""
+  let mut model_config_id = ""
+  let mut effort_config_id = ""
+  let mut current_effort = ""
+  let efforts : Array[String] = []
+  let models : Array[AcpModelOption] = []
+  match fields.get("configOptions") {
+    Some(Json::Array(opts)) =>
+      for item in opts {
+        match item {
+          Json::Object(cm) => {
+            let cid = json_str(cm, "id")
+            let cat = json_str(cm, "category").to_lower()
+            let cur_val = json_str(cm, "currentValue")
+            let is_model = cat == "model" || cid.to_lower() == "model"
+            let is_effort = cat == "thought_level" ||
+              cid.to_lower() == "effort" ||
+              cid.to_lower() == "reasoning_effort" ||
+              cid.to_lower() == "thought_level"
+            if is_model {
+              model_config_id = if cid.is_empty() { "model" } else { cid }
+              if !cur_val.is_empty() {
+                current_model_id = cur_val
+              }
+              match cm.get("options") {
+                Some(raw_opts) => {
+                  let parsed : Array[(String, String, String, String)] = []
+                  parse_config_select_options(raw_opts, "", parsed)
+                  for entry in parsed {
+                    models.push({
+                      id: entry.0,
+                      name: entry.1,
+                      description: entry.2,
+                      group: entry.3,
+                      efforts: [],
+                      default_effort: "",
+                    })
+                  }
+                }
+                None => ()
+              }
+            } else if is_effort {
+              effort_config_id = if cid.is_empty() { "effort" } else { cid }
+              if !cur_val.is_empty() {
+                current_effort = cur_val
+              }
+              match cm.get("options") {
+                Some(raw_opts) => {
+                  let parsed : Array[(String, String, String, String)] = []
+                  parse_config_select_options(raw_opts, "", parsed)
+                  for entry in parsed {
+                    efforts.push(entry.0)
+                  }
+                }
+                None => ()
+              }
+            }
+          }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  // Legacy / unstable ACP `models: { currentModelId, availableModels }` fallback.
+  if models.is_empty() {
+    match fields.get("models") {
+      Some(Json::Object(mm)) => {
+        let cur = json_str(mm, "currentModelId")
+        if !cur.is_empty() {
+          current_model_id = cur
+        }
+        match mm.get("availableModels") {
+          Some(Json::Array(arr)) =>
+            for item in arr {
+              match item {
+                Json::Object(mo) => {
+                  let mid = {
+                    let v = json_str(mo, "modelId")
+                    if !v.is_empty() {
+                      v
+                    } else {
+                      json_str(mo, "id")
+                    }
+                  }
+                  if !mid.is_empty() {
+                    let name = {
+                      let n = json_str(mo, "name")
+                      if !n.is_empty() {
+                        n
+                      } else {
+                        mid
+                      }
+                    }
+                    let desc = json_str(mo, "description")
+                    models.push({
+                      id: mid,
+                      name,
+                      description: desc,
+                      group: "",
+                      efforts: [],
+                      default_effort: "",
+                    })
+                  }
+                }
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
+  if !efforts.is_empty() {
+    for i = 0; i < models.length(); i = i + 1 {
+      let m = models[i]
+      if m.efforts.is_empty() {
+        models[i] = { ..m, efforts, default_effort: current_effort, }
+      }
+    }
+  }
+  {
+    session_id,
+    current_model_id,
+    models,
+    model_config_id,
+    effort_config_id,
+    efforts,
+    current_effort,
+  }
+}
+
+///|
+pub async fn AcpClient::new_session_detailed(
   self : AcpClient,
   cwd : String,
   mcp_servers~ : Array[AcpMcpServerConfig] = [],
-) -> Result[String, String] noraise {
+) -> Result[AcpSessionCapabilities, String] noraise {
   let params = Json::object(
     Map::from_array([
       ("cwd", Json::string(cwd)),
@@ -549,14 +735,26 @@ pub async fn AcpClient::new_session(
   match self.call("session/new", params) {
     Err(err) => Err(err)
     Ok(Json::Object(fields)) => {
-      let sid = json_str(fields, "sessionId")
-      if sid.is_empty() {
+      let caps = parse_session_new_capabilities(fields)
+      if caps.session_id.is_empty() {
         Err("acp_host: session/new returned empty sessionId")
       } else {
-        Ok(sid)
+        Ok(caps)
       }
     }
     Ok(_) => Err("acp_host: session/new returned unexpected response")
+  }
+}
+
+///|
+pub async fn AcpClient::new_session(
+  self : AcpClient,
+  cwd : String,
+  mcp_servers~ : Array[AcpMcpServerConfig] = [],
+) -> Result[String, String] noraise {
+  match self.new_session_detailed(cwd, mcp_servers~) {
+    Ok(caps) => Ok(caps.session_id)
+    Err(err) => Err(err)
   }
 }
 
@@ -590,6 +788,96 @@ pub async fn AcpClient::resume_session(
         Err(err)
       }
   }
+}
+
+///|
+pub async fn AcpClient::set_config_option(
+  self : AcpClient,
+  acp_session_id : String,
+  config_id : String,
+  value : String,
+) -> Result[Unit, String] noraise {
+  if config_id.trim().is_empty() || value.trim().is_empty() {
+    return Ok(())
+  }
+  let params = Json::object(
+    Map::from_array([
+      ("sessionId", Json::string(acp_session_id)),
+      ("configId", Json::string(config_id.trim().to_owned())),
+      ("value", Json::string(value.trim().to_owned())),
+    ]),
+  )
+  match self.call("session/set_config_option", params) {
+    Ok(_) => Ok(())
+    Err(err) => Err(err)
+  }
+}
+
+///|
+/// Select a model on an ACP session using either `session/set_config_option`
+/// (stable ACP v1) or `session/set_model` (legacy/unstable ACP), falling back
+/// cleanly between the two when an agent only implements one.
+pub async fn AcpClient::set_model(
+  self : AcpClient,
+  acp_session_id : String,
+  model_id : String,
+  model_config_id~ : String = "",
+) -> Result[Unit, String] noraise {
+  let trimmed = model_id.trim().to_owned()
+  if trimmed.is_empty() {
+    return Ok(())
+  }
+  if !model_config_id.trim().is_empty() {
+    match
+      self.set_config_option(
+        acp_session_id,
+        model_config_id.trim().to_owned(),
+        trimmed,
+      ) {
+      Ok(_) => return Ok(())
+      Err(_) => ()
+    }
+    let params = Json::object(
+      Map::from_array([
+        ("sessionId", Json::string(acp_session_id)),
+        ("modelId", Json::string(trimmed)),
+      ]),
+    )
+    match self.call("session/set_model", params) {
+      Ok(_) => Ok(())
+      Err(err) => Err(err)
+    }
+  } else {
+    let params = Json::object(
+      Map::from_array([
+        ("sessionId", Json::string(acp_session_id)),
+        ("modelId", Json::string(trimmed)),
+      ]),
+    )
+    match self.call("session/set_model", params) {
+      Ok(_) => Ok(())
+      Err(_) => self.set_config_option(acp_session_id, "model", trimmed)
+    }
+  }
+}
+
+///|
+pub async fn AcpClient::set_effort(
+  self : AcpClient,
+  acp_session_id : String,
+  effort : String,
+  effort_config_id~ : String = "effort",
+) -> Result[Unit, String] noraise {
+  let trimmed = effort.trim().to_owned()
+  if trimmed.is_empty() {
+    return Ok(())
+  }
+  let cid = if effort_config_id.trim().is_empty() {
+    "effort"
+  } else {
+    effort_config_id.trim().to_owned()
+  }
+  self.set_config_option(acp_session_id, cid, trimmed)
 }
 
 ///|

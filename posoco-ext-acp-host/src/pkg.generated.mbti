@@ -25,6 +25,8 @@ pub fn merge_mcp_servers(Array[AcpMcpServerConfig], Array[AcpMcpServerConfig]) -
 
 pub fn normalize_agent_id(String) -> String
 
+pub fn parse_session_new_capabilities(Map[String, @json.Json]) -> AcpSessionCapabilities
+
 pub async fn probe_agent(&@posoco-ext-workspace.WorkspaceFs, AcpAgentConfig) -> AcpProbeStatus noraise
 
 pub async fn save_acp_registry(&@posoco-ext-workspace.WorkspaceFs, String, Array[AcpAgentConfig]) -> Result[Array[AcpAgentConfig], String] noraise
@@ -57,9 +59,13 @@ pub fn AcpClient::from_transport(String, AcpTransport, callbacks? : AcpClientCal
 pub async fn AcpClient::initialize(Self, client_name? : String, client_version? : String) -> Result[@json.Json, String] noraise
 pub fn AcpClient::is_closed(Self) -> Bool
 pub async fn AcpClient::new_session(Self, String, mcp_servers? : Array[AcpMcpServerConfig]) -> Result[String, String] noraise
+pub async fn AcpClient::new_session_detailed(Self, String, mcp_servers? : Array[AcpMcpServerConfig]) -> Result[AcpSessionCapabilities, String] noraise
 pub async fn AcpClient::prompt(Self, String, String) -> Result[String, String] noraise
 pub async fn AcpClient::resume_session(Self, String, String, mcp_servers? : Array[AcpMcpServerConfig]) -> Result[String, String] noraise
+pub async fn AcpClient::set_config_option(Self, String, String, String) -> Result[Unit, String] noraise
+pub async fn AcpClient::set_effort(Self, String, String, effort_config_id? : String) -> Result[Unit, String] noraise
 pub async fn AcpClient::set_mode(Self, String, String) -> Result[Unit, String] noraise
+pub async fn AcpClient::set_model(Self, String, String, model_config_id? : String) -> Result[Unit, String] noraise
 pub async fn AcpClient::spawn(@async.TaskGroup, AcpAgentConfig, cwd? : String, callbacks? : AcpClientCallbacks) -> Result[Self, String] noraise
 pub fn AcpClient::start_reader(Self, @async.TaskGroup) -> Unit
 
@@ -76,7 +82,8 @@ pub async fn AcpHostRunner::cancel_session(Self, String) -> Unit noraise
 pub fn AcpHostRunner::get_agent(Self, String) -> AcpAgentConfig?
 pub fn AcpHostRunner::is_busy(Self, String) -> Bool
 pub fn AcpHostRunner::new(transport_factory? : (async (AcpAgentConfig, String, AcpClientCallbacks) -> Result[AcpClient, String] noraise)?) -> Self
-pub async fn AcpHostRunner::run_turn(Self, @async.TaskGroup, String, String, String, String, resume_acp_session_id? : String, mode? : String, mcp_servers? : Array[AcpMcpServerConfig], on_bound? : (String) -> Unit, on_update? : (AcpSessionUpdate) -> Unit, on_permission? : async (AcpPermissionRequest) -> AcpPermissionOutcome noraise) -> Result[AcpTurnResult, String] noraise
+pub async fn AcpHostRunner::probe_models(Self, @async.TaskGroup, String, String, timeout_ms? : Int32) -> Result[AcpSessionCapabilities, String] noraise
+pub async fn AcpHostRunner::run_turn(Self, @async.TaskGroup, String, String, String, String, resume_acp_session_id? : String, mode? : String, model? : String, effort? : String, mcp_servers? : Array[AcpMcpServerConfig], on_bound? : (String) -> Unit, on_update? : (AcpSessionUpdate) -> Unit, on_permission? : async (AcpPermissionRequest) -> AcpPermissionOutcome noraise) -> Result[AcpTurnResult, String] noraise
 pub fn AcpHostRunner::shutdown(Self) -> Unit
 pub fn AcpHostRunner::sync_agents(Self, Array[AcpAgentConfig]) -> Unit
 
@@ -93,6 +100,17 @@ pub(all) struct AcpMcpServerConfig {
 pub fn AcpMcpServerConfig::http(String, String, headers? : Array[(String, String)]) -> Self
 pub fn AcpMcpServerConfig::stdio(String, String, args? : Array[String], env? : Array[(String, String)]) -> Self
 pub fn AcpMcpServerConfig::to_wire_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpModelOption {
+  id : String
+  name : String
+  description : String
+  group : String
+  efforts : Array[String]
+  default_effort : String
+}
+pub fn AcpModelOption::to_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AcpPermissionOption {
@@ -125,6 +143,18 @@ pub(all) struct AcpProbeStatus {
   error : String
 }
 pub fn AcpProbeStatus::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpSessionCapabilities {
+  session_id : String
+  current_model_id : String
+  models : Array[AcpModelOption]
+  model_config_id : String
+  effort_config_id : String
+  efforts : Array[String]
+  current_effort : String
+}
+pub fn AcpSessionCapabilities::empty(session_id? : String) -> Self
 
 pub(all) struct AcpSessionUpdate {
   kind : String

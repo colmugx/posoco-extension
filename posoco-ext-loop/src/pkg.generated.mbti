@@ -12,6 +12,8 @@ import {
 // Values
 pub fn loop_extension() -> LoopExtension
 
+pub fn loop_jobs_ui_resource_draft(Array[LoopJob], session_id? : String) -> @port.UiResourceDraft
+
 pub fn parse_loop_interval(String) -> Result[Int64, String]
 
 // Errors
@@ -33,6 +35,7 @@ pub fn LoopExtension::set_session(Self, String) -> Unit
 pub async fn LoopExtension::shutdown(Self) -> Unit
 pub async fn LoopExtension::snapshot(Self) -> Array[LoopJob]
 pub fn LoopExtension::start(Self, group~ : @async.TaskGroup, agent~ : @posoco.Agent) -> Unit
+pub async fn LoopExtension::ui_resource_draft(Self) -> @port.UiResourceDraft
 pub impl @port.CommandPort for LoopExtension
 pub impl @port.Extension for LoopExtension
 pub impl @port.Lifecycle for LoopExtension

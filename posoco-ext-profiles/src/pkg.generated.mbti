@@ -47,8 +47,9 @@ pub(all) struct ProfileManifest {
   prompt : String?
   category : String?
   user_invoked_only : Bool
+  layout_hint : String?
 }
-pub fn ProfileManifest::ProfileManifest(id~ : String, name~ : String, description~ : String, exts? : Array[String], skills? : Array[String], mcp_servers? : Array[String], prompt? : String?, category? : String?, user_invoked_only? : Bool) -> Self
+pub fn ProfileManifest::ProfileManifest(id~ : String, name~ : String, description~ : String, exts? : Array[String], skills? : Array[String], mcp_servers? : Array[String], prompt? : String?, category? : String?, user_invoked_only? : Bool, layout_hint? : String?) -> Self
 pub fn ProfileManifest::equal(Self, Self) -> Bool
 pub fn ProfileManifest::not_equal(Self, Self) -> Bool
 pub fn ProfileManifest::to_json(Self) -> @json.Json

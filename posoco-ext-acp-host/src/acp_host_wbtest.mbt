@@ -334,3 +334,51 @@ async test "acp_host_client_initialize_stream_permission_and_resume" {
     runner.shutdown()
   })
 }
+
+///|
+test "parse_session_new_capabilities reads configOptions (grouped & flat) and legacy models" {
+  let raw_cfg =
+    #|{"sessionId":"s1","configOptions":[
+    #|  {"id":"model","category":"model","currentValue":"gemini-2.5-pro","options":[
+    #|    {"group":"Google","name":"Google","options":[
+    #|      {"value":"gemini-2.5-pro","name":"Gemini 2.5 Pro"},
+    #|      {"value":"gemini-2.5-flash","name":"Gemini 2.5 Flash"}
+    #|    ]}
+    #|  ]},
+    #|  {"id":"effort","category":"thought_level","currentValue":"high","options":[
+    #|    {"value":"low","name":"Low"},
+    #|    {"value":"high","name":"High"}
+    #|  ]}
+    #|]}
+  guard (@json.parse(raw_cfg) catch { _ => Json::null() })
+    is Json::Object(fields) else {
+    fail("expected object")
+  }
+  let caps = parse_session_new_capabilities(fields)
+  assert_eq(caps.session_id, "s1")
+  assert_eq(caps.current_model_id, "gemini-2.5-pro")
+  assert_eq(caps.model_config_id, "model")
+  assert_eq(caps.effort_config_id, "effort")
+  assert_eq(caps.current_effort, "high")
+  assert_eq(caps.models.length(), 2)
+  assert_eq(caps.models[0].id, "gemini-2.5-pro")
+  assert_eq(caps.models[0].group, "Google")
+  assert_eq(caps.models[0].efforts, ["low", "high"])
+
+  let raw_legacy =
+    #|{"sessionId":"s2","models":{"currentModelId":"claude-sonnet-4","availableModels":[
+    #|  {"modelId":"claude-sonnet-4","name":"Claude Sonnet 4"},
+    #|  {"modelId":"claude-opus-4","name":"Claude Opus 4"}
+    #|]}}
+  guard (@json.parse(raw_legacy) catch { _ => Json::null() })
+    is Json::Object(legacy_fields) else {
+    fail("expected legacy object")
+  }
+  let legacy = parse_session_new_capabilities(legacy_fields)
+  assert_eq(legacy.session_id, "s2")
+  assert_eq(legacy.current_model_id, "claude-sonnet-4")
+  assert_eq(legacy.model_config_id, "")
+  assert_eq(legacy.models.length(), 2)
+  assert_eq(legacy.models[1].id, "claude-opus-4")
+  assert_eq(legacy.models[1].name, "Claude Opus 4")
+}

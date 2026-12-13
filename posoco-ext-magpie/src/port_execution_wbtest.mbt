@@ -920,3 +920,53 @@ async test "compact streams the summary instead of buffering it" {
   // The kept tail rides verbatim behind the summary message.
   inspect(result.compacted_messages.length(), content="3")
 }
+
+///|
+async test "chat completions omits hardcoded max_tokens when caller leaves budget unbounded" {
+  let transport = chat_transport(posts=[
+    streaming_post(status=200, lines=chat_text_stream(text="ok")),
+  ])
+  let manager = manager_with(transport~, config=local_config())
+  refresh_ok(manager)
+  let port = select_and_port(manager, "openai/gpt-chat")
+  let _ = port.chat(
+    exec_scope(session="sess-unbounded"),
+    user_text("hi"),
+    [],
+    chat_options(),
+    Stream(fn(_) { () }),
+  )
+  inspect(transport.post_calls.length(), content="1")
+  inspect(transport.post_calls[0].contains("\"max_tokens\""), content="false")
+}
+
+///|
+async test "chat stream truncated at finish_reason length surfaces clear truncation diagnosis" {
+  let truncated_lines : Array[String] = [
+    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"write_file\",\"arguments\":\"{\\\"path\\\":\\\"release.yml\\\",\\\"content\\\":\\\"name: Release\"}}]},\"finish_reason\":null}]}",
+    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}", "data: [DONE]",
+  ]
+  let transport = chat_transport(posts=[
+    streaming_post(status=200, lines=truncated_lines),
+  ])
+  let manager = manager_with(transport~, config=local_config())
+  refresh_ok(manager)
+  let port = select_and_port(manager, "openai/gpt-chat")
+  try
+    port.chat(
+      exec_scope(session="sess-len"),
+      user_text("write workflow"),
+      [],
+      chat_options(),
+      Stream(fn(_) { () }),
+    )
+  catch {
+    @posoco.ModelError::ResponseParse(msg) => {
+      inspect(msg.contains("truncated_tool_call_length"), content="true")
+      inspect(msg.contains("finish_reason=length"), content="true")
+    }
+    _ => fail("expected ResponseParse for truncated tool call at length")
+  } noraise {
+    _ => fail("truncated tool call must raise")
+  }
+}

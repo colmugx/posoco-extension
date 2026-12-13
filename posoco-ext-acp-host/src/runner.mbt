@@ -71,6 +71,79 @@ pub fn AcpHostRunner::is_busy(
 }
 
 ///|
+/// Discover an enabled ACP agent's advertised model & effort options by
+/// running a lightweight `initialize` + `session/new` handshake with zero
+/// prompts and closing the subprocess immediately afterwards.
+pub async fn AcpHostRunner::probe_models(
+  self : AcpHostRunner,
+  group : @async.TaskGroup,
+  agent_id : String,
+  cwd : String,
+  timeout_ms~ : Int32 = 15000,
+) -> Result[AcpSessionCapabilities, String] noraise {
+  let norm_agent = normalize_agent_id(agent_id)
+  let cfg = match self.agents.get(norm_agent) {
+    Some(c) => c
+    None =>
+      return Err(
+        "ACP agent '\{norm_agent}' is not enabled; add and enable it in Settings -> ACP",
+      )
+  }
+  let callbacks = AcpClientCallbacks::default()
+  let client = match self.transport_factory {
+    Some(factory) =>
+      match factory(cfg, cwd, callbacks) {
+        Ok(c) => c
+        Err(err) => return Err(err)
+      }
+    None =>
+      match AcpClient::spawn(group, cfg, cwd~, callbacks~) {
+        Ok(c) => c
+        Err(err) => return Err(err)
+      }
+  }
+  let done = Ref(false)
+  let timed_out = Ref(false)
+  if timeout_ms > 0 {
+    group.spawn_bg(no_wait=true, async fn() {
+      @async.sleep(timeout_ms)
+      if !done.val {
+        timed_out.val = true
+        client.close()
+      }
+    })
+  }
+  match client.initialize() {
+    Err(err) => {
+      done.val = true
+      client.close()
+      return Err(
+        if timed_out.val {
+          "ACP model probe timed out for '\{norm_agent}'"
+        } else {
+          err
+        },
+      )
+    }
+    Ok(_) => ()
+  }
+  let res = client.new_session_detailed(cwd, mcp_servers=[])
+  done.val = true
+  client.close()
+  match res {
+    Ok(caps) => Ok(caps)
+    Err(err) =>
+      Err(
+        if timed_out.val {
+          "ACP model probe timed out for '\{norm_agent}'"
+        } else {
+          err
+        },
+      )
+  }
+}
+
+///|
 /// Execute one turn against an external ACP agent, reusing a warm connection or
 /// resuming `resume_acp_session_id` when available, streaming updates &
 /// permission prompts through `on_update` / `on_permission`.
@@ -83,6 +156,8 @@ pub async fn AcpHostRunner::run_turn(
   prompt : String,
   resume_acp_session_id~ : String = "",
   mode~ : String = "",
+  model~ : String = "",
+  effort~ : String = "",
   mcp_servers~ : Array[AcpMcpServerConfig] = [],
   on_bound~ : (String) -> Unit = fn(_) { () },
   on_update~ : (AcpSessionUpdate) -> Unit = fn(_) { () },
@@ -122,6 +197,8 @@ pub async fn AcpHostRunner::run_turn(
     on_permission,
   }
 
+  let mut model_config_id = ""
+  let mut effort_config_id = ""
   // Always establish a fresh callbacks-bound client if none exists or closed or agent switched.
   let entry : ActiveAcpEntry = match self.sessions.get(host_session_id) {
     Some(existing) if !existing.client.is_closed() &&
@@ -161,8 +238,12 @@ pub async fn AcpHostRunner::run_turn(
         match client.resume_session(target_resume, cwd, mcp_servers~) {
           Ok(sid) => sid
           Err(_) =>
-            match client.new_session(cwd, mcp_servers~) {
-              Ok(sid) => sid
+            match client.new_session_detailed(cwd, mcp_servers~) {
+              Ok(caps) => {
+                model_config_id = caps.model_config_id
+                effort_config_id = caps.effort_config_id
+                caps.session_id
+              }
               Err(err) => {
                 client.close()
                 return Err(err)
@@ -170,8 +251,12 @@ pub async fn AcpHostRunner::run_turn(
             }
         }
       } else {
-        match client.new_session(cwd, mcp_servers~) {
-          Ok(sid) => sid
+        match client.new_session_detailed(cwd, mcp_servers~) {
+          Ok(caps) => {
+            model_config_id = caps.model_config_id
+            effort_config_id = caps.effort_config_id
+            caps.session_id
+          }
           Err(err) => {
             client.close()
             return Err(err)
@@ -215,8 +300,12 @@ pub async fn AcpHostRunner::run_turn(
           ) {
           Ok(sid) => sid
           Err(_) =>
-            match client.new_session(cwd, mcp_servers~) {
-              Ok(sid) => sid
+            match client.new_session_detailed(cwd, mcp_servers~) {
+              Ok(caps) => {
+                model_config_id = caps.model_config_id
+                effort_config_id = caps.effort_config_id
+                caps.session_id
+              }
               Err(err) => {
                 client.close()
                 return Err(err)
@@ -224,8 +313,12 @@ pub async fn AcpHostRunner::run_turn(
             }
         }
       } else {
-        match client.new_session(cwd, mcp_servers~) {
-          Ok(sid) => sid
+        match client.new_session_detailed(cwd, mcp_servers~) {
+          Ok(caps) => {
+            model_config_id = caps.model_config_id
+            effort_config_id = caps.effort_config_id
+            caps.session_id
+          }
           Err(err) => {
             client.close()
             return Err(err)
@@ -245,6 +338,24 @@ pub async fn AcpHostRunner::run_turn(
   self.sessions[host_session_id] = entry
   if !mode.trim().is_empty() {
     ignore(entry.client.set_mode(entry.acp_session_id, mode.trim().to_owned()))
+  }
+  if !model.trim().is_empty() {
+    ignore(
+      entry.client.set_model(
+        entry.acp_session_id,
+        model.trim().to_owned(),
+        model_config_id~,
+      ),
+    )
+  }
+  if !effort.trim().is_empty() {
+    ignore(
+      entry.client.set_effort(
+        entry.acp_session_id,
+        effort.trim().to_owned(),
+        effort_config_id~,
+      ),
+    )
   }
   let stop_res = entry.client.prompt(entry.acp_session_id, prompt)
   entry.active_turn = false

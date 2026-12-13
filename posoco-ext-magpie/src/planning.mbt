@@ -807,10 +807,11 @@ pub fn plan_protocol(
         reasons.push("native \{path} endpoint declared for this model")
         Some(messages)
       }
-      None => pick_with_reasons(eligible, preference, reasons)
+      None =>
+        pick_with_reasons(entry, requirements, eligible, preference, reasons)
     }
   } else {
-    pick_with_reasons(eligible, preference, reasons)
+    pick_with_reasons(entry, requirements, eligible, preference, reasons)
   }
   guard chosen is Some(evaluation) else {
     // Unreachable: `eligible` is non-empty, so a pick always exists.
@@ -865,9 +866,13 @@ pub fn plan_protocol(
 }
 
 ///|
-/// Applies the caller preference, then declared-native-before-translated,
-/// then the stable protocol order, recording the reasons as they apply.
+/// Applies the caller preference, then declared-native endpoints in the
+/// catalog's declared order, then ChatCompletions for dynamic routing groups
+/// (broadest upstream compatibility for reasoning_effort), then the stable
+/// protocol order, recording the reasons as they apply.
 fn pick_with_reasons(
+  entry : MagpieCatalogEntry,
+  requirements : MagpieRequirements,
   eligible : Array[MagpieProtocolEvaluation],
   preference : MagpiePreference,
   reasons : Array[String],
@@ -886,20 +891,64 @@ fn pick_with_reasons(
       }
     Any => reasons.push("no protocol preference; default selection rules apply")
   }
+  match entry.meta.native_endpoints {
+    Some(declared) =>
+      for endpoint in declared {
+        match endpoint.protocol {
+          Some(protocol) =>
+            match
+              find_first(eligible.iter(), fn(e) {
+                e.protocol == protocol && e.native_path is Some(_)
+              }) {
+              Some(native) => {
+                reasons.push(
+                  "declared-native endpoints outrank translated ones in catalog order",
+                )
+                return Some(native)
+              }
+              None => ()
+            }
+          None => ()
+        }
+      }
+    None => ()
+  }
   match find_first(eligible.iter(), fn(e) { e.native_path is Some(_) }) {
     Some(native) => {
       reasons.push("declared-native endpoints outrank translated ones")
       Some(native)
     }
     None =>
-      match eligible {
-        [first, ..] => {
-          reasons.push(
-            "stable protocol order: Messages, Responses, ChatCompletions",
-          )
-          Some(first)
+      if entry.meta.is_routing_group && requirements.reasoning_effort is Some(_) {
+        match
+          find_first(eligible.iter(), fn(e) { e.protocol is ChatCompletions }) {
+          Some(chat) => {
+            reasons.push(
+              "routing groups with reasoning_effort prefer ChatCompletions for non-Anthropic upstream compatibility",
+            )
+            Some(chat)
+          }
+          None =>
+            match eligible {
+              [first, ..] => {
+                reasons.push(
+                  "stable protocol order: Messages, Responses, ChatCompletions",
+                )
+                Some(first)
+              }
+              [] => None
+            }
         }
-        [] => None
+      } else {
+        match eligible {
+          [first, ..] => {
+            reasons.push(
+              "stable protocol order: Messages, Responses, ChatCompletions",
+            )
+            Some(first)
+          }
+          [] => None
+        }
       }
   }
 }

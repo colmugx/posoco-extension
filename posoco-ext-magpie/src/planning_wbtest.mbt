@@ -556,3 +556,41 @@ test "routing groups cannot claim upstream-native fidelity" {
     }
   }
 }
+
+///|
+test "auto/ routing groups plan via ChatCompletions and concrete models respect native_endpoints order" {
+  let auto_group = entry_of(
+    model_entry(
+      id="auto/deepseek-v4.1-flash",
+      owned_by="workbuddy-ai",
+      fields="\"reasoning\":true,\"supported_reasoning_levels\":[{\"effort\":\"low\"},{\"effort\":\"high\"},{\"effort\":\"max\"}],\"context_window\":1000000,\"modalities\":{\"input\":[\"text\",\"image\"]}",
+    ),
+  )
+  inspect(auto_group.meta.is_routing_group, content="true")
+  let req = MagpieRequirements::MagpieRequirements(
+    tools=true,
+    streaming=true,
+    reasoning_effort=Some("high"),
+    cancellation=true,
+  )
+  guard plan_protocol(auto_group, requirements=req, policy=AllowGatewayGroups)
+    is Planned(auto_plan) else {
+    fail("auto/ routing group must plan under AllowGatewayGroups")
+  }
+  inspect(auto_plan.protocol, content="ChatCompletions")
+  inspect(auto_plan.kind, content="GatewayTranslated")
+
+  let opencode_ds = entry_of(
+    model_entry(
+      id="opencode-go/deepseek-v4.1-flash",
+      owned_by="opencode-go",
+      fields="\"reasoning\":true,\"supported_reasoning_levels\":[{\"effort\":\"low\"},{\"effort\":\"high\"},{\"effort\":\"max\"}],\"native_endpoints\":[\"/v1/chat/completions\",\"/v1/responses\",\"/v1/messages\"],\"modalities\":{\"input\":[\"text\",\"image\"]}",
+    ),
+  )
+  guard plan_protocol(opencode_ds, requirements=req, policy=AllowGatewayGroups)
+    is Planned(ds_plan) else {
+    fail("opencode-go deepseek must plan natively")
+  }
+  inspect(ds_plan.protocol, content="ChatCompletions")
+  inspect(ds_plan.endpoint_path == Some("/v1/chat/completions"), content="true")
+}
