@@ -129,9 +129,7 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
       // Drain stdout+stderr concurrently while the child runs so output larger
       // than the OS pipe buffer never deadlocks `proc.wait()`.
       let chunks : Array[Bytes] = []
-      let drain_task = group.spawn(async fn() {
-        ps1_drain_into(reader, chunks)
-      })
+      let drain_task = group.spawn(async fn() { ps1_drain_into(reader, chunks) })
       let wait_result : Int32? = @async.with_timeout_opt(timeout_ms, async fn() {
         proc.wait()
       })
@@ -156,10 +154,9 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
       // Give the concurrent drain task up to `ps1_drain_grace_ms` to hit EOF.
       // If a detached grandchild holds the inherited pipe open, cancel the
       // drain and close `reader` so buffered output returns without hanging.
-      let drained : Unit? = @async.with_timeout_opt(
-        ps1_drain_grace_ms,
-        async fn() { drain_task.wait() },
-      )
+      let drained : Unit? = @async.with_timeout_opt(ps1_drain_grace_ms, async fn() {
+        drain_task.wait()
+      })
       if drained is None {
         drain_task.cancel()
         if reader_open {
@@ -232,11 +229,7 @@ async fn ps1_drain_into(
     }
     if total < PS1_DRAIN_BYTE_CAP {
       let remaining = PS1_DRAIN_BYTE_CAP - total
-      let keep = if n.to_int64() > remaining {
-        remaining.to_int()
-      } else {
-        n
-      }
+      let keep = if n.to_int64() > remaining { remaining.to_int() } else { n }
       chunks.push(Bytes::from_array(buf[0:keep]))
       total += keep.to_int64()
     }

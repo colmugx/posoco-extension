@@ -11,16 +11,14 @@ let read_only_commands : Array[String] = [
   "env", "printenv", "ps", "w", "who", "seq", "basename", "dirname", "realpath",
   "readlink", "md5", "md5sum", "shasum", "sha256sum", "cksum", "diff", "cmp", "jq",
   // PowerShell read-only cmdlets & aliases (matched case-insensitively)
-  "get-childitem", "gci", "dir", "get-content", "gc", "get-location", "gl",
-  "get-item", "gi", "get-itemproperty", "gp", "test-path", "resolve-path",
-  "split-path", "join-path", "select-string", "sls", "select-object", "select",
-  "where-object", "where", "measure-object", "measure", "sort-object", "sort",
-  "group-object", "group", "format-table", "ft", "format-list", "fl",
-  "format-wide", "fw", "out-string", "write-output", "write-host",
-  "get-command", "gcm", "get-help", "get-alias", "gal", "get-process", "gps",
-  "get-service", "gsv", "get-date", "get-filehash", "compare-object",
-  "get-variable", "gv", "get-module", "gmo", "get-host", "get-culture",
-  "convertto-json", "convertfrom-json",
+   "get-childitem", "gci", "dir", "get-content", "gc", "get-location", "gl", "get-item",
+  "gi", "get-itemproperty", "gp", "test-path", "resolve-path", "split-path", "join-path",
+  "select-string", "sls", "select-object", "select", "where-object", "where", "measure-object",
+  "measure", "sort-object", "sort", "group-object", "group", "format-table", "ft",
+  "format-list", "fl", "format-wide", "fw", "out-string", "write-output", "write-host",
+  "get-command", "gcm", "get-help", "get-alias", "gal", "get-process", "gps", "get-service",
+  "gsv", "get-date", "get-filehash", "compare-object", "get-variable", "gv", "get-module",
+  "gmo", "get-host", "get-culture", "convertto-json", "convertfrom-json",
 ]
 
 ///|
@@ -97,6 +95,7 @@ fn first_two_words(text : String) -> (String, String?) {
 ///
 /// NOT a security boundary: flags and quotes are not analyzed, unknown
 /// commands classify as mutating. Enforce with a permission layer.
+
 ///|
 /// Strip benign stderr-to-null redirections (`2>$null`, `2>/dev/null`) before
 /// checking for file-writing `>` operators so idiomatic PowerShell/POSIX

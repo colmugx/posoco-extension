@@ -225,18 +225,11 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
     Ok(None) => {
       proc.kill_term()
       ignore(
-        ps1_child_settle(
-          handle,
-          ps1_cancel_grace_ms + 500,
-          ps1_kill_confirm_ms,
-        ),
+        ps1_child_settle(handle, ps1_cancel_grace_ms + 500, ps1_kill_confirm_ms),
       )
       handle.exited = true
       self.in_flight.remove(key)
-      let content = ps1_model_output(
-        ps1_timeout_output("", timeout_ms),
-        -1,
-      )
+      let content = ps1_model_output(ps1_timeout_output("", timeout_ms), -1)
       @posoco.ToolOutcome::ToolReportedError(content~, structured=None)
     }
     Ok(Some(collect)) => {

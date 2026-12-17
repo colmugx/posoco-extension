@@ -371,10 +371,7 @@ test "ps1_wrap_utf8_command_prepends_utf8_encoding" {
 
 ///|
 test "ps1_timeout_output_preserves_partial_output" {
-  assert_eq(
-    ps1_timeout_output("", 5000),
-    "powershell: timed out after 5000ms",
-  )
+  assert_eq(ps1_timeout_output("", 5000), "powershell: timed out after 5000ms")
   assert_eq(
     ps1_timeout_output("partial", 5000),
     "partial\npowershell: timed out after 5000ms",
