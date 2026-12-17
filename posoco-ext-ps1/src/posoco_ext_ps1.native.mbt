@@ -65,6 +65,8 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
   if cmd == "" {
     raise ps1_empty_command_failure()
   }
+  let timeout_ms = extract_timeout_ms(ctx.arguments)
+  let wrapped_cmd = ps1_wrap_utf8_command(cmd)
   // Register the cancellable facet before spawning so an abort racing the
   // spawn still routes to this provider.
   (ctx.register_cancel)(self as &@posoco.ToolCancellable)
@@ -79,33 +81,103 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
   }
   let (reader, writer) = pipes
   let key = ctx.effect_id.to_int()
-  let outcome : Ref[(Int32, String, Bool)?] = Ref(None)
+  let outcome : Ref[(Int32, String)?] = Ref(None)
   let attempted : Result[Unit, Error] = Ok(
     @async.with_task_group(async fn(group) {
-      defer reader.close()
+      let mut reader_open = true
+      let mut writer_open = true
+      defer (if reader_open { reader.close() })
+      defer (if writer_open { writer.close() })
+      let args = ["-NoProfile", "-NonInteractive", "-Command", wrapped_cmd]
       let proc = @process.spawn(
         group,
         self.exe,
-        ["-NoProfile", "-NonInteractive", "-Command", cmd],
+        args,
         stdout=@process.ProcessOutput::Shared(writer),
         stderr=@process.ProcessOutput::Shared(writer),
         cwd?,
         cancel_handler=@process.graceful_cancel(timeout=ps1_cancel_grace_ms),
-      )
+      ) catch {
+        error =>
+          // Stock Windows machines often only ship Windows PowerShell 5.1
+          // (`powershell.exe`) without PowerShell 7 (`pwsh`). Fall back cleanly
+          // instead of failing every tool call.
+          if self.exe == "pwsh" && ps1_platform_is_windows() {
+            @process.spawn(
+              group,
+              "powershell",
+              args,
+              stdout=@process.ProcessOutput::Shared(writer),
+              stderr=@process.ProcessOutput::Shared(writer),
+              cwd?,
+              cancel_handler=@process.graceful_cancel(
+                timeout=ps1_cancel_grace_ms,
+              ),
+            )
+          } else {
+            raise error
+          }
+      }
+      // Close the parent's copy of the write end right after spawn so `reader`
+      // observes EOF immediately when the child closes its end — preventing
+      // both Windows 4 KiB pipe deadlocks and a mandatory 1s drain-grace stall
+      // on every command.
+      writer.close()
+      writer_open = false
       let handle : Ps1ChildHandle = { proc, exited: false, }
       self.in_flight[key] = handle
-      let exit_code = proc.wait()
-      handle.exited = true
-      self.in_flight.remove(key)
-      let output = ps1_read_drained(reader)
-      let mut decode_failed = false
-      let content = @utf8.decode(output) catch {
-        _ => {
-          decode_failed = true
-          ps1_decode_failure(exit_code)
+      // Drain stdout+stderr concurrently while the child runs so output larger
+      // than the OS pipe buffer never deadlocks `proc.wait()`.
+      let chunks : Array[Bytes] = []
+      let drain_task = group.spawn(async fn() {
+        ps1_drain_into(reader, chunks)
+      })
+      let wait_result : Int32? = @async.with_timeout_opt(timeout_ms, async fn() {
+        proc.wait()
+      })
+      let mut timed_out = false
+      let exit_code = match wait_result {
+        Some(code) => code
+        None => {
+          timed_out = true
+          ps1_child_interrupt(handle)
+          ignore(
+            ps1_child_settle(
+              handle,
+              ps1_cancel_grace_ms + 500,
+              ps1_kill_confirm_ms,
+            ),
+          )
+          -1
         }
       }
-      outcome.val = Some((exit_code, content, decode_failed))
+      handle.exited = true
+      self.in_flight.remove(key)
+      // Give the concurrent drain task up to `ps1_drain_grace_ms` to hit EOF.
+      // If a detached grandchild holds the inherited pipe open, cancel the
+      // drain and close `reader` so buffered output returns without hanging.
+      let drained : Unit? = @async.with_timeout_opt(
+        ps1_drain_grace_ms,
+        async fn() { drain_task.wait() },
+      )
+      if drained is None {
+        drain_task.cancel()
+        if reader_open {
+          reader.close()
+          reader_open = false
+        }
+      }
+      let buffer = @buffer.Buffer::Buffer()
+      for chunk in chunks {
+        buffer.write_bytesview(chunk[:])
+      }
+      let decoded = ps1_decode_output(buffer.to_bytes())
+      let content = if timed_out {
+        ps1_timeout_output(decoded, timeout_ms)
+      } else {
+        decoded
+      }
+      outcome.val = Some((exit_code, content))
     }),
   ) catch {
     error => Err(error)
@@ -118,14 +190,13 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
       )
     }
     Ok(_) => {
-      guard outcome.val is Some((exit_code, content, decode_failed)) else {
+      guard outcome.val is Some((exit_code, content)) else {
         raise @posoco.RuntimeError::InvocationFailed(
           "powershell: missing process outcome",
         )
       }
       let content = ps1_model_output(content, exit_code)
-      let is_error = exit_code != 0 || decode_failed
-      if is_error {
+      if exit_code != 0 {
         @posoco.ToolOutcome::ToolReportedError(content~, structured=None)
       } else {
         @posoco.ToolOutcome::Success(content~, structured=None)
@@ -135,57 +206,51 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
 }
 
 ///|
-/// Upper bound on post-exit drain volume. Model-visible output is capped far
+/// Upper bound on retained drain volume. Model-visible output is capped far
 /// below this; the bound only stops a pathological pipe-holder from growing
-/// memory without limit.
+/// memory without limit while still draining the pipe so the child never
+/// blocks on a full buffer.
 const PS1_DRAIN_BYTE_CAP : Int64 = 67_108_864L
 
 ///|
 const PS1_READ_CHUNK_BYTES : Int32 = 8192
 
 ///|
-/// Read merged child output after the child has exited. Returns at EOF, or —
-/// when a detached grandchild keeps the inherited pipe write-end open — once
-/// the drain has stayed silent for `ps1_drain_grace_ms`, so the call returns
-/// the buffered output instead of hanging forever. Forward progress re-arms
-/// the idle window so a fast producer is not cut off mid-log.
-async fn ps1_read_drained(reader : @process.ReadFromProcess) -> Bytes {
-  let chunks : Array[Bytes] = []
+/// Continuously drain merged child output into `chunks` until EOF or reader
+/// close. Runs concurrently with `proc.wait()` so large outputs cannot fill
+/// the pipe buffer and deadlock the child.
+async fn ps1_drain_into(
+  reader : @process.ReadFromProcess,
+  chunks : Array[Bytes],
+) -> Unit {
   let buf : FixedArray[Byte] = FixedArray::make(PS1_READ_CHUNK_BYTES, b'\x00')
-  let mut deadline = @async.now() + ps1_drain_grace_ms.to_int64()
   let mut total : Int64 = 0L
-  let mut eof = false
-  while !eof {
-    let remaining = deadline - @async.now()
-    if remaining <= 0L || total >= PS1_DRAIN_BYTE_CAP {
+  while true {
+    let n = reader.read_into(buf.mut_view()) catch { _ => 0 }
+    if n <= 0 {
       break
     }
-    let got : Int32? = @async.with_timeout_opt(remaining.to_int(), async fn() {
-      reader.read_into(buf.mut_view())
-    })
-    match got {
-      None => eof = true
-      Some(n) =>
-        if n <= 0 {
-          eof = true
-        } else {
-          chunks.push(Bytes::from_array(buf[0:n]))
-          total += n.to_int64()
-          deadline = @async.now() + ps1_drain_grace_ms.to_int64()
-        }
+    if total < PS1_DRAIN_BYTE_CAP {
+      let remaining = PS1_DRAIN_BYTE_CAP - total
+      let keep = if n.to_int64() > remaining {
+        remaining.to_int()
+      } else {
+        n
+      }
+      chunks.push(Bytes::from_array(buf[0:keep]))
+      total += keep.to_int64()
     }
   }
-  let buffer = @buffer.Buffer::Buffer()
-  for chunk in chunks {
-    buffer.write_bytesview(chunk[:])
-  }
-  buffer.to_bytes()
 }
 
 ///|
-/// Native decode failure — non-UTF-8 output must not masquerade as success.
-fn ps1_decode_failure(_exit_code : Int32) -> String {
-  "powershell: invalid UTF-8"
+/// Decode child output as UTF-8, falling back to lossy decoding so legacy
+/// Windows console tools emitting non-UTF-8 bytes still return readable output
+/// instead of discarding the entire command result.
+fn ps1_decode_output(output : Bytes) -> String {
+  @utf8.decode(output) catch {
+    _ => @utf8.decode_lossy(output)
+  }
 }
 
 ///|

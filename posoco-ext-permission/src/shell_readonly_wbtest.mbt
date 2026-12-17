@@ -27,3 +27,42 @@ test "mutating or opaque commands classify as not read-only" {
     assert_false(shell_command_is_read_only(cmd))
   }
 }
+
+///|
+test "powershell read-only cmdlets classify as read-only" {
+  let cases = [
+    "Get-ChildItem -Force",
+    "Get-ChildItem -Recurse -Filter '*.mbt' | Select-Object -First 20",
+    "Select-String -Path src\\*.mbt -Pattern 'foo'",
+    "Get-Content README.md | Select-Object -First 50",
+    "Get-Location",
+    "Test-Path src\\main.mbt",
+    "Get-Command pwsh 2>$null",
+    "Get-ChildItem 2> $null",
+    "rg foo src 2>/dev/null",
+    "GIT STATUS",
+    "gci | Measure-Object",
+    "Get-FileHash Cargo.lock",
+  ]
+  for cmd in cases {
+    assert_true(shell_command_is_read_only(cmd))
+  }
+}
+
+///|
+test "powershell mutating cmdlets classify as not read-only" {
+  let cases = [
+    "Remove-Item -Recurse -Force build",
+    "Set-Content out.txt 'hi'",
+    "New-Item -ItemType Directory tmp",
+    "Get-ChildItem | Out-File list.txt",
+    "Get-ChildItem > list.txt",
+    "Get-ChildItem 2> err.txt",
+    "Get-ChildItem | ForEach-Object { Remove-Item $_ }",
+    "Start-Process notepad",
+    "Invoke-Expression 'ls'",
+  ]
+  for cmd in cases {
+    assert_false(shell_command_is_read_only(cmd))
+  }
+}
