@@ -187,6 +187,8 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
   if cmd == "" {
     raise ps1_empty_command_failure()
   }
+  let timeout_ms = extract_timeout_ms(ctx.arguments)
+  let wrapped_cmd = ps1_wrap_utf8_command(cmd)
   // Register the cancellable facet before spawning so an abort racing the
   // spawn still routes to this provider.
   (ctx.register_cancel)(self as &@posoco.ToolCancellable)
@@ -194,7 +196,7 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
     Some(anchor) => anchor.root
     None => ""
   }
-  let proc = node_spawn_powershell(cp_spawn, self.exe, cmd, cwd)
+  let proc = node_spawn_powershell(cp_spawn, self.exe, wrapped_cmd, cwd)
   let handle : Ps1ChildHandle = { proc, exited: false, }
   let key = ctx.effect_id.to_int()
   self.in_flight[key] = handle
@@ -207,8 +209,10 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
   // hang until the child exits on its own. With the controller, the
   // suspension unwinds on cancellation and the deferred kill above runs.
   let wait_controller = @js_async.AbortController::AbortController()
-  let waited : Result[Ps1Collect, Error] = Ok(
-    proc.collect(ps1_drain_grace_ms).wait(abort_controller=wait_controller),
+  let waited : Result[Ps1Collect?, Error] = Ok(
+    @async.with_timeout_opt(timeout_ms, async fn() {
+      proc.collect(ps1_drain_grace_ms).wait(abort_controller=wait_controller)
+    }),
   ) catch {
     error => Err(error)
   }
@@ -218,7 +222,24 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
       self.in_flight.remove(key)
       raise @posoco.RuntimeError::InvocationFailed("powershell: process failed")
     }
-    Ok(collect) => {
+    Ok(None) => {
+      proc.kill_term()
+      ignore(
+        ps1_child_settle(
+          handle,
+          ps1_cancel_grace_ms + 500,
+          ps1_kill_confirm_ms,
+        ),
+      )
+      handle.exited = true
+      self.in_flight.remove(key)
+      let content = ps1_model_output(
+        ps1_timeout_output("", timeout_ms),
+        -1,
+      )
+      @posoco.ToolOutcome::ToolReportedError(content~, structured=None)
+    }
+    Ok(Some(collect)) => {
       handle.exited = true
       self.in_flight.remove(key)
       let stdout = collect.stdout_text()

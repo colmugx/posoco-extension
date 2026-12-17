@@ -39,6 +39,12 @@ fn windows_guidance(exe : String, platform_detail : String) -> String {
   lines.push(
     "- Long-running processes (dev servers, watchers) never run in the foreground: start them detached (e.g. `Start-Process npm run dev`) and let the command return immediately, or the tool call blocks until the process exits. Poll readiness with a bounded loop, not an infinite one.",
   )
+  lines.push(
+    "- Efficiency on Windows: prefer dedicated file/search tools (`read`, `glob`, `grep`, `edit`, `write`) over spawning PowerShell for reading, searching, or editing files — each PowerShell call pays ~0.5–1.5s process startup overhead.",
+  )
+  lines.push(
+    "- Batch independent read-only shell checks into a single PowerShell call (chained with `;`, or `&&` on pwsh) instead of issuing many small sequential calls.",
+  )
   lines.join("\n")
 }
 

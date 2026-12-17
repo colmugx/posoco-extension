@@ -4,11 +4,23 @@
 
 ///|
 let read_only_commands : Array[String] = [
+  // POSIX / Unix inspection commands
   "ls", "cat", "head", "tail", "pwd", "cd", "echo", "printf", "wc", "file", "stat",
   "du", "df", "tree", "find", "fd", "grep", "rg", "ag", "which", "where", "whereis",
   "type", "whoami", "id", "groups", "uname", "arch", "hostname", "date", "uptime",
   "env", "printenv", "ps", "w", "who", "seq", "basename", "dirname", "realpath",
   "readlink", "md5", "md5sum", "shasum", "sha256sum", "cksum", "diff", "cmp", "jq",
+  // PowerShell read-only cmdlets & aliases (matched case-insensitively)
+  "get-childitem", "gci", "dir", "get-content", "gc", "get-location", "gl",
+  "get-item", "gi", "get-itemproperty", "gp", "test-path", "resolve-path",
+  "split-path", "join-path", "select-string", "sls", "select-object", "select",
+  "where-object", "where", "measure-object", "measure", "sort-object", "sort",
+  "group-object", "group", "format-table", "ft", "format-list", "fl",
+  "format-wide", "fw", "out-string", "write-output", "write-host",
+  "get-command", "gcm", "get-help", "get-alias", "gal", "get-process", "gps",
+  "get-service", "gsv", "get-date", "get-filehash", "compare-object",
+  "get-variable", "gv", "get-module", "gmo", "get-host", "get-culture",
+  "convertto-json", "convertfrom-json",
 ]
 
 ///|
@@ -85,12 +97,26 @@ fn first_two_words(text : String) -> (String, String?) {
 ///
 /// NOT a security boundary: flags and quotes are not analyzed, unknown
 /// commands classify as mutating. Enforce with a permission layer.
+///|
+/// Strip benign stderr-to-null redirections (`2>$null`, `2>/dev/null`) before
+/// checking for file-writing `>` operators so idiomatic PowerShell/POSIX
+/// error suppression does not trigger false mutating prompts.
+fn strip_benign_stderr_null_redirections(cmd : String) -> String {
+  cmd
+  .to_lower()
+  .replace_all(old="2>$null", new="")
+  .replace_all(old="2> $null", new="")
+  .replace_all(old="2>/dev/null", new="")
+  .replace_all(old="2> /dev/null", new="")
+}
+
+///|
 fn shell_command_is_read_only(cmd : String) -> Bool {
   if cmd.trim().length() == 0 {
     return false
   }
   // Raw disqualifiers the segment scan cannot see.
-  if cmd.contains(">") {
+  if strip_benign_stderr_null_redirections(cmd).contains(">") {
     return false
   }
   if cmd.contains("$(") || cmd.contains("`") {
@@ -101,10 +127,11 @@ fn shell_command_is_read_only(cmd : String) -> Bool {
     if first.length() == 0 {
       return false
     }
-    if first == "git" {
+    let first_lower = first.to_lower()
+    if first_lower == "git" {
       match second {
         Some(sub) =>
-          if !git_read_only_subcommands.contains(sub) {
+          if !git_read_only_subcommands.contains(sub.to_lower()) {
             return false
           }
         // Bare `git` prints usage; harmless.
@@ -112,7 +139,7 @@ fn shell_command_is_read_only(cmd : String) -> Bool {
       }
       continue
     }
-    if !read_only_commands.contains(first) {
+    if !read_only_commands.contains(first_lower) {
       return false
     }
   }

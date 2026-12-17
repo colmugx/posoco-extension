@@ -61,6 +61,14 @@ let ps1_kill_confirm_ms : Int32 = 1000
 let ps1_drain_grace_ms : Int32 = 1000
 
 ///|
+/// Default per-command execution timeout (5 minutes), matching posoco-ext-bash.
+const PS1_DEFAULT_TIMEOUT_MS : Int32 = 300_000
+
+///|
+/// Upper bound on caller-supplied `timeout_ms` (1 hour), matching posoco-ext-bash.
+const PS1_MAX_TIMEOUT_MS : Int32 = 3_600_000
+
+///|
 /// Terminate a registered PowerShell child: signal it, then wait for its
 /// exit to be confirmed. How a child that outlives the grace window is
 /// stopped is target-specific (`ps1_child_settle`). Stale exited entries
@@ -205,6 +213,20 @@ fn shared_list_tools(exe : String) -> Array[@posoco.ToolDef] {
                 ]),
               ),
             ),
+            (
+              "timeout_ms",
+              Json::object(
+                Map::from_array([
+                  ("type", Json::string("integer")),
+                  (
+                    "description",
+                    Json::string(
+                      "Optional timeout in milliseconds (default 300000, max 3600000)",
+                    ),
+                  ),
+                ]),
+              ),
+            ),
           ]),
         ),
       ),
@@ -258,6 +280,57 @@ fn extract_command(args : Json) -> String raise @posoco.RuntimeError {
       raise @posoco.RuntimeError::UnknownTool(
         "powershell: arguments must be an object",
       )
+  }
+}
+
+///|
+/// Extract optional `timeout_ms` from ToolCall arguments JSON, defaulting to
+/// `PS1_DEFAULT_TIMEOUT_MS` and clamping to `PS1_MAX_TIMEOUT_MS`.
+fn extract_timeout_ms(args : Json) -> Int32 raise @posoco.RuntimeError {
+  match args {
+    Json::Object(map) =>
+      if map.contains("timeout_ms") {
+        match map["timeout_ms"] {
+          Json::Null => PS1_DEFAULT_TIMEOUT_MS
+          Json::Number(n, ..) =>
+            if n <= 0.0 || n != n {
+              raise @posoco.RuntimeError::UnknownTool(
+                "powershell: 'timeout_ms' must be a positive number",
+              )
+            } else if n >= PS1_MAX_TIMEOUT_MS.to_double() {
+              PS1_MAX_TIMEOUT_MS
+            } else {
+              n.to_int()
+            }
+          _ =>
+            raise @posoco.RuntimeError::UnknownTool(
+              "powershell: 'timeout_ms' must be a number",
+            )
+        }
+      } else {
+        PS1_DEFAULT_TIMEOUT_MS
+      }
+    _ => PS1_DEFAULT_TIMEOUT_MS
+  }
+}
+
+///|
+/// Ensure PowerShell and child native tools emit UTF-8 (without BOM) on Windows
+/// instead of the legacy OEM/GBK console code page.
+fn ps1_wrap_utf8_command(cmd : String) -> String {
+  "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $OutputEncoding = New-Object System.Text.UTF8Encoding($false)\n" +
+  cmd
+}
+
+///|
+/// Append a concise timeout diagnostic while preserving any partial output
+/// collected before the deadline expired.
+fn ps1_timeout_output(content : String, timeout_ms : Int32) -> String {
+  let note = "powershell: timed out after \{timeout_ms}ms"
+  if content == "" {
+    note
+  } else {
+    content + "\n" + note
   }
 }
 

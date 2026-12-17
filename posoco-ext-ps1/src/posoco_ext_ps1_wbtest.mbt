@@ -336,3 +336,47 @@ async test "grandchild_holding_pipe_returns_after_grace" {
       fail("expected buffered output despite the grandchild holding the pipe")
   }
 }
+
+///|
+test "extract_timeout_ms_defaults_clamps_and_validates" {
+  let empty = Json::object(Map::from_array([]))
+  assert_eq(extract_timeout_ms(empty), PS1_DEFAULT_TIMEOUT_MS)
+  let null_val = Json::object(Map::from_array([("timeout_ms", Json::null())]))
+  assert_eq(extract_timeout_ms(null_val), PS1_DEFAULT_TIMEOUT_MS)
+  let valid = Json::object(
+    Map::from_array([("timeout_ms", Json::number(15000.0))]),
+  )
+  assert_eq(extract_timeout_ms(valid), 15000)
+  let huge = Json::object(
+    Map::from_array([("timeout_ms", Json::number(9_999_999.0))]),
+  )
+  assert_eq(extract_timeout_ms(huge), PS1_MAX_TIMEOUT_MS)
+  let zero = Json::object(Map::from_array([("timeout_ms", Json::number(0.0))]))
+  let zero_res = Ok(extract_timeout_ms(zero)) catch { e => Err(e) }
+  assert_true(zero_res is Err(_))
+  let bad_type = Json::object(
+    Map::from_array([("timeout_ms", Json::string("5000"))]),
+  )
+  let bad_res = Ok(extract_timeout_ms(bad_type)) catch { e => Err(e) }
+  assert_true(bad_res is Err(_))
+}
+
+///|
+test "ps1_wrap_utf8_command_prepends_utf8_encoding" {
+  let wrapped = ps1_wrap_utf8_command("Get-ChildItem")
+  assert_true(wrapped.contains("[Console]::OutputEncoding"))
+  assert_true(wrapped.contains("UTF8Encoding($false)"))
+  assert_true(wrapped.has_suffix("\nGet-ChildItem"))
+}
+
+///|
+test "ps1_timeout_output_preserves_partial_output" {
+  assert_eq(
+    ps1_timeout_output("", 5000),
+    "powershell: timed out after 5000ms",
+  )
+  assert_eq(
+    ps1_timeout_output("partial", 5000),
+    "partial\npowershell: timed out after 5000ms",
+  )
+}
