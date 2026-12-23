@@ -454,7 +454,7 @@ pub fn message_to_wire(
         }),
       ]
     }
-    @posoco.Message::ToolMessage(call_id~, outcome~, ..) => {
+    @posoco.Message::ToolMessage(call_id~, tool_name~, outcome~) => {
       let (text, attachments, is_error) = match outcome {
         @posoco.ToolOutcome::Success(content~, ..) => (content, [], false)
         @posoco.ToolOutcome::SuccessWithAttachments(content~, attachments~, ..) =>
@@ -463,7 +463,7 @@ pub fn message_to_wire(
           (content, [], true)
         @posoco.ToolOutcome::RuntimeFailure(message~, ..) => (message, [], true)
         @posoco.ToolOutcome::NotExecuted(reason~, ..) =>
-          (reason.to_string(), [], true)
+          (reason.explain(tool_name=tool_name.to_string()), [], true)
       }
       [
         Json::object({
