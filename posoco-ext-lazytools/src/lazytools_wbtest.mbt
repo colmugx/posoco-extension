@@ -390,3 +390,61 @@ async test "legacy_envelope_is_removed_once" {
   }
   assert_eq(untouched.length(), 1)
 }
+
+///|
+async test "tool_execute_reports_child_schema_mismatch_without_failing_turn" {
+  let grep_def : @posoco.ToolDef = {
+    ..@tk.tk_tool_def("grep_search", "Search files by pattern"),
+    input_schema: {
+      "type": "object",
+      "properties": { "pattern": { "type": "string" } },
+      "required": ["pattern"],
+    },
+  }
+  let provider = @tk.RecordingToolProvider(
+    [grep_def],
+    Map::from_array([
+      (
+        "grep_search",
+        @tk.ScriptedToolOutcome::OutcomeOk(@tk.tk_ok_result("matched line")),
+      ),
+    ]),
+  )
+  let model = @tk.ScriptedModel([
+    @tk.ScriptedModelStep::Respond(
+      @tk.tk_tool_call_response("tool_execute", "call_1", {
+        "tool": "grep_search",
+        "arguments": {},
+      }),
+    ),
+    @tk.ScriptedModelStep::Respond(
+      @tk.tk_tool_call_response("tool_execute", "call_2", {
+        "tool": "grep_search",
+        "arguments": { "pattern": "hello" },
+      }),
+    ),
+    @tk.ScriptedModelStep::Respond(@tk.tk_stop_response("done")),
+  ])
+  let agent = turn_agent(model, provider, gateway()) catch {
+    error => fail("composition failed: \{error}")
+  }
+  let result = agent.run_turn(@tk.tk_user_msg("search hello"), "s_schema") catch {
+    error => fail("turn should recover from child schema mismatch: \{error}")
+  }
+  assert_eq(result.tool_results.length(), 2)
+  match result.tool_results[0] {
+    @posoco.ToolOutcome::ToolReportedError(content~, ..) => {
+      assert_true(content.contains("grep_search"))
+      assert_true(content.contains("missing required property: pattern"))
+      assert_true(content.contains("Required fields: [pattern]"))
+    }
+    other => fail("expected ToolReportedError, got \{other.to_string()}")
+  }
+  match result.tool_results[1] {
+    @posoco.ToolOutcome::Success(content~, ..) =>
+      assert_eq(content, "matched line")
+    other =>
+      fail("expected retried tool_execute to succeed, got \{other.to_string()}")
+  }
+  assert_eq(provider.exec_records().length(), 1)
+}
