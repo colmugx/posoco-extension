@@ -4,32 +4,32 @@ priv suberror WorkflowDeadline
 ///|
 /// One host-scope task sequences S4B dispatches. No Agent, Board mutation,
 /// execution journal or background discovery loop is owned here.
-pub struct SequentialWorkflowRunner {
-  priv orchestrator : @orchestration.BoardOrchestrator
-  priv group : @async.TaskGroup
-  priv now_ms : () -> Int64
-  priv wake : @aqueue.Queue[Unit]
-  priv history : Array[String]
-  priv mut spec : WorkflowRunSpec?
-  priv mut scope : Array[String]
-  priv mut worker : @async.Task[Unit]?
-  priv mut active : @execution.BoardExecutionHandle?
-  priv mut phase : WorkflowPhase
-  priv mut closed : Bool
-  priv mut starting : Bool
-  priv mut worker_entered : Bool
-  priv mut deadline_expired : Bool
-  priv mut cancel_requested : Bool
-  priv mut stop_requested : Bool
-  priv mut admitted : Int32
-  priv mut succeeded : Int32
-  priv mut failed : Int32
-  priv mut cancelled : Int32
-  priv mut started_at : Int64?
-  priv mut elapsed : Int64
-  priv mut current : @orchestration.ExecutionCandidate?
-  priv mut revision : Int64?
-  priv mut reason : WorkflowStopReason?
+struct SequentialWorkflowRunner {
+  orchestrator : @orchestration.BoardOrchestrator
+  group : @async.TaskGroup
+  now_ms : () -> Int64
+  wake : @aqueue.Queue[Unit]
+  history : Array[String]
+  mut spec : WorkflowRunSpec?
+  mut scope : Array[String]
+  mut worker : @async.Task[Unit]?
+  mut active : @execution.BoardExecutionHandle?
+  mut phase : WorkflowPhase
+  mut closed : Bool
+  mut starting : Bool
+  mut worker_entered : Bool
+  mut deadline_expired : Bool
+  mut cancel_requested : Bool
+  mut stop_requested : Bool
+  mut admitted : Int32
+  mut succeeded : Int32
+  mut failed : Int32
+  mut cancelled : Int32
+  mut started_at : Int64?
+  mut elapsed : Int64
+  mut current : @orchestration.ExecutionCandidate?
+  mut revision : Int64?
+  mut reason : WorkflowStopReason?
 }
 
 ///|

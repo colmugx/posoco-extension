@@ -11,40 +11,40 @@ priv struct Completion {
 /// One host-owned control task admits bounded waves through S4B. Only S4A
 /// owns Agents and journal effects. The host must exclusively dedicate this
 /// orchestrator/owner to the runner while its authorization is active.
-pub struct ParallelWorkflowRunner {
-  priv orchestrator : @orchestration.BoardOrchestrator
-  priv group : @async.TaskGroup
-  priv now_ms : () -> Int64
-  priv wake : @aqueue.Queue[Unit]
-  priv completions : @aqueue.Queue[Completion]
-  priv history : Array[String]
-  priv handles : Array[@execution.BoardExecutionHandle]
-  priv accounted : Map[String, Unit]
-  priv mut controlled : Bool
-  priv mut planning : Bool
-  priv mut scope_busy : Bool
-  priv mut spec : ParallelWorkflowSpec?
-  priv mut scope : Array[String]
-  priv mut worker : @async.Task[Unit]?
-  priv mut phase : @workflow.WorkflowPhase
-  priv mut starting : Bool
-  priv mut entered : Bool
-  priv mut closed : Bool
-  priv mut cancel_requested : Bool
-  priv mut stop_requested : Bool
-  priv mut deadline_expired : Bool
-  priv mut wave_failure : @execution.BoardExecutionOutcome?
-  priv mut wave_unresolved : Bool
-  priv mut admitted : Int32
-  priv mut settled : Int32
-  priv mut succeeded : Int32
-  priv mut failed : Int32
-  priv mut cancelled : Int32
-  priv mut started_at : Int64?
-  priv mut elapsed : Int64
-  priv mut revision : Int64?
-  priv mut blocked : Array[@orchestration.BlockedExecution]
-  priv mut reason : @workflow.WorkflowStopReason?
+struct ParallelWorkflowRunner {
+  orchestrator : @orchestration.BoardOrchestrator
+  group : @async.TaskGroup
+  now_ms : () -> Int64
+  wake : @aqueue.Queue[Unit]
+  completions : @aqueue.Queue[Completion]
+  history : Array[String]
+  handles : Array[@execution.BoardExecutionHandle]
+  accounted : Map[String, Unit]
+  mut controlled : Bool
+  mut planning : Bool
+  mut scope_busy : Bool
+  mut spec : ParallelWorkflowSpec?
+  mut scope : Array[String]
+  mut worker : @async.Task[Unit]?
+  mut phase : @workflow.WorkflowPhase
+  mut starting : Bool
+  mut entered : Bool
+  mut closed : Bool
+  mut cancel_requested : Bool
+  mut stop_requested : Bool
+  mut deadline_expired : Bool
+  mut wave_failure : @execution.BoardExecutionOutcome?
+  mut wave_unresolved : Bool
+  mut admitted : Int32
+  mut settled : Int32
+  mut succeeded : Int32
+  mut failed : Int32
+  mut cancelled : Int32
+  mut started_at : Int64?
+  mut elapsed : Int64
+  mut revision : Int64?
+  mut blocked : Array[@orchestration.BlockedExecution]
+  mut reason : @workflow.WorkflowStopReason?
 }
 
 ///|

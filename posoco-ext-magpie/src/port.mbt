@@ -13,17 +13,17 @@
 /// Execution-time strictness dials. Each one becomes a hard requirement in
 /// the execution plan. The default delegates routing groups to Magpie, but
 /// leaves concrete models native-only and protects native-only fidelity.
-pub struct MagpieModelPort {
-  priv manager : MagpieManager
-  priv transport : &MagpieTransport
-  priv policy : MagpieTranslationPolicy
-  priv preference : MagpiePreference
-  priv require_signed_thinking_replay : Bool
-  priv require_native_prompt_caching : Bool
-  priv require_reasoning_output : Bool
+struct MagpieModelPort {
+  manager : MagpieManager
+  transport : &MagpieTransport
+  policy : MagpieTranslationPolicy
+  preference : MagpiePreference
+  require_signed_thinking_replay : Bool
+  require_native_prompt_caching : Bool
+  require_reasoning_output : Bool
   /// Observability sink invoked once per completed execution with the
   /// execution report. Failures and planning rejections produce no report.
-  priv report_sink : (MagpieExecutionReport) -> Unit
+  report_sink : (MagpieExecutionReport) -> Unit
 }
 
 ///|

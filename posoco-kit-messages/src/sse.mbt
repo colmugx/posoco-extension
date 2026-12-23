@@ -37,10 +37,10 @@ pub extend SseEvent with Eq::{not_equal, equal}
 /// push and discarded at `flush` per the SSE spec (a truncated stream is
 /// then caught by the terminal check, never by guessed content).
 #derive(Debug)
-pub struct SseDecoder {
-  priv buf : StringBuilder
-  priv mut data_lines : Array[String]
-  priv mut event_name : String?
+struct SseDecoder {
+  buf : StringBuilder
+  mut data_lines : Array[String]
+  mut event_name : String?
 }
 
 ///|

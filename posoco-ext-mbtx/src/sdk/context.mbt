@@ -13,11 +13,11 @@ pub(open) trait LogSink {
 }
 
 ///|
-pub struct Context {
-  priv tools : &ToolClient
-  priv allowed : Array[String]
-  priv logs : &LogSink?
-  priv mut closed : Bool
+struct Context {
+  tools : &ToolClient
+  allowed : Array[String]
+  logs : &LogSink?
+  mut closed : Bool
 }
 
 ///|

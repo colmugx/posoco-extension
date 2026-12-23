@@ -45,8 +45,8 @@ priv enum HttpOutcome {
 /// Default transport over `moonbitlang/core/async/http`, applying the
 /// configured connect timeout per request. Holds no state and no
 /// credentials: headers arrive with each call.
-pub struct HttpMagpieTransport {
-  priv timeout_ms : Int32
+struct HttpMagpieTransport {
+  timeout_ms : Int32
 }
 
 ///|

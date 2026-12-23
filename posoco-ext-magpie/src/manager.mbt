@@ -45,17 +45,17 @@ pub extend MagpieRefreshOutcome with @moonbitlang/core/debug.Debug::{to_repr}
 /// catalog swap — completes as a unit. The synchronous trait methods
 /// (`list_models`, `select_model`, …) contain no yield points and are atomic
 /// under the cooperative async runtime.
-pub struct MagpieManager {
-  priv config : MagpieConfig
-  priv transport : &MagpieTransport
-  priv gate : @async.Mutex
-  priv mut catalog : Array[MagpieCatalogEntry]
-  priv mut status : MagpieConnectionStatus
+struct MagpieManager {
+  config : MagpieConfig
+  transport : &MagpieTransport
+  gate : @async.Mutex
+  mut catalog : Array[MagpieCatalogEntry]
+  mut status : MagpieConnectionStatus
   /// Active model id; `""` = nothing selected or persisted yet.
-  priv mut selected_model : String
+  mut selected_model : String
   /// Explicit effort applied on top of the model's own default.
-  priv mut selected_effort : String?
-  priv mut last_report : MagpieRefreshOutcome?
+  mut selected_effort : String?
+  mut last_report : MagpieRefreshOutcome?
 }
 
 ///|

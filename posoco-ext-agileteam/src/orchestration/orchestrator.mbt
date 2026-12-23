@@ -10,13 +10,13 @@ priv struct OrchestratorControlScope {
 }
 
 ///|
-pub struct BoardOrchestrator {
-  priv owner : @execution.BoardExecutionOwner
-  priv policy : ExecutionPolicy
-  priv resolver : &BoardExecutionInputResolver
-  priv mut busy : Bool
-  priv mut closed : Bool
-  priv mut control_scope : OrchestratorControlScope?
+struct BoardOrchestrator {
+  owner : @execution.BoardExecutionOwner
+  policy : ExecutionPolicy
+  resolver : &BoardExecutionInputResolver
+  mut busy : Bool
+  mut closed : Bool
+  mut control_scope : OrchestratorControlScope?
 }
 
 ///|

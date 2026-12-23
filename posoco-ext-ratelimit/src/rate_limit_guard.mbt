@@ -4,16 +4,16 @@
 /// All recovery business state belongs to the Fuwaroid runtime. The guard
 /// only translates Posoco hook/observer/lifecycle events into runtime
 /// commands and owns startup wiring.
-pub struct RateLimitGuard {
-  priv mut agent : @posoco.Agent?
-  priv mut runtime : RateLimitRuntime?
-  priv resume_note : String
-  priv policy : RecoveryPolicy
-  priv now_ms : () -> Int64
-  priv sleep_ms : async (Int32) -> Unit
-  priv trace : (String) -> Unit
-  priv status_sink : RecoveryStatusSink
-  priv shutdown_timeout_ms : Int32
+struct RateLimitGuard {
+  mut agent : @posoco.Agent?
+  mut runtime : RateLimitRuntime?
+  resume_note : String
+  policy : RecoveryPolicy
+  now_ms : () -> Int64
+  sleep_ms : async (Int32) -> Unit
+  trace : (String) -> Unit
+  status_sink : RecoveryStatusSink
+  shutdown_timeout_ms : Int32
 }
 
 ///|

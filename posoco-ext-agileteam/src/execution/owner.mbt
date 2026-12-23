@@ -17,9 +17,9 @@ priv struct ExecutionSlot {
 }
 
 ///|
-pub struct BoardExecutionHandle {
-  priv execution_id_ : String
-  priv task : @async.Task[BoardExecutionBinding]
+struct BoardExecutionHandle {
+  execution_id_ : String
+  task : @async.Task[BoardExecutionBinding]
 }
 
 ///|
@@ -45,17 +45,17 @@ pub async fn BoardExecutionHandle::wait(
 /// journal section — reservation, scoped model gate + BoardStart + Running,
 /// Finished + BoardFinish + Settled — serializes on one shared owner mutex.
 /// The host must shut this down before shutting down the backend.
-pub struct BoardExecutionOwner {
-  priv backend : @backend.BoardBackend
-  priv store : &BoardExecutionStore
-  priv mutex : @async.Mutex
-  priv mut group : @async.TaskGroup?
-  priv mut records_ : Array[BoardExecutionBinding]
-  priv mut loaded : Bool
-  priv mut closed : Bool
-  priv mut busy : Bool
-  priv mut poisoned : Bool
-  priv slots : Array[ExecutionSlot]
+struct BoardExecutionOwner {
+  backend : @backend.BoardBackend
+  store : &BoardExecutionStore
+  mutex : @async.Mutex
+  mut group : @async.TaskGroup?
+  mut records_ : Array[BoardExecutionBinding]
+  mut loaded : Bool
+  mut closed : Bool
+  mut busy : Bool
+  mut poisoned : Bool
+  slots : Array[ExecutionSlot]
 }
 
 ///|

@@ -113,26 +113,26 @@ pub extend BoardCoordinatorStatus with @debug.Debug::{to_repr}
 let coordinator_ask_timeout_ms : Int32 = 5000
 
 ///|
-pub struct BoardCoordinator {
-  priv mut actor : @fuwaroid.Fuwaroid[BoardMsg, BoardQuery, BoardReply]?
-  priv mut supervisor : @fuwaroid.Supervisor[Unit]?
-  priv mut stopped : Bool
-  priv mut draining : Bool
-  priv mut generation : Int64
-  priv mut waiter_seq : Int64
-  priv shutdown_gate : @async.Mutex
+struct BoardCoordinator {
+  mut actor : @fuwaroid.Fuwaroid[BoardMsg, BoardQuery, BoardReply]?
+  mut supervisor : @fuwaroid.Supervisor[Unit]?
+  mut stopped : Bool
+  mut draining : Bool
+  mut generation : Int64
+  mut waiter_seq : Int64
+  shutdown_gate : @async.Mutex
   /// Status mirror. Written by the actor loop (the single writer of the
   /// phase), and by attach/shutdown outside the loop's lifetime.
-  priv mut phase_status : BoardCoordinatorStatus
-  priv store : &@store.BoardStore
-  priv now_ms : () -> Int64
+  mut phase_status : BoardCoordinatorStatus
+  store : &@store.BoardStore
+  now_ms : () -> Int64
   /// Synchronous commit observer; runs on the loop after the committed
   /// state was assigned and before the committing caller is answered.
-  priv on_commit : (@domain.BoardStateSnapshot, Array[@domain.BoardEvent]) -> Unit
+  on_commit : (@domain.BoardStateSnapshot, Array[@domain.BoardEvent]) -> Unit
   /// Live committed event-stream cursor. Called synchronously by the
   /// `StreamSnapshot` handler on the loop, so the answered boundary is the
   /// actual caller-owned sequence position (hub head) at query time.
-  priv stream_cursor : () -> Int64
+  stream_cursor : () -> Int64
 }
 
 ///|

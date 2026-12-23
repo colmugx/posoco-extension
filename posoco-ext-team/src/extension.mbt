@@ -1,9 +1,9 @@
 ///|
-pub struct TeamExtension {
-  priv service : TeamService
-  priv mut ui_resources : @posoco.UiResources?
-  priv mut sub_id : Int32?
-  priv proposal_refs : Map[String, @posoco.UiResourceRef]
+struct TeamExtension {
+  service : TeamService
+  mut ui_resources : @posoco.UiResources?
+  mut sub_id : Int32?
+  proposal_refs : Map[String, @posoco.UiResourceRef]
 }
 
 ///|

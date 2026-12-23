@@ -83,17 +83,17 @@ priv struct ArmedWaiter {
 /// side: answer tool, injection, race) and the child composer (the channel
 /// view). `answer_timeout_ms` bounds each question's wait; `0` disables the
 /// deadline (waits still end on cancel or shutdown).
-pub struct QuestionBroker {
-  priv answer_timeout_ms : Int64
-  priv mut counter : Int32
+struct QuestionBroker {
+  answer_timeout_ms : Int64
+  mut counter : Int32
   /// Separate from `counter`: a question id stays what the receipt advertised
   /// even though arming a race mints its own identity.
-  priv mut arm_counter : Int32
-  priv pending : Map[String, PendingQuestion]
-  priv mut armed : Map[String, ArmedWaiter]
-  priv mut queued : Array[QuestionInfo]
-  priv queued_hooks : Array[(QuestionInfo) -> Unit]
-  priv closed_hooks : Array[(String, String) -> Unit]
+  mut arm_counter : Int32
+  pending : Map[String, PendingQuestion]
+  mut armed : Map[String, ArmedWaiter]
+  mut queued : Array[QuestionInfo]
+  queued_hooks : Array[(QuestionInfo) -> Unit]
+  closed_hooks : Array[(String, String) -> Unit]
 }
 
 ///|
@@ -115,8 +115,8 @@ pub fn QuestionBroker::QuestionBroker(
 ///|
 /// Child-side view of the broker. One channel serves every child of the
 /// parent agent; the adapter binds the per-child identity at each call.
-pub struct ParentQuestionChannel {
-  priv broker : QuestionBroker
+struct ParentQuestionChannel {
+  broker : QuestionBroker
 }
 
 ///|

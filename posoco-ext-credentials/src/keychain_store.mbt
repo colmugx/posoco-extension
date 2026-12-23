@@ -30,9 +30,9 @@ impl KeychainBackend for SystemKeychain with fn delete(_self, service, account) 
 
 ///|
 /// Stores one tagged credential per provider in the user's default macOS Keychain.
-pub struct KeychainProviderCredentialStore {
-  priv service : String
-  priv backend : &KeychainBackend
+struct KeychainProviderCredentialStore {
+  service : String
+  backend : &KeychainBackend
 }
 
 ///|

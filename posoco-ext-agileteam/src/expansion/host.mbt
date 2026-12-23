@@ -1,20 +1,20 @@
 ///|
 /// One bounded proposal per host. No runtime, task execution or stage mutation.
 /// Synchronous busy admission spans every await and approver callback.
-pub struct ExpansionHost {
-  priv backend_ : @backend.BoardBackend
-  priv policy_ : ExpansionPolicy
-  priv allocator_ : &ExpansionIdAllocator
-  priv now_ms_ : () -> Int64
-  priv mut busy_ : Bool
-  priv mut phase_ : ExpansionPhase
-  priv mut authorization_ : ExpansionAuthorization?
-  priv mut draft_ : DraftExpansion?
-  priv mut preview_ : ExpansionApprovalPreview?
-  priv mut approval_ : ExpansionApproval?
-  priv mapping_ : Array[(String, @domain.BoardTaskId)]
-  priv mut candidates_ : Array[@domain.GraphTask]
-  priv mut expected_digest_ : String?
+struct ExpansionHost {
+  backend_ : @backend.BoardBackend
+  policy_ : ExpansionPolicy
+  allocator_ : &ExpansionIdAllocator
+  now_ms_ : () -> Int64
+  mut busy_ : Bool
+  mut phase_ : ExpansionPhase
+  mut authorization_ : ExpansionAuthorization?
+  mut draft_ : DraftExpansion?
+  mut preview_ : ExpansionApprovalPreview?
+  mut approval_ : ExpansionApproval?
+  mapping_ : Array[(String, @domain.BoardTaskId)]
+  mut candidates_ : Array[@domain.GraphTask]
+  mut expected_digest_ : String?
 }
 
 ///|

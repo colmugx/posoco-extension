@@ -2,35 +2,35 @@
 /// Complete, opt-in Board workflow capability. Clients provide a private
 /// directory, one host scope and an Agent capability factory, not runtime
 /// internals. This instance is the sole durable writer for its namespace.
-pub struct BoardWorkflows {
-  priv directory : String
-  priv group : @async.TaskGroup
-  priv agents : &WorkflowAgentFactory
-  priv policy : BoardWorkflowPolicy
-  priv clock : () -> Int64
-  priv authorize : () -> Bool
-  priv board : @backend.BoardBackend
-  priv journal : @journal.FileBoardExecutionStore
-  priv channels : Array[@execution.BoardExecutionResultChannel]
-  priv live : Ref[Bool]
-  priv workflow : Ref[String]
-  priv planning_attempt : Ref[String?]
-  priv inputs : WorkflowInputs
-  priv mut ui : &@posoco.UiPort?
-  priv mut owner : @execution.BoardExecutionOwner?
-  priv mut controller : @dynamic.DynamicWorkflowController?
-  priv mut preview_ : @expansion.ExpansionApprovalPreview?
-  priv mut initialized : Bool
-  priv mut closed : Bool
-  priv mut busy : Bool
-  priv mut operation : @async.Task[Unit]?
-  priv mut stopped : Bool
-  priv mut paused : Bool
-  priv mut unresolved : Bool
-  priv mut uncertain : Bool
-  priv mut deadline : Int64?
-  priv mut counter : Int32
-  priv mut control_issued : Bool
+struct BoardWorkflows {
+  directory : String
+  group : @async.TaskGroup
+  agents : &WorkflowAgentFactory
+  policy : BoardWorkflowPolicy
+  clock : () -> Int64
+  authorize : () -> Bool
+  board : @backend.BoardBackend
+  journal : @journal.FileBoardExecutionStore
+  channels : Array[@execution.BoardExecutionResultChannel]
+  live : Ref[Bool]
+  workflow : Ref[String]
+  planning_attempt : Ref[String?]
+  inputs : WorkflowInputs
+  mut ui : &@posoco.UiPort?
+  mut owner : @execution.BoardExecutionOwner?
+  mut controller : @dynamic.DynamicWorkflowController?
+  mut preview_ : @expansion.ExpansionApprovalPreview?
+  mut initialized : Bool
+  mut closed : Bool
+  mut busy : Bool
+  mut operation : @async.Task[Unit]?
+  mut stopped : Bool
+  mut paused : Bool
+  mut unresolved : Bool
+  mut uncertain : Bool
+  mut deadline : Int64?
+  mut counter : Int32
+  mut control_issued : Bool
 }
 
 ///|

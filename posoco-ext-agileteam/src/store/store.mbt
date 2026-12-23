@@ -98,9 +98,9 @@ fn copy_journal(journal : Array[JournalRecord]) -> Array[JournalRecord] {
 }
 
 ///|
-pub struct MemoryBoardStore {
-  priv mut snapshot : @domain.BoardStateSnapshot
-  priv journal : Array[JournalRecord]
+struct MemoryBoardStore {
+  mut snapshot : @domain.BoardStateSnapshot
+  journal : Array[JournalRecord]
 }
 
 ///|

@@ -20,13 +20,13 @@ priv enum Phase {
 }
 
 ///|
-pub struct HostSession {
-  priv mut phase : Phase
-  priv pending : Map[Int32, Unit]
-  priv seen : Map[Int32, Unit]
-  priv max_pending : Int32
-  priv max_calls : Int32
-  priv mut result : Outcome?
+struct HostSession {
+  mut phase : Phase
+  pending : Map[Int32, Unit]
+  seen : Map[Int32, Unit]
+  max_pending : Int32
+  max_calls : Int32
+  mut result : Outcome?
 }
 
 ///|

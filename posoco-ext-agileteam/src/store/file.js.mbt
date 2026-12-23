@@ -1,9 +1,9 @@
 ///|
 /// Node-compatible adapter. Schema and audit validation stay in shared MoonBit
 /// codecs; only filesystem visibility/sync operations cross the JS boundary.
-pub struct FileBoardStore {
-  priv directory : String
-  priv fail_at : StoreFailureStage?
+struct FileBoardStore {
+  directory : String
+  fail_at : StoreFailureStage?
 }
 
 ///|

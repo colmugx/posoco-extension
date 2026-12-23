@@ -12,10 +12,10 @@
 /// tools refuse stale targets. Destructive calls (`delete` with `permanent`,
 /// `create` with `overwrite`, `patch_note` replace/delete) additionally ask
 /// the composed UI for consent via `before_tool`.
-pub struct ObsidianTools {
-  priv config : ObsidianConfig
-  priv freshness : @devkit.FreshnessGuard
-  priv mut ui : &@posoco.UiPort?
+struct ObsidianTools {
+  config : ObsidianConfig
+  freshness : @devkit.FreshnessGuard
+  mut ui : &@posoco.UiPort?
 }
 
 ///|

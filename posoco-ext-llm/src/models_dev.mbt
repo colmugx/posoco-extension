@@ -57,17 +57,17 @@ impl ModelMetadataTransport for HttpModelMetadataTransport with fn fetch(
 }
 
 ///|
-pub struct ModelMetadata {
-  priv entries : Map[String, Map[String, Int32]]
-  priv fetched_at : Map[String, Int64]
-  priv warned_fallbacks : Map[String, Bool]
-  priv warned_diagnostics : Map[String, Bool]
-  priv gate : @async.Mutex
-  priv transport : &ModelMetadataTransport
-  priv store : &ModelMetadataStore?
-  priv mut loaded : Bool
-  priv mut failed_at : Int64?
-  priv warn : async (String) -> Unit noraise
+struct ModelMetadata {
+  entries : Map[String, Map[String, Int32]]
+  fetched_at : Map[String, Int64]
+  warned_fallbacks : Map[String, Bool]
+  warned_diagnostics : Map[String, Bool]
+  gate : @async.Mutex
+  transport : &ModelMetadataTransport
+  store : &ModelMetadataStore?
+  mut loaded : Bool
+  mut failed_at : Int64?
+  warn : async (String) -> Unit noraise
 }
 
 ///|

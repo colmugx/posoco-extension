@@ -88,8 +88,8 @@ pub(open) trait ExpansionIdAllocator {
 ///|
 /// Deterministic proposal-scoped allocator. The name is retained for source
 /// compatibility; numbering alone is not sufficient across host restarts.
-pub struct NumberedExpansionAllocator {
-  priv prefix_ : String
+struct NumberedExpansionAllocator {
+  prefix_ : String
 }
 
 ///|

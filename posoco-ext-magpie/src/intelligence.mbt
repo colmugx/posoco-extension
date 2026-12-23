@@ -30,10 +30,10 @@ pub extend MagpieRouteQuery with @moonbitlang/core/debug.Debug::{to_repr}
 ///|
 /// Read-only, typed access to Magpie's gateway intelligence. Share the
 /// manager's configuration and transport; keep no global state.
-pub struct MagpieGatewayIntelligence {
-  priv config : MagpieConfig
-  priv transport : &MagpieTransport
-  priv availability : Map[String, MagpieServiceAvailability]
+struct MagpieGatewayIntelligence {
+  config : MagpieConfig
+  transport : &MagpieTransport
+  availability : Map[String, MagpieServiceAvailability]
 }
 
 ///|

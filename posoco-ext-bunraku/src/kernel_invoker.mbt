@@ -11,8 +11,8 @@
 /// kernel from run_code's manifest `tool_call_owners` — non-Disabled
 /// definitions owned by an allowed owner — so the declared face and the
 /// invocable face are the same fact, not two lists to keep in sync.
-pub struct KernelScopedInvoker {
-  priv ctx : @posoco.ToolCallContext
+struct KernelScopedInvoker {
+  ctx : @posoco.ToolCallContext
 }
 
 ///|

@@ -1,16 +1,16 @@
 ///|
 /// Trusted, single-use authority. Both scopes are independently frozen.
 /// Reusing this same capability in another host cannot replenish its budget.
-pub struct ExpansionAuthorization {
-  priv authorization_id_ : String
-  priv workflow_ : String
-  priv parent_ : String
-  priv workflow_scope_ : Array[String]
-  priv dependencies_ : Array[String]
-  priv deadline_ms_ : Int64
-  priv max_tasks_ : Int32
-  priv max_edges_ : Int32
-  priv mut used_ : Bool
+struct ExpansionAuthorization {
+  authorization_id_ : String
+  workflow_ : String
+  parent_ : String
+  workflow_scope_ : Array[String]
+  dependencies_ : Array[String]
+  deadline_ms_ : Int64
+  max_tasks_ : Int32
+  max_edges_ : Int32
+  mut used_ : Bool
 }
 
 ///|

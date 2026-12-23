@@ -13,9 +13,9 @@
 /// kernel fact computed per operation capture — the guest sees exactly what
 /// `ToolCallContext::tools()` allows — and run_code's fixed binding comes
 /// from its manifest registration.
-pub struct BunrakuRuntime {
-  priv fallback : &@runtime.Runtime
-  priv presentation : BunrakuExtension
+struct BunrakuRuntime {
+  fallback : &@runtime.Runtime
+  presentation : BunrakuExtension
 }
 
 ///|

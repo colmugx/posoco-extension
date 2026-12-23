@@ -59,16 +59,16 @@ pub extend Launcher with Debug::{to_repr}
 pub extend Launcher with Eq::{equal, not_equal}
 
 ///|
-pub struct Runtime {
-  priv launcher : Launcher
-  priv moon : String
-  priv moonx : String
-  priv moonrun : String
-  priv toolchain : ToolchainManager
-  priv build_cache : String?
-  priv build_lock : @async.Mutex
-  priv active : Map[String, () -> Unit]
-  priv mut closed : Bool
+struct Runtime {
+  launcher : Launcher
+  moon : String
+  moonx : String
+  moonrun : String
+  toolchain : ToolchainManager
+  build_cache : String?
+  build_lock : @async.Mutex
+  active : Map[String, () -> Unit]
+  mut closed : Bool
 }
 
 ///|

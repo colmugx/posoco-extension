@@ -68,13 +68,13 @@ impl @posoco.PipelineHook for StableLazyToolsHook with fn before_model(
 
 ///|
 /// The deferral gateway. Opaque: compose via `LazyTools::new`.
-pub struct LazyTools {
-  priv groups : Array[DeferredGroup]
-  priv owners : Array[String]
-  priv deferred : Map[String, Bool]
-  priv stable_hook : StableLazyToolsHook
+struct LazyTools {
+  groups : Array[DeferredGroup]
+  owners : Array[String]
+  deferred : Map[String, Bool]
+  stable_hook : StableLazyToolsHook
   /// Optional semantic judgement capability used only after lexical discovery misses.
-  priv mut decision : &@posoco.DecisionPort?
+  mut decision : &@posoco.DecisionPort?
 }
 
 ///|

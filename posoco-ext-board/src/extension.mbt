@@ -6,10 +6,10 @@
 ///   `board_transition`, `board_delete`);
 /// - `SystemPromptContributor` (teaches agents and orchestrators how to read
 ///   and schedule board tasks).
-pub struct BoardExtension {
-  priv service : BoardService
-  priv mut ui_resources : @posoco.UiResources?
-  priv mut sub_id : Int32?
+struct BoardExtension {
+  service : BoardService
+  mut ui_resources : @posoco.UiResources?
+  mut sub_id : Int32?
 }
 
 ///|

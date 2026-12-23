@@ -1,39 +1,39 @@
 ///|
 /// Trusted-headless composition. The host dedicates this exact owner/backend
 /// and its journal to the controller; no competing direct admissions are allowed.
-pub struct DynamicWorkflowController {
-  priv backend : @backend.BoardBackend
-  priv owner : @execution.BoardExecutionOwner
-  priv orchestrator : @orchestration.BoardOrchestrator
-  priv runner : @parallel.ParallelWorkflowRunner
-  priv group : @async.TaskGroup
-  priv spec : DynamicWorkflowSpec
-  priv policy : @expansion.ExpansionPolicy
-  priv now_ms : () -> Int64
-  priv mut started : Bool
-  priv mut starting : Bool
-  priv mut closed : Bool
-  priv mut cancel_requested : Bool
-  priv mut host_paused : Bool
-  priv mut busy : Bool
-  priv mut operation : @async.Task[Unit]?
-  priv mut unresolved : Bool
-  priv mut op : @expansion.ExpansionHost?
-  priv mut uncertain : @expansion.ExpansionHost?
-  priv mut planning_active : Bool
-  priv mut expansions_attempted : Int32
-  priv mut reservations : Int32
-  priv mut expansions_committed : Int32
-  priv mut generated_tasks_committed : Int32
-  priv mut scope_authorizations : Int32
-  priv authorized : Map[String, Array[String]]
-  priv used_authorities : Set[String]
-  priv mut last_expansion_phase : @expansion.ExpansionPhase?
-  priv mut pending_id : String?
-  priv mut last_id : String?
-  priv mut revision : Int64?
-  priv mut blocked : Array[@orchestration.BlockedExecution]
-  priv partials : Array[PreparationRecord]
+struct DynamicWorkflowController {
+  backend : @backend.BoardBackend
+  owner : @execution.BoardExecutionOwner
+  orchestrator : @orchestration.BoardOrchestrator
+  runner : @parallel.ParallelWorkflowRunner
+  group : @async.TaskGroup
+  spec : DynamicWorkflowSpec
+  policy : @expansion.ExpansionPolicy
+  now_ms : () -> Int64
+  mut started : Bool
+  mut starting : Bool
+  mut closed : Bool
+  mut cancel_requested : Bool
+  mut host_paused : Bool
+  mut busy : Bool
+  mut operation : @async.Task[Unit]?
+  mut unresolved : Bool
+  mut op : @expansion.ExpansionHost?
+  mut uncertain : @expansion.ExpansionHost?
+  mut planning_active : Bool
+  mut expansions_attempted : Int32
+  mut reservations : Int32
+  mut expansions_committed : Int32
+  mut generated_tasks_committed : Int32
+  mut scope_authorizations : Int32
+  authorized : Map[String, Array[String]]
+  used_authorities : Set[String]
+  mut last_expansion_phase : @expansion.ExpansionPhase?
+  mut pending_id : String?
+  mut last_id : String?
+  mut revision : Int64?
+  mut blocked : Array[@orchestration.BlockedExecution]
+  partials : Array[PreparationRecord]
 }
 
 ///|

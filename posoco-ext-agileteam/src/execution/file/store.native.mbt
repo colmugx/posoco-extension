@@ -3,11 +3,11 @@
 /// sentinel prevents concurrent writers; a stale lock is NEVER auto-removed.
 /// After a crash an operator must first prove the old owner is dead. This is
 /// conservative duplicate prevention, not a cross-system exactly-once protocol.
-pub struct FileBoardExecutionStore {
-  priv directory : String
-  priv fail_at : JournalFailure?
-  priv mut locked : Bool
-  priv mut failed : Bool
+struct FileBoardExecutionStore {
+  directory : String
+  fail_at : JournalFailure?
+  mut locked : Bool
+  mut failed : Bool
 }
 
 ///|

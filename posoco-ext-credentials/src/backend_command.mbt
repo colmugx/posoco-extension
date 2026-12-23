@@ -7,12 +7,12 @@ let credentials_extension_id : String = "posoco_ext_credentials"
 ///|
 /// Opt-in command contribution for an interactive host. This object only
 /// manages the configured choice; it never accesses a credential store.
-pub struct CredentialBackendCommand {
-  priv ui : &@posoco.UiPort
-  priv load : async () -> CredentialBackend
-  priv save : async (CredentialBackend) -> Unit
-  priv keychain_available : () -> Bool
-  priv mut in_progress : Bool
+struct CredentialBackendCommand {
+  ui : &@posoco.UiPort
+  load : async () -> CredentialBackend
+  save : async (CredentialBackend) -> Unit
+  keychain_available : () -> Bool
+  mut in_progress : Bool
 }
 
 ///|

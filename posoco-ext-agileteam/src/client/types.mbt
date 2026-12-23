@@ -344,12 +344,12 @@ pub extend ApplyOutcome with Eq::{equal, not_equal}
 /// Private mutable state; use the detached accessors and `copy` for
 /// clone-on-update rendering, never shared collections.
 #derive(Eq)
-pub struct BoardReplica {
-  priv mut task_records : Array[ClientBoardTask]
-  priv mut attempt_records : Array[ClientAttempt]
-  priv mut board_revision : Int64
-  priv mut sequence : Int64
-  priv mut baseline : Bool
+struct BoardReplica {
+  mut task_records : Array[ClientBoardTask]
+  mut attempt_records : Array[ClientAttempt]
+  mut board_revision : Int64
+  mut sequence : Int64
+  mut baseline : Bool
 }
 
 ///|

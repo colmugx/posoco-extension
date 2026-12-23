@@ -7,8 +7,8 @@ pub(open) trait BoardStore {
 }
 
 ///|
-pub struct MemoryBoardStore {
-  priv mut snapshot : BoardSnapshot
+struct MemoryBoardStore {
+  mut snapshot : BoardSnapshot
 }
 
 ///|
@@ -153,13 +153,13 @@ pub fn UpdateTaskInput::new(
 ///|
 /// Shared, authoritative board service that multiple `BoardExtension` handles
 /// (across sessions/agents) and desktop hosts observe and mutate together.
-pub struct BoardService {
-  priv store : &BoardStore
-  priv now_ms : () -> Int64
-  priv mut state : BoardSnapshot
-  priv mut next_seq : Int64
-  priv listeners : Array[(Int32, (BoardSnapshot) -> Unit)]
-  priv mut next_listener_id : Int32
+struct BoardService {
+  store : &BoardStore
+  now_ms : () -> Int64
+  mut state : BoardSnapshot
+  mut next_seq : Int64
+  listeners : Array[(Int32, (BoardSnapshot) -> Unit)]
+  mut next_listener_id : Int32
 }
 
 ///|

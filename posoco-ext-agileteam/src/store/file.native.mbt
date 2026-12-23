@@ -2,9 +2,9 @@
 /// Native single-writer POSIX snapshot store. board.json is authoritative;
 /// events.jsonl is audit only, including records ahead of a failed rename.
 /// No cross-process locking, replay, or automatic temp-file promotion.
-pub struct FileBoardStore {
-  priv directory : String
-  priv fail_at : StoreFailureStage?
+struct FileBoardStore {
+  directory : String
+  fail_at : StoreFailureStage?
 }
 
 ///|

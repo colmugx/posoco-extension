@@ -1,10 +1,10 @@
 ///|
 /// Durable headless Board service. Hosts consume detached snapshots and
 /// subscriptions without owning its hub, coordinator or mutation clock.
-pub struct BoardBackend {
-  priv hub : BoardEventHub
-  priv coordinator : @coordinator.BoardCoordinator
-  priv now_ms : () -> Int64
+struct BoardBackend {
+  hub : BoardEventHub
+  coordinator : @coordinator.BoardCoordinator
+  now_ms : () -> Int64
 }
 
 ///|

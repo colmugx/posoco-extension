@@ -1,7 +1,7 @@
 ///|
 /// Ephemeral journal for tests and explicitly ephemeral hosts, not crash-safe.
-pub struct MemoryBoardExecutionStore {
-  priv mut records : Array[BoardExecutionBinding]
+struct MemoryBoardExecutionStore {
+  mut records : Array[BoardExecutionBinding]
 }
 
 ///|

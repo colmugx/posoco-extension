@@ -32,55 +32,55 @@ priv struct ProfileEntry {
 
 ///|
 /// The profiles extension. Opaque: compose via `Profiles::build`.
-pub struct Profiles {
+struct Profiles {
   /// Authorable manifests. Grows when `/profile save` commits a manifest —
   /// immediately visible to lookup/enumeration/activation. The
   /// builtin `all` lives outside this array but every read path unifies
   /// both through `entries()`.
-  priv catalog : Array[ProfileEntry]
+  catalog : Array[ProfileEntry]
   /// The one program-decided builtin preset: members = the deep-deferred
   /// set. Not authorable, activated like any profile.
-  priv builtin_all : ProfileEntry
+  builtin_all : ProfileEntry
   /// The composition-time deep-deferred set chosen by the host. Fixed after
   /// build; injection coverage is defer_set ∩ members to avoid re-injecting
   /// resident prompt sections.
-  priv defer_set : Array[String]
+  defer_set : Array[String]
   /// ext_id → stripped prompt manual (the `deep_defer_extensions` product
   /// the host wires in).
-  priv captured_prompts : Map[String, String]
+  captured_prompts : Map[String, String]
   /// skill_name → skill instruction manual for on-demand profile disclosure.
-  priv skill_prompts : Map[String, String]
+  skill_prompts : Map[String, String]
   /// Dynamic skill manual lookup callback (optional fallback when not in `skill_prompts`).
-  priv skill_resolver : ((String) -> String?)?
+  skill_resolver : ((String) -> String?)?
   /// mcp_server_name → MCP server tool manual/schema for on-demand profile disclosure.
-  priv mcp_prompts : Map[String, String]
+  mcp_prompts : Map[String, String]
   /// Dynamic MCP server manual lookup callback (queries live MCPToolBridge state on activation).
-  priv mcp_resolver : ((String) -> String?)?
+  mcp_resolver : ((String) -> String?)?
   /// tool name → ext id — the host's composition-time static snapshot
   /// never a usage log.
-  priv attribution : Map[String, String]
+  attribution : Map[String, String]
   /// Load-time warnings for manifests referencing uncomposed extensions.
-  priv dangling_warnings : Array[String]
+  dangling_warnings : Array[String]
   /// Owner-bound publication capability for the activation notice. Wired by
   /// the host at composition (or by a test) as `system.publisher(owner~)`;
   /// `None` means "no event channel", which makes publication a silent
   /// no-op rather than an error.
-  priv events : @posoco.Events?
-  priv store : &ProfileStore?
+  events : @posoco.Events?
+  store : &ProfileStore?
   /// Host-owned submission through an ordinary Agent turn, never direct store mutation.
-  priv activation_sink : &ProfileActivationSink?
-  priv summarizer : ((Array[(String, Int32)]) -> (String, String))?
+  activation_sink : &ProfileActivationSink?
+  summarizer : ((Array[(String, Int32)]) -> (String, String))?
   /// Composed UiPort, wired once at `on_compose`. Composition wiring,
   /// not activation state.
-  priv mut ui : &@posoco.UiPort?
+  mut ui : &@posoco.UiPort?
   /// Per-session tool usage counters: session_id → tool name → count. The
   /// input to `/profile save`. Together with `catalog` this is the ONLY
   /// mutable state; there is deliberately no activated-set field.
-  priv usage : Map[String, Map[String, Int32]]
+  usage : Map[String, Map[String, Int32]]
   /// Per-session activated skill names observed via `activate_skill` tool calls.
-  priv skill_usage : Map[String, Array[String]]
+  skill_usage : Map[String, Array[String]]
   /// Per-session MCP server names observed via `<server>__<tool>` executions.
-  priv mcp_usage : Map[String, Array[String]]
+  mcp_usage : Map[String, Array[String]]
 }
 
 ///|

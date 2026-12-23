@@ -25,10 +25,10 @@ pub extend ExecutionCaptureStrategy with @debug.Debug::{to_repr}
 ///|
 /// Opt-in, single-use in-memory output. It is never part of the execution
 /// journal. Consume only after the owner has durably settled that exact run.
-pub struct BoardExecutionResultChannel {
-  priv max_chars : Int32
-  priv mut strategy : ExecutionCaptureStrategy
-  priv mut result : CapturedExecutionResult?
+struct BoardExecutionResultChannel {
+  max_chars : Int32
+  mut strategy : ExecutionCaptureStrategy
+  mut result : CapturedExecutionResult?
 }
 
 ///|

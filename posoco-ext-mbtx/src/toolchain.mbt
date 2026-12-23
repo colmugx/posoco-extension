@@ -30,13 +30,13 @@ pub(all) struct ResolvedToolchain {
 pub const MBTX_TOOLCHAIN_VERSION : String = "0.10.15+943464bfa"
 
 ///|
-pub struct ToolchainManager {
-  priv lock : @async.Mutex
-  priv mut resolved : ResolvedToolchain?
-  priv mut phase : String
-  priv mut reason : String
-  priv home : String
-  priv prefer_system : Bool
+struct ToolchainManager {
+  lock : @async.Mutex
+  mut resolved : ResolvedToolchain?
+  mut phase : String
+  mut reason : String
+  home : String
+  prefer_system : Bool
 }
 
 ///|

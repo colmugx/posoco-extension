@@ -5,19 +5,19 @@
 /// bound but never exceed the absolute ceiling next to it, and the decoder
 /// independently refuses larger inputs so a hostile policy cannot disable
 /// structural safety.
-pub struct ExpansionPolicy {
-  priv max_tasks_ : Int32
-  priv max_edges_ : Int32
-  priv max_deps_per_task_ : Int32
-  priv max_key_chars_ : Int32
-  priv max_title_chars_ : Int32
-  priv max_description_chars_ : Int32
-  priv max_dod_items_ : Int32
-  priv max_dod_item_chars_ : Int32
-  priv max_payload_bytes_ : Int32
-  priv max_depth_ : Int32
-  priv max_workflow_expansions_ : Int32
-  priv max_workflow_tasks_ : Int32
+struct ExpansionPolicy {
+  max_tasks_ : Int32
+  max_edges_ : Int32
+  max_deps_per_task_ : Int32
+  max_key_chars_ : Int32
+  max_title_chars_ : Int32
+  max_description_chars_ : Int32
+  max_dod_items_ : Int32
+  max_dod_item_chars_ : Int32
+  max_payload_bytes_ : Int32
+  max_depth_ : Int32
+  max_workflow_expansions_ : Int32
+  max_workflow_tasks_ : Int32
 }
 
 ///|

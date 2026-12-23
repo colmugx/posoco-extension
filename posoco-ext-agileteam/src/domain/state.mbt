@@ -3,11 +3,11 @@
 /// one per accepted mutation. Only `BoardDomain::propose` in this package
 /// produces successor states; every query returns deep copies, so callers
 /// can never alias or mutate committed state.
-pub struct BoardState {
-  priv mut revision : Int64
-  priv tasks : Map[BoardTaskId, BoardTask]
-  priv attempts : Map[AttemptId, Attempt]
-  priv expansions : Map[ExpansionId, ExpansionRecord]
+struct BoardState {
+  mut revision : Int64
+  tasks : Map[BoardTaskId, BoardTask]
+  attempts : Map[AttemptId, Attempt]
+  expansions : Map[ExpansionId, ExpansionRecord]
 }
 
 ///|

@@ -8,12 +8,12 @@ priv struct RegisteredPeerDelivery {
 /// A per-agent guard. Only a host delivery signal can restrict a turn or
 /// authorize a reply correlation; model messages and transcript history
 /// are never consulted. The guard never grants permission or consent.
-pub struct PeerTurnGuard {
-  priv validate_readonly : async (@posoco.ToolCall) -> Bool
-  priv pending : Map[String, RegisteredPeerDelivery]
-  priv reply_ids : Set[String]
-  priv mut in_turn : Bool
-  priv mut restricted : Bool
+struct PeerTurnGuard {
+  validate_readonly : async (@posoco.ToolCall) -> Bool
+  pending : Map[String, RegisteredPeerDelivery]
+  reply_ids : Set[String]
+  mut in_turn : Bool
+  mut restricted : Bool
 }
 
 ///|

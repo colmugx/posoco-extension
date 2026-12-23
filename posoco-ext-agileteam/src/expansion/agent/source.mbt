@@ -3,14 +3,14 @@
 /// S4A execution owner. The host supplies a dedicated queued Execute Attempt,
 /// ephemeral bounded input and the same private result channel as its adapter.
 /// This source owns no Agent, scheduler, journal or mutation capability.
-pub struct OwnedAgentPlanSource {
-  priv owner : @execution.BoardExecutionOwner
-  priv channel : @execution.BoardExecutionResultChannel
-  priv request : @execution.BoardExecutionRequest
-  priv context : @expansion.DynamicPlanContext
-  priv authorize : (@expansion.DynamicPlanContext) -> Bool
-  priv now_ms : () -> Int64
-  priv mut used : Bool
+struct OwnedAgentPlanSource {
+  owner : @execution.BoardExecutionOwner
+  channel : @execution.BoardExecutionResultChannel
+  request : @execution.BoardExecutionRequest
+  context : @expansion.DynamicPlanContext
+  authorize : (@expansion.DynamicPlanContext) -> Bool
+  now_ms : () -> Int64
+  mut used : Bool
 }
 
 ///|

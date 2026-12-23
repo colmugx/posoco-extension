@@ -67,16 +67,16 @@ fn vocabulary_color(color : String?) -> String? {
 /// UI), and `Extension` (self-reporting manifest) — plus one listener
 /// registration on the session's `@posoco.EventSystem` that consumes the
 /// `@kit_events.StatusChanged` ops.
-pub struct StatusBar {
+struct StatusBar {
   /// The composed UI, delivered at `Lifecycle::on_compose`. `None` until
   /// then — applied changes stay silent instead of rendering nowhere.
-  priv mut ui : &@posoco.UiPort?
-  priv registry : Map[String, SegmentEntry]
-  priv mut counter : Int32
+  mut ui : &@posoco.UiPort?
+  registry : Map[String, SegmentEntry]
+  mut counter : Int32
   /// The bar's single listener registration on the session's event system
   /// (its only handle to detach, released at `on_shutdown`). `None` when the
   /// bar was built with no channel to listen on.
-  priv mut subscription : @posoco.Subscription?
+  mut subscription : @posoco.Subscription?
 }
 
 ///|

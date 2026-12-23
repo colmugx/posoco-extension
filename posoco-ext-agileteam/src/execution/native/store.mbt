@@ -1,8 +1,8 @@
 ///|
 /// Compatibility surface for existing Native hosts; persistence is implemented
 /// once in execution/file, which also provides the Node-compatible adapter.
-pub struct FileBoardExecutionStore {
-  priv inner : @file.FileBoardExecutionStore
+struct FileBoardExecutionStore {
+  inner : @file.FileBoardExecutionStore
 }
 
 ///|

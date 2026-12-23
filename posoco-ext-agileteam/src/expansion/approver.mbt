@@ -72,6 +72,6 @@ pub(open) trait ExpansionApprover {
 
 ///|
 /// Cannot be constructed by a caller, transplanted between hosts or reused.
-pub struct ExpansionApproval {
-  priv preview_ : ExpansionApprovalPreview
+struct ExpansionApproval {
+  preview_ : ExpansionApprovalPreview
 }

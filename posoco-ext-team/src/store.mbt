@@ -5,8 +5,8 @@ pub(open) trait TeamStore {
 }
 
 ///|
-pub struct MemoryTeamStore {
-  priv mut snapshot : TeamSnapshot
+struct MemoryTeamStore {
+  mut snapshot : TeamSnapshot
 }
 
 ///|
@@ -79,15 +79,15 @@ pub fn RecruitMemberInput::new(
 }
 
 ///|
-pub struct TeamService {
-  priv store : &TeamStore
-  priv now_ms : () -> Int64
-  priv mut state : TeamSnapshot
-  priv mut next_seq : Int64
-  priv mut next_proposal_seq : Int64
-  priv proposals : Map[String, RecruitProposal]
-  priv listeners : Array[(Int32, (TeamSnapshot) -> Unit)]
-  priv mut next_listener_id : Int32
+struct TeamService {
+  store : &TeamStore
+  now_ms : () -> Int64
+  mut state : TeamSnapshot
+  mut next_seq : Int64
+  mut next_proposal_seq : Int64
+  proposals : Map[String, RecruitProposal]
+  listeners : Array[(Int32, (TeamSnapshot) -> Unit)]
+  mut next_listener_id : Int32
 }
 
 ///|

@@ -21,17 +21,17 @@ pub fn ptc_bounded_diagnostics(value : String) -> String {
 /// \`scoped_invoker\` is an externally injected, trusted integration point.
 /// A missing bridge is a hard fail-closed state for nested calls, never
 /// permission to invoke wrapped ToolProviders directly.
-pub struct BunrakuExtension {
-  priv runtime : @mbtx.Runtime
-  priv tool_names : Array[String]
-  priv scoped_invoker : &ToolInvoker?
-  priv call_observers : Array[(NestedCallEvent) -> Unit]
-  priv stage_observers : Array[(BunrakuStageEvent) -> Unit]
-  priv max_output_bytes : Int32
-  priv traces : Map[String, Array[@mbtx.ToolCallTrace]]
-  priv mut tasks : @posoco.Tasks?
-  priv task_session : (() -> String)?
-  priv mut next_task_id : Int32
+struct BunrakuExtension {
+  runtime : @mbtx.Runtime
+  tool_names : Array[String]
+  scoped_invoker : &ToolInvoker?
+  call_observers : Array[(NestedCallEvent) -> Unit]
+  stage_observers : Array[(BunrakuStageEvent) -> Unit]
+  max_output_bytes : Int32
+  traces : Map[String, Array[@mbtx.ToolCallTrace]]
+  mut tasks : @posoco.Tasks?
+  task_session : (() -> String)?
+  mut next_task_id : Int32
 }
 
 ///|

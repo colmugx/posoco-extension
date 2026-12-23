@@ -107,11 +107,11 @@ pub extend AsyncAskError with Show::{to_string, output}
 ///|
 /// Owner of every non-blocking ask and every undelivered outcome.
 /// Standalone so both the tool face and the hook tail share one instance.
-pub struct AsyncQuestionRegistry {
-  priv timeout_ms : Int64
-  priv mut counter : Int32
-  priv mut pending : Map[String, Parked]
-  priv mut drains : Array[AsyncOutcome]
+struct AsyncQuestionRegistry {
+  timeout_ms : Int64
+  mut counter : Int32
+  mut pending : Map[String, Parked]
+  mut drains : Array[AsyncOutcome]
 }
 
 ///|

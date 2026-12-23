@@ -1,11 +1,11 @@
 ///|
 /// Node-compatible durable identity journal; the extension owns lock lifetime.
 /// Ambiguous writes poison this instance. Nothing automatically replays them.
-pub struct FileBoardExecutionStore {
-  priv directory : String
-  priv fail_at : JournalFailure?
-  priv mut token : String?
-  priv mut failed : Bool
+struct FileBoardExecutionStore {
+  directory : String
+  fail_at : JournalFailure?
+  mut token : String?
+  mut failed : Bool
 }
 
 ///|

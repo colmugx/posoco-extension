@@ -3,12 +3,12 @@
 /// this adapter constructs and exclusively owns the Agent and always inserts
 /// its own scope observer/model gate first. Never pass shared execution owners
 /// or lifecycle extensions that launch unrelated work into this factory.
-pub struct PosocoBoardExecutionAdapter {
-  priv extensions : () -> Array[&@posoco.Extension]
-  priv config : @posoco.AgentConfig
-  priv available : () -> Bool
-  priv result_channel : BoardExecutionResultChannel?
-  priv mut active : Bool
+struct PosocoBoardExecutionAdapter {
+  extensions : () -> Array[&@posoco.Extension]
+  config : @posoco.AgentConfig
+  available : () -> Bool
+  result_channel : BoardExecutionResultChannel?
+  mut active : Bool
 }
 
 ///|

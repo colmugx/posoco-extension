@@ -109,13 +109,13 @@ pub fn MagpieRuntimeSettings::from_settings(
 /// The activated runtime: manager, model port, and intelligence sharing one
 /// configuration and transport, plus the bounded recent-execution log the
 /// usage command reads from.
-pub struct MagpieRuntime {
-  priv manager : MagpieManager
-  priv port : MagpieModelPort
-  priv intelligence : MagpieGatewayIntelligence
-  priv reports : Ref[Array[MagpieExecutionReport]]
-  priv unconfigured_reason : String?
-  priv mut active : Bool
+struct MagpieRuntime {
+  manager : MagpieManager
+  port : MagpieModelPort
+  intelligence : MagpieGatewayIntelligence
+  reports : Ref[Array[MagpieExecutionReport]]
+  unconfigured_reason : String?
+  mut active : Bool
 }
 
 ///|

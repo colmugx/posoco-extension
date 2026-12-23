@@ -1,22 +1,22 @@
 ///|
 /// A trusted, revocable in-process lease over already authorized work. This
 /// carries no graph/scope authority and never replenishes the runner's budget.
-pub struct BoardWorkflowControl {
-  priv workflows : BoardWorkflows
-  priv workflow_id : String
-  priv scope : Array[String]
-  priv original_scope : Array[String]
-  priv deadline_ms : Int64
-  priv max_runs : Int32
-  priv authorize : () -> Bool
-  priv mut runs : Int32
-  priv mut revoked : Bool
-  priv mut running : Bool
-  priv prepared : Map[String, String]
-  priv versions : Map[String, @domain.BoardTask]
-  priv settled : Map[String, @execution.BoardExecutionBinding]
-  priv consumed : Set[String]
-  priv attempted : Set[String]
+struct BoardWorkflowControl {
+  workflows : BoardWorkflows
+  workflow_id : String
+  scope : Array[String]
+  original_scope : Array[String]
+  deadline_ms : Int64
+  max_runs : Int32
+  authorize : () -> Bool
+  mut runs : Int32
+  mut revoked : Bool
+  mut running : Bool
+  prepared : Map[String, String]
+  versions : Map[String, @domain.BoardTask]
+  settled : Map[String, @execution.BoardExecutionBinding]
+  consumed : Set[String]
+  attempted : Set[String]
 }
 
 ///|
