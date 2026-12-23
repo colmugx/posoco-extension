@@ -312,6 +312,18 @@ test "t07b_llm_stream_tool_argument_error_is_redacted" {
       arguments_delta=Some(secret),
     ),
   )
+  // On a normal finish, malformed arguments are flagged via malformed_tool_call_ids
+  // without leaking the raw payload so the kernel turns them into NotExecuted(MalformedArguments).
+  let completion = responses_stream_completion(provider="OpenAI", acc)
+  assert_eq(completion.tool_calls().length(), 1)
+  assert_true(
+    completion.is_malformed_tool_call(completion.tool_calls()[0].call_id),
+  )
+  assert_false(
+    completion.tool_calls()[0].arguments.stringify().contains(secret),
+  )
+  // On a length-truncated finish, validation still fails with a redacted ResponseParse.
+  acc.push(@posoco.StreamChunk::Finish(reason="length"))
   let result = Ok(validate_stream_tool_calls(provider="OpenAI", acc)) catch {
     e => Err(e)
   }
