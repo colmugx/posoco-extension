@@ -42,6 +42,12 @@ async test "errors never quote bodies, even echoing endpoints" {
   let secret = "sk-magpie-super-secret-value"
   // A hostile gateway echoes the presented credential in an error body.
   let transport = FakeTransport([
+    // The hello probe absorbs one hostile answer; the catalog request must
+    // still redact the second one.
+    Respond(
+      code=500,
+      body="{\"error\":\"Authorization: Bearer \{secret} rejected\"}",
+    ),
     Respond(
       code=500,
       body="{\"error\":\"Authorization: Bearer \{secret} rejected\"}",

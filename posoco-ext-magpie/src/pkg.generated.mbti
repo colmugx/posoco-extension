@@ -163,6 +163,7 @@ pub(all) enum MagpieConnectionStatus {
   InvalidGateway(String)
   EmptyCatalog
   Connected(String?)
+  ConnectedDegraded(String)
 }
 pub fn MagpieConnectionStatus::connected(Self) -> Bool
 pub fn MagpieConnectionStatus::describe(Self) -> String

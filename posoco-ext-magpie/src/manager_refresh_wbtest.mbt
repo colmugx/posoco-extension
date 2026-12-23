@@ -58,7 +58,10 @@ async test "offline gateway leaves the status honest" {
 ///|
 async test "authentication failure is distinguished from other errors" {
   let manager = manager_with(
-    transport=FakeTransport([Respond(code=401, body="{\"error\":\"bad key\"}")]),
+    transport=FakeTransport([
+      Respond(code=200, body=hello_body()),
+      Respond(code=401, body="{\"error\":\"bad key\"}"),
+    ]),
     config=local_config(),
   )
   try manager.refresh() catch {
@@ -228,4 +231,69 @@ async test "a refresh swap reports added, removed and duplicates" {
   inspect(outcome.added, content="1")
   inspect(outcome.removed, content="1")
   debug_inspect(outcome.duplicates, content="[\"b/two\"]")
+}
+
+///|
+async test "a blocked hello is a warning over a working catalog" {
+  // A reverse proxy publishing only `/v1/*` answers `/api/hello` itself with
+  // its own 401 and an HTML sign-in page. Every real call still works, so the
+  // gateway is usable and carries the probe failure as a warning.
+  let transport = FakeTransport([
+    Respond(code=401, body="<!doctype html><title>sign in</title>"),
+    Respond(
+      code=200,
+      body=models_body(model_entry(id="deepseek/deepseek-v4-pro")),
+    ),
+  ])
+  let manager = manager_with(transport~, config=local_config())
+  let outcome = manager.refresh()
+  inspect(outcome.total, content="1")
+  debug_inspect(
+    transport.calls,
+    content="[\"http://127.0.0.1:3425/api/hello\", \"http://127.0.0.1:3425/v1/models\"]",
+  )
+  guard manager.connection_status() is ConnectedDegraded(warning) else {
+    fail("expected ConnectedDegraded")
+  }
+  inspect(warning, content="/api/hello answered HTTP 401")
+  inspect(manager.connection_status().connected(), content="true")
+  inspect(manager.list_models().length(), content="1")
+}
+
+///|
+async test "a hello that is not JSON warns instead of disconnecting" {
+  let transport = FakeTransport([
+    Respond(code=200, body="<html><body>sign in</body></html>"),
+    Respond(
+      code=200,
+      body=models_body(model_entry(id="deepseek/deepseek-v4-pro")),
+    ),
+  ])
+  let manager = manager_with(transport~, config=local_config())
+  refresh_ok(manager)
+  guard manager.connection_status() is ConnectedDegraded(warning) else {
+    fail("expected ConnectedDegraded")
+  }
+  inspect(warning.contains("invalid JSON"), content="true")
+  inspect(manager.connection_status().connected(), content="true")
+}
+
+///|
+async test "a blocked hello still reports a rejected gateway key" {
+  // The credential is judged by the endpoint that the deployment publishes.
+  let transport = FakeTransport([
+    Respond(code=401, body="<!doctype html><title>sign in</title>"),
+    Respond(code=401, body="{\"error\":{\"message\":\"bad gateway key\"}}"),
+  ])
+  let manager = manager_with(transport~, config=local_config())
+  try manager.refresh() catch {
+    MagpieGatewayError::AuthenticationFailed(detail) =>
+      inspect(detail.contains("/v1/models"), content="true")
+    _ => fail("expected AuthenticationFailed")
+  } noraise {
+    _ => fail("expected AuthenticationFailed")
+  }
+  guard manager.connection_status() is AuthFailed(_) else {
+    fail("expected AuthFailed status")
+  }
 }

@@ -22,10 +22,11 @@ struct Ctx {
   report : Ref[Array[String]]
   mut checks : Int32
   mut failures : Int32
+  mut warnings : Int32
   mut skips : Int32
   mut requests : Int32
   mut billable : Int32
-  /// Required-contract failures (hello/models discovery, runtime commands).
+  /// Required-contract failures (/v1/models discovery, runtime commands).
   /// These close the production gate; optional capability gaps do not.
   mut required_failures : Int32
 }
@@ -54,6 +55,17 @@ fn Ctx::fail(self : Ctx, line : String) -> Unit {
   self.checks += 1
   self.failures += 1
   let entry = "- [FAIL] \{line}"
+  self.report.val.push(entry)
+  println(entry)
+}
+
+///|
+/// A degraded observation: recorded and visible, but it neither fails the run
+/// nor closes the production gate.
+fn Ctx::warn(self : Ctx, line : String) -> Unit {
+  self.checks += 1
+  self.warnings += 1
+  let entry = "- [WARN] \{line}"
   self.report.val.push(entry)
   println(entry)
 }
@@ -190,14 +202,20 @@ fn Ctx::observe(
       }
       self.pass("GET \{label} → \{code}; shape: \{shape_text}")
     }
-    Err(shape) => {
-      // /api/hello and /v1/models are the required discovery contract:
-      // any failure there closes the production gate.
-      if label == "/api/hello" || label == "/v1/models" {
-        self.required_failures += 1
+    Err(shape) =>
+      // /v1/models is the required discovery contract: any failure there
+      // closes the production gate. /api/hello only names the gateway
+      // version, and a deployment that publishes `/v1/*` through a reverse
+      // proxy can answer `/api/hello` itself without the gateway being
+      // broken, so its failure is a warning.
+      if label == "/api/hello" {
+        self.warn("GET \{label} → \{shape.describe()}")
+      } else {
+        if label == "/v1/models" {
+          self.required_failures += 1
+        }
+        self.fail("GET \{label} → \{shape.describe()}")
       }
-      self.fail("GET \{label} → \{shape.describe()}")
-    }
   }
 }
 
@@ -385,7 +403,7 @@ fn Ctx::finish_report(
   source~ : String,
 ) -> Unit {
   self.report.val.push(
-    "## Summary: \{self.checks - self.failures - self.skips} passed, \{self.failures} failed, \{self.skips} skipped — \{self.requests} gateway requests (\{self.billable} billable)",
+    "## Summary: \{self.checks - self.failures - self.skips - self.warnings} passed, \{self.warnings} warned, \{self.failures} failed, \{self.skips} skipped — \{self.requests} gateway requests (\{self.billable} billable)",
   )
   if self.required_failures > 0 {
     self.report.val.push("RESULT: FAILED (required contract broken)")
@@ -450,6 +468,7 @@ async fn main {
     report,
     checks: 0,
     failures: 0,
+    warnings: 0,
     skips: 0,
     requests: 0,
     billable: 0,
@@ -497,7 +516,7 @@ async fn main {
   // ---- Authentication (read-only) -------------------------------------
   report.val.push("")
   report.val.push("## Authentication")
-  let bad = probe_get(ctx, path="/api/hello", key="magpie-invalid-live-probe")
+  let bad = probe_get(ctx, path="/v1/models", key="magpie-invalid-live-probe")
   match bad {
     Ok((code, _)) =>
       // Local gateways accept any key; remote restricted keys must refuse.

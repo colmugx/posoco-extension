@@ -171,7 +171,7 @@ pub fn MagpieManager::last_refresh_report(
 }
 
 ///|
-/// One refresh cycle: validate identity (`/api/hello`), decode the catalog
+/// One refresh cycle: probe identity (`/api/hello`), decode the catalog
 /// (`/v1/models`), then swap atomically. Raises `MagpieGatewayError` on any
 /// failure; the connection status always reflects the outcome.
 #warnings("-fragile_catch_all")
@@ -208,8 +208,7 @@ async fn MagpieManager::refresh_cycle(
   // cycles included, so one gateway failure can never wedge the manager.
   self.gate.acquire()
   defer self.gate.release()
-  let hello_body = self.fetch_validated("/api/hello", token)
-  let identity = parse_hello(hello_body)
+  let identity = self.probe_gateway_identity("/api/hello", token)
   let models_body = self.fetch_validated("/v1/models", token)
   let report = decode_catalog(models_body)
   let previous : Map[String, Bool] = Map::from_array([])
@@ -242,10 +241,46 @@ async fn MagpieManager::refresh_cycle(
   self.status = if report.entries is [] {
     EmptyCatalog
   } else {
-    Connected(identity.version)
+    match identity {
+      Ok(version) => Connected(version)
+      Err(warning) => ConnectedDegraded(warning)
+    }
   }
   self.last_report = Some(outcome)
   outcome
+}
+
+///|
+/// The `/api/hello` identity probe: `Ok` carries the verified gateway version
+/// (`None` when Magpie names none), `Err` the structural reason the probe
+/// could not verify it.
+///
+/// A deployment that publishes only `/v1/*` may have a reverse proxy answer
+/// `/api/hello` itself — with its own 401/403/404, or with an HTML sign-in
+/// page — while every gateway call still works. That is a warning attached to
+/// the connection, not a failure: `/v1/models` decides whether the gateway is
+/// usable. Two outcomes stay hard failures, because neither is the path being
+/// merely unavailable: a transport failure raises `Offline`, and a 2xx body
+/// naming another service raises `WrongIdentity`.
+async fn MagpieManager::probe_gateway_identity(
+  self : MagpieManager,
+  path : String,
+  token : String,
+) -> Result[String?, String] raise MagpieGatewayError {
+  let (code, body) = self.transport.get(
+    gateway_url(self.config, path),
+    gateway_headers_for_config(self.config, token),
+  )
+  if code < 200 || code >= 300 {
+    return Err("\{path} answered HTTP \{code}")
+  }
+  let identity = parse_hello(body) catch {
+    MagpieGatewayError::WrongIdentity(detail) =>
+      raise MagpieGatewayError::WrongIdentity(detail)
+    MagpieGatewayError::InvalidResponse(detail) => return Err(detail)
+    _ => return Err("\{path}: unrecognized identity response")
+  }
+  Ok(identity.version)
 }
 
 ///|

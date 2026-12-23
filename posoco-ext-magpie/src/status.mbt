@@ -11,7 +11,7 @@
 /// Connection status of a `MagpieManager`, distinguishing exactly the states
 /// a host needs to phrase feedback: unconfigured, disabled, unreachable,
 /// rejected credential, not actually Magpie, connected with an empty catalog,
-/// and connected successfully.
+/// connected with a degraded identity probe, and connected successfully.
 #derive(Eq, Debug)
 pub(all) enum MagpieConnectionStatus {
   /// Fresh manager that has neither connected nor failed yet.
@@ -30,6 +30,10 @@ pub(all) enum MagpieConnectionStatus {
   /// Connected successfully with a non-empty catalog. Carries the gateway's
   /// self-reported version from `/api/hello` when it named one.
   Connected(String?)
+  /// Connected and usable, but the identity probe (`/api/hello`) did not
+  /// answer as Magpie. The payload is the probe's structural reason; the
+  /// catalog is verified, so the gateway keeps serving.
+  ConnectedDegraded(String)
 }
 
 ///|
@@ -51,6 +55,7 @@ pub impl Show for MagpieConnectionStatus with fn to_string(
     EmptyCatalog => "EmptyCatalog"
     Connected(Some(v)) => "Connected(\{v})"
     Connected(None) => "Connected(..)"
+    ConnectedDegraded(_) => "ConnectedDegraded(..)"
   }
 }
 
@@ -58,11 +63,11 @@ pub impl Show for MagpieConnectionStatus with fn to_string(
 pub extend MagpieConnectionStatus with Show::{to_string, output}
 
 ///|
-/// `true` only for `Connected` and `EmptyCatalog` — the states where the
-/// catalog was verified against a live Magpie gateway.
+/// `true` for every state where the catalog was verified against a live
+/// Magpie gateway, including a degraded identity probe.
 pub fn MagpieConnectionStatus::connected(self : MagpieConnectionStatus) -> Bool {
   match self {
-    Connected(_) | EmptyCatalog => true
+    Connected(_) | ConnectedDegraded(_) | EmptyCatalog => true
     _ => false
   }
 }
@@ -84,5 +89,6 @@ pub fn MagpieConnectionStatus::describe(
         Some(v) => "connected to magpie \{v}"
         None => "connected to magpie"
       }
+    ConnectedDegraded(reason) => "connected with a warning: \{reason}"
   }
 }
