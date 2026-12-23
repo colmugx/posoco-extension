@@ -708,8 +708,16 @@ test "serde: lossless canonical tool outcomes" {
         json_path="$.input",
         expected="string",
         actual="number",
+        required=["input"],
       ),
       original_call_id=@posoco.CallId::unchecked("call-5"),
+    ),
+    @posoco.ToolOutcome::NotExecuted(
+      reason=@posoco.NotExecutedReason::MalformedArguments(
+        detail="unexpected EOF at index 1",
+        required=["pattern"],
+      ),
+      original_call_id=@posoco.CallId::unchecked("call-malformed"),
     ),
     @posoco.ToolOutcome::NotExecuted(
       reason=@posoco.NotExecutedReason::SupersededByMessage,
