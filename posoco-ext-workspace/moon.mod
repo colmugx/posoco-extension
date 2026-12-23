@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-workspace"
 version = "0.1.0"
 
 import {
-  "colmugx/posoco@0.28.3",
+  "colmugx/posoco@0.28.4",
 }
 
 readme = "README.mbt.md"
