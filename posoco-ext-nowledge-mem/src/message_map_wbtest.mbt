@@ -171,7 +171,10 @@ test "map_messages: ToolMessage outcomes map to assistant model-visible text" {
   inspect(messages[0].content, content="42 matches")
   inspect(messages[1].content, content="boom: not found")
   inspect(messages[2].content, content="timed out after 1s")
-  inspect(messages[3].content, content="RejectedByHook(use grep instead)")
+  inspect(
+    messages[3].content,
+    content="Tool call was not executed: rejected by policy hook (use grep instead).",
+  )
 }
 
 ///|
