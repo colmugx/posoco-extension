@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-webfetch"
 version = "0.1.0"
 
 import {
-  "colmugx/posoco@0.28.2",
+  "colmugx/posoco@0.28.3",
   "moonbit-community/html@0.2.2",
 }
 
