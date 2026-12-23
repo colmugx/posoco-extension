@@ -3,10 +3,10 @@
 /// - 0 resident system prompt contributors (`prompt_contributors = []`)
 /// - 1 compact deferred tool (`workflow_manage`) for list/create/run/delete
 /// - Zero-token `CommandPort` (`workflow`) + Posoco `UiResources` / `UiAction`
-pub struct WorkflowExtension {
-  priv service : WorkflowService
-  priv mut ui_resources : @posoco.UiResources?
-  priv mut sub_id : Int32?
+struct WorkflowExtension {
+  service : WorkflowService
+  mut ui_resources : @posoco.UiResources?
+  mut sub_id : Int32?
 }
 
 ///|

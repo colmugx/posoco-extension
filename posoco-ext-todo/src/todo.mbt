@@ -226,12 +226,12 @@ fn structured_state(items : Array[TodoItem], revision : Int32) -> Json {
 /// (todo_write / todo_read), `CommandPort` (/todo), `SystemPromptContributor`
 /// (usage guidance), `Lifecycle` (receives the composed UI), and `Extension`
 /// (self-reporting manifest).
-pub struct TodoList {
+struct TodoList {
   /// The composed UI, delivered at `Lifecycle::on_compose`. Defaults to
   /// NoopUiPort so pre-compose writes and headless hosts are silent no-ops.
-  priv mut ui : &@posoco.UiPort
-  priv mut entries : Array[TodoItem]
-  priv mut rev : Int32
+  mut ui : &@posoco.UiPort
+  mut entries : Array[TodoItem]
+  mut rev : Int32
 }
 
 ///|

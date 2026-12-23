@@ -266,9 +266,7 @@ pub(all) struct GoalVerificationRequest {
 }
 pub fn GoalVerificationRequest::to_repr(Self) -> @debug.Repr
 
-pub struct MemoryGoalStore {
-  // private fields
-}
+type MemoryGoalStore
 pub fn MemoryGoalStore::delete(Self, String) -> Result[Unit, String]
 pub fn MemoryGoalStore::load(Self, String) -> Result[@json.Json?, String]
 pub fn MemoryGoalStore::new() -> Self

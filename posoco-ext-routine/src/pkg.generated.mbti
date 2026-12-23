@@ -38,9 +38,7 @@ pub(all) struct CreateRoutineInput {
 }
 pub fn CreateRoutineInput::new(name~ : String, instruction~ : String, description? : String, enabled? : Bool, trigger? : RoutineTrigger, id? : String, target_member_id? : String, workspace? : String, workflow_id? : String, report_policy? : ReportPolicy, run_via_guide? : Bool) -> Self
 
-pub struct MemoryRoutineStore {
-  // private fields
-}
+type MemoryRoutineStore
 pub fn MemoryRoutineStore::MemoryRoutineStore() -> Self
 pub impl RoutineStore for MemoryRoutineStore
 
@@ -84,9 +82,7 @@ pub fn Routine::not_equal(Self, Self) -> Bool
 pub fn Routine::to_json(Self) -> @json.Json
 pub fn Routine::to_repr(Self) -> @debug.Repr
 
-pub struct RoutineExtension {
-  // private fields
-}
+type RoutineExtension
 pub fn RoutineExtension::RoutineExtension(service? : RoutineService) -> Self
 pub async fn RoutineExtension::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn RoutineExtension::extension_id(Self) -> String
@@ -118,9 +114,7 @@ pub fn RoutineRun::not_equal(Self, Self) -> Bool
 pub fn RoutineRun::to_json(Self) -> @json.Json
 pub fn RoutineRun::to_repr(Self) -> @debug.Repr
 
-pub struct RoutineService {
-  // private fields
-}
+type RoutineService
 pub fn RoutineService::apply_ui_action(Self, String, @json.Json?) -> Result[Unit, String]
 pub fn RoutineService::begin_run(Self, String, String) -> Result[RoutineRun, String]
 pub fn RoutineService::claim_due_routines(Self, Int64) -> Array[Routine]

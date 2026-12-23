@@ -6,8 +6,8 @@ pub(open) trait WorkflowStore {
 }
 
 ///|
-pub struct MemoryWorkflowStore {
-  priv mut snapshot : WorkflowSnapshot
+struct MemoryWorkflowStore {
+  mut snapshot : WorkflowSnapshot
 }
 
 ///|
@@ -32,15 +32,15 @@ pub impl WorkflowStore for MemoryWorkflowStore with fn save(
 }
 
 ///|
-pub struct WorkflowService {
-  priv store : &WorkflowStore
-  priv now_ms : () -> Int64
-  priv mut state : WorkflowSnapshot
-  priv mut next_seq : Int64
-  priv mut run_seq : Int64
-  priv mut next_sub_id : Int32
-  priv subscribers : Map[Int32, (WorkflowSnapshot) -> Unit]
-  priv mut on_run : ((String, String?) -> Unit)?
+struct WorkflowService {
+  store : &WorkflowStore
+  now_ms : () -> Int64
+  mut state : WorkflowSnapshot
+  mut next_seq : Int64
+  mut run_seq : Int64
+  mut next_sub_id : Int32
+  subscribers : Map[Int32, (WorkflowSnapshot) -> Unit]
+  mut on_run : ((String, String?) -> Unit)?
 }
 
 ///|

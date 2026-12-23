@@ -49,10 +49,10 @@ pub fn StreamFrameDelta::to_json(self : StreamFrameDelta) -> Json {
 }
 
 ///|
-pub struct StreamHub {
-  priv cfg : PacerConfig
-  priv streams : Map[String, ActiveStream]
-  priv order : Array[String]
+struct StreamHub {
+  cfg : PacerConfig
+  streams : Map[String, ActiveStream]
+  order : Array[String]
 }
 
 ///|

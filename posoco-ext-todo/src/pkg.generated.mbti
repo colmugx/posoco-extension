@@ -28,9 +28,7 @@ pub fn TodoItem::equal(Self, Self) -> Bool
 pub fn TodoItem::not_equal(Self, Self) -> Bool
 pub fn TodoItem::to_repr(Self) -> @debug.Repr
 
-pub struct TodoList {
-  // private fields
-}
+type TodoList
 pub fn TodoList::TodoList() -> Self
 pub fn TodoList::commands(Self) -> Array[@port.CommandDef]
 pub async fn TodoList::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError

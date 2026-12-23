@@ -769,9 +769,9 @@ pub fn parse_openui_line(line : String) -> OpenUIStmt? {
 
 ///|
 /// Incremental line-oriented parser for an active ```` ```openui ```` block.
-pub struct OpenUIStreamParser {
-  priv mut pending_line : String
-  priv stmts : Array[OpenUIStmt]
+struct OpenUIStreamParser {
+  mut pending_line : String
+  stmts : Array[OpenUIStmt]
 }
 
 ///|

@@ -6,8 +6,8 @@ pub(open) trait RoutineStore {
 }
 
 ///|
-pub struct MemoryRoutineStore {
-  priv mut snapshot : RoutineSnapshot
+struct MemoryRoutineStore {
+  mut snapshot : RoutineSnapshot
 }
 
 ///|
@@ -129,15 +129,15 @@ pub fn UpdateRoutineInput::new(
 }
 
 ///|
-pub struct RoutineService {
-  priv store : &RoutineStore
-  priv now_ms : () -> Int64
-  priv mut state : RoutineSnapshot
-  priv mut next_seq : Int64
-  priv mut run_seq : Int64
-  priv mut next_sub_id : Int32
-  priv subscribers : Map[Int32, (RoutineSnapshot) -> Unit]
-  priv mut on_run_now : ((String) -> Unit)?
+struct RoutineService {
+  store : &RoutineStore
+  now_ms : () -> Int64
+  mut state : RoutineSnapshot
+  mut next_seq : Int64
+  mut run_seq : Int64
+  mut next_sub_id : Int32
+  subscribers : Map[Int32, (RoutineSnapshot) -> Unit]
+  mut on_run_now : ((String) -> Unit)?
 }
 
 ///|

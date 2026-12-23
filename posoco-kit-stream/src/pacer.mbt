@@ -77,23 +77,23 @@ pub(all) struct PacerTickResult {
 }
 
 ///|
-pub struct StreamPacer {
-  priv cfg : PacerConfig
-  priv mut target : String
-  priv mut displayed_len : Int32
-  priv mut streaming : Bool
-  priv mut phase : StreamPhase
-  priv mut last_frame_ms : Int64
-  priv mut last_input_ms : Int64
-  priv mut stream_start_ms : Int64
-  priv mut stream_start_len : Int32
-  priv mut max_gap_ms : Int64
-  priv mut stall_count : Int32
-  priv mut render_stalls : Int32
-  priv mut was_rendering : Bool
-  priv mut char_accum : Double
-  priv mut current_cps : Double
-  priv arrivals : Array[ArrivalSample]
+struct StreamPacer {
+  cfg : PacerConfig
+  mut target : String
+  mut displayed_len : Int32
+  mut streaming : Bool
+  mut phase : StreamPhase
+  mut last_frame_ms : Int64
+  mut last_input_ms : Int64
+  mut stream_start_ms : Int64
+  mut stream_start_len : Int32
+  mut max_gap_ms : Int64
+  mut stall_count : Int32
+  mut render_stalls : Int32
+  mut was_rendering : Bool
+  mut char_accum : Double
+  mut current_cps : Double
+  arrivals : Array[ArrivalSample]
 }
 
 ///|

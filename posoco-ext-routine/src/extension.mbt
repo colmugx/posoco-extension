@@ -2,10 +2,10 @@
 /// Posoco extension exposing `RoutineService` via `UiResources`, Agent tools,
 /// and `SystemPromptContributor` so conversational guides can build and run
 /// scheduled/event automations directly from natural language.
-pub struct RoutineExtension {
-  priv service : RoutineService
-  priv mut ui_resources : @posoco.UiResources?
-  priv mut sub_id : Int32?
+struct RoutineExtension {
+  service : RoutineService
+  mut ui_resources : @posoco.UiResources?
+  mut sub_id : Int32?
 }
 
 ///|

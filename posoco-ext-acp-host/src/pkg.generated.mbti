@@ -75,9 +75,7 @@ pub(all) struct AcpClientCallbacks {
 }
 pub fn AcpClientCallbacks::default() -> Self
 
-pub struct AcpHostRunner {
-  // private fields
-}
+type AcpHostRunner
 pub async fn AcpHostRunner::cancel_session(Self, String) -> Unit noraise
 pub fn AcpHostRunner::get_agent(Self, String) -> AcpAgentConfig?
 pub fn AcpHostRunner::is_busy(Self, String) -> Bool

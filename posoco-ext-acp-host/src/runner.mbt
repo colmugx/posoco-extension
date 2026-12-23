@@ -12,10 +12,10 @@ priv struct ActiveAcpEntry {
 }
 
 ///|
-pub struct AcpHostRunner {
-  priv agents : Map[String, AcpAgentConfig]
-  priv sessions : Map[String, ActiveAcpEntry]
-  priv transport_factory : (async (AcpAgentConfig, String, AcpClientCallbacks) -> Result[
+struct AcpHostRunner {
+  agents : Map[String, AcpAgentConfig]
+  sessions : Map[String, ActiveAcpEntry]
+  transport_factory : (async (AcpAgentConfig, String, AcpClientCallbacks) -> Result[
     AcpClient,
     String,
   ] noraise)?

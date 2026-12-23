@@ -2,13 +2,13 @@
 /// Session-scoped interval runner. It does not create an independent agent
 /// loop: all executions pass through Agent::run_turn and its normal tool,
 /// permission, session and cancellation governance.
-pub struct LoopExtension {
-  priv mut runtime : LoopRuntime?
-  priv mut session_id : String?
-  priv now_ms : () -> Int64
-  priv sleep_ms : async (Int32) -> Unit
-  priv trace : (String) -> Unit
-  priv max_failures : Int32
+struct LoopExtension {
+  mut runtime : LoopRuntime?
+  mut session_id : String?
+  now_ms : () -> Int64
+  sleep_ms : async (Int32) -> Unit
+  trace : (String) -> Unit
+  max_failures : Int32
 }
 
 ///|

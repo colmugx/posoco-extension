@@ -19,9 +19,7 @@ pub fn parse_loop_interval(String) -> Result[Int64, String]
 // Errors
 
 // Types and methods
-pub struct LoopExtension {
-  // private fields
-}
+type LoopExtension
 pub fn LoopExtension::LoopExtension(now_ms? : () -> Int64, sleep_ms? : async (Int32) -> Unit, trace? : (String) -> Unit, max_failures? : Int32) -> Self
 pub fn LoopExtension::commands(Self) -> Array[@port.CommandDef]
 pub fn LoopExtension::extension_id(Self) -> String

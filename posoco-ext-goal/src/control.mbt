@@ -13,8 +13,8 @@ pub(open) trait GoalStore {
 
 ///|
 /// Default in-memory `GoalStore` for standalone hosts and tests.
-pub struct MemoryGoalStore {
-  priv entries : Map[String, Json]
+struct MemoryGoalStore {
+  entries : Map[String, Json]
 }
 
 ///|

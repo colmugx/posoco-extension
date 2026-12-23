@@ -69,14 +69,14 @@ pub fn StreamBlockDelta::to_json(self : StreamBlockDelta) -> Json {
 }
 
 ///|
-pub struct BlockTracker {
-  priv mut next_block_id : Int32
-  priv mut cur_block_id : Int32
-  priv mut cur_kind : StreamBlockKind
-  priv mut cur_has_content : Bool
-  priv mut cur_line_emitted : Bool
-  priv mut line_buf : String
-  priv mut openui_parser : OpenUIStreamParser?
+struct BlockTracker {
+  mut next_block_id : Int32
+  mut cur_block_id : Int32
+  mut cur_kind : StreamBlockKind
+  mut cur_has_content : Bool
+  mut cur_line_emitted : Bool
+  mut line_buf : String
+  mut openui_parser : OpenUIStreamParser?
 }
 
 ///|
