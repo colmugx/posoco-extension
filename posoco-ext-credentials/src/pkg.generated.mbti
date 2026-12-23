@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-credentials"
 
 import {
@@ -37,9 +37,7 @@ pub fn CredentialBackend::equal(Self, Self) -> Bool
 pub fn CredentialBackend::id(Self) -> String
 pub fn CredentialBackend::not_equal(Self, Self) -> Bool
 
-pub struct CredentialBackendCommand {
-  // private fields
-}
+type CredentialBackendCommand
 pub fn CredentialBackendCommand::CredentialBackendCommand(ui~ : &@port.UiPort, load~ : async () -> CredentialBackend, save~ : async (CredentialBackend) -> Unit, keychain_available~ : () -> Bool) -> Self
 pub fn CredentialBackendCommand::commands(Self) -> Array[@port.CommandDef]
 pub fn CredentialBackendCommand::extension_id(Self) -> String
@@ -58,9 +56,7 @@ pub async fn FileProviderCredentialStore::read(Self, String) -> @ext-oauth.Provi
 pub async fn FileProviderCredentialStore::write(Self, String, @ext-oauth.ProviderCredential) -> Unit raise @ext-oauth.OAuthError
 pub impl @ext-oauth.ProviderCredentialStore for FileProviderCredentialStore
 
-pub struct KeychainProviderCredentialStore {
-  // private fields
-}
+type KeychainProviderCredentialStore
 pub fn KeychainProviderCredentialStore::KeychainProviderCredentialStore(service~ : String) -> Self
 pub async fn KeychainProviderCredentialStore::delete(Self, String) -> Unit raise @ext-oauth.OAuthError
 pub async fn KeychainProviderCredentialStore::read(Self, String) -> @ext-oauth.ProviderCredential? raise @ext-oauth.OAuthError

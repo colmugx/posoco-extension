@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-magpie"
 
 import {
@@ -68,9 +68,7 @@ pub fn MagpieGatewayError::to_string(Self) -> String
 pub impl Show for MagpieGatewayError
 
 // Types and methods
-pub struct HttpMagpieTransport {
-  // private fields
-}
+type HttpMagpieTransport
 pub fn HttpMagpieTransport::HttpMagpieTransport(timeout_ms? : Int32) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -225,9 +223,7 @@ pub fn MagpieFeature::to_repr(Self) -> @debug.Repr
 pub fn MagpieFeature::to_string(Self) -> String
 pub impl Show for MagpieFeature
 
-pub struct MagpieGatewayIntelligence {
-  // private fields
-}
+type MagpieGatewayIntelligence
 pub fn MagpieGatewayIntelligence::MagpieGatewayIntelligence(config~ : MagpieConfig, transport? : &MagpieTransport) -> Self
 pub async fn MagpieGatewayIntelligence::concurrency_snapshot(Self) -> MagpieConcurrencySnapshot raise @error.ModelError
 pub fn MagpieGatewayIntelligence::for_manager(MagpieManager) -> Self
@@ -284,9 +280,7 @@ pub fn MagpieKeyLimit::equal(Self, Self) -> Bool
 pub fn MagpieKeyLimit::not_equal(Self, Self) -> Bool
 pub fn MagpieKeyLimit::to_repr(Self) -> @debug.Repr
 
-pub struct MagpieManager {
-  // private fields
-}
+type MagpieManager
 pub fn MagpieManager::MagpieManager(config~ : MagpieConfig, transport? : &MagpieTransport) -> Self
 pub fn MagpieManager::active_selection(Self) -> @posoco-kit-model-management.ManagerSelection
 pub fn MagpieManager::catalog_entry(Self, String) -> MagpieCatalogEntry?
@@ -322,9 +316,7 @@ pub fn MagpieModelMetadata::not_equal(Self, Self) -> Bool
 pub fn MagpieModelMetadata::supports_image_output(Self) -> Bool
 pub fn MagpieModelMetadata::to_repr(Self) -> @debug.Repr
 
-pub struct MagpieModelPort {
-  // private fields
-}
+type MagpieModelPort
 pub fn MagpieModelPort::MagpieModelPort(manager~ : MagpieManager, transport? : &MagpieTransport, policy? : MagpieTranslationPolicy, preference? : MagpiePreference, require_signed_thinking_replay? : Bool, require_native_prompt_caching? : Bool, require_reasoning_output? : Bool, report_sink? : (MagpieExecutionReport) -> Unit) -> Self
 pub async fn MagpieModelPort::chat(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @types.StreamMode) -> @kernel.ModelCallResult raise @error.ModelError
 pub async fn MagpieModelPort::compact(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @kernel.CompactTrigger) -> @kernel.CompactResult raise @error.ModelError
@@ -550,9 +542,7 @@ pub fn MagpieRouteTry::equal(Self, Self) -> Bool
 pub fn MagpieRouteTry::not_equal(Self, Self) -> Bool
 pub fn MagpieRouteTry::to_repr(Self) -> @debug.Repr
 
-pub struct MagpieRuntime {
-  // private fields
-}
+type MagpieRuntime
 pub fn MagpieRuntime::activate(settings? : @json.Json?, transport? : &MagpieTransport, app_id? : String?, app_version? : String?) -> Self
 pub fn MagpieRuntime::commands(Self) -> Array[@port.CommandDef]
 pub fn MagpieRuntime::extension_id(Self) -> String

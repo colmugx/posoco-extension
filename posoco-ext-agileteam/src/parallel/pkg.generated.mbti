@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam/parallel"
 
 import {
@@ -33,9 +33,7 @@ pub fn ParallelFailurePolicy::equal(Self, Self) -> Bool
 pub fn ParallelFailurePolicy::not_equal(Self, Self) -> Bool
 pub fn ParallelFailurePolicy::to_repr(Self) -> @debug.Repr
 
-pub struct ParallelWorkflowRunner {
-  // private fields
-}
+type ParallelWorkflowRunner
 pub fn ParallelWorkflowRunner::ParallelWorkflowRunner(orchestrator~ : @orchestration.BoardOrchestrator, group~ : @async.TaskGroup, now_ms? : () -> Int64) -> Self
 pub fn ParallelWorkflowRunner::authorized_scope(Self) -> Array[String]
 pub fn ParallelWorkflowRunner::begin_planning(Self) -> Result[Unit, @workflow.WorkflowError]

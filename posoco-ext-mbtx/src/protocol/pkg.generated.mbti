@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-mbtx/protocol"
 
 import {
@@ -36,9 +36,7 @@ pub fn Decoder::Decoder(max_frame_bytes? : Int32) -> Self
 pub fn Decoder::feed(Self, Bytes) -> Array[@json.Json] raise ProtocolError
 pub fn Decoder::finish(Self) -> Unit raise ProtocolError
 
-pub struct HostSession {
-  // private fields
-}
+type HostSession
 pub fn HostSession::HostSession(max_pending? : Int32, max_calls? : Int32) -> Self
 pub fn HostSession::close(Self) -> Unit
 pub fn HostSession::finish(Self, Int32) -> Outcome raise ProtocolError

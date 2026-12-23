@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam/store"
 
 import {
@@ -56,9 +56,7 @@ pub fn BoardStoreError::equal(Self, Self) -> Bool
 pub fn BoardStoreError::not_equal(Self, Self) -> Bool
 pub fn BoardStoreError::to_repr(Self) -> @debug.Repr
 
-pub struct FileBoardStore {
-  // private fields
-}
+type FileBoardStore
 pub fn FileBoardStore::FileBoardStore(root? : String, fail_at? : StoreFailureStage?) -> Self
 pub fn FileBoardStore::at_directory(directory~ : String, fail_at? : StoreFailureStage) -> Self
 pub async fn FileBoardStore::load(Self) -> Result[BoardLoad, BoardStoreError]
@@ -75,9 +73,7 @@ pub fn JournalRecord::equal(Self, Self) -> Bool
 pub fn JournalRecord::not_equal(Self, Self) -> Bool
 pub fn JournalRecord::to_repr(Self) -> @debug.Repr
 
-pub struct MemoryBoardStore {
-  // private fields
-}
+type MemoryBoardStore
 pub fn MemoryBoardStore::MemoryBoardStore() -> Self
 pub async fn MemoryBoardStore::load(Self) -> Result[BoardLoad, BoardStoreError]
 pub async fn MemoryBoardStore::persist(Self, @domain.BoardStateSnapshot, Array[@domain.BoardEvent]) -> Result[Unit, BoardStoreError]

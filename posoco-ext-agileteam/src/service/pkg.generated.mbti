@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam/service"
 
 import {
@@ -19,9 +19,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct BoardWorkflowControl {
-  // private fields
-}
+type BoardWorkflowControl
 pub async fn BoardWorkflowControl::plan(Self) -> Result[@orchestration.ExecutionPlan, BoardWorkflowError]
 pub async fn BoardWorkflowControl::prepare(Self, task_id~ : String, input~ : String, expected_revision~ : Int64) -> Result[String, BoardWorkflowError]
 pub fn BoardWorkflowControl::revoke(Self) -> Unit
@@ -88,9 +86,7 @@ pub fn BoardWorkflowView::not_equal(Self, Self) -> Bool
 pub fn BoardWorkflowView::to_json(Self) -> @json.Json
 pub fn BoardWorkflowView::to_repr(Self) -> @debug.Repr
 
-pub struct BoardWorkflows {
-  // private fields
-}
+type BoardWorkflows
 pub fn BoardWorkflows::BoardWorkflows(directory~ : String, agents~ : &WorkflowAgentFactory, group~ : @async.TaskGroup, policy? : BoardWorkflowPolicy, now_ms? : () -> Int64, authorize? : () -> Bool) -> Self
 pub async fn BoardWorkflows::authorize_control(Self, workflow_id~ : String, task_ids~ : Array[String], expected_revision~ : Int64, max_runs~ : Int32, deadline_ms~ : Int64, authorize? : () -> Bool, capture_after_successful_tools? : Bool) -> Result[BoardWorkflowControl, BoardWorkflowError]
 pub fn BoardWorkflows::cancel(Self) -> Unit

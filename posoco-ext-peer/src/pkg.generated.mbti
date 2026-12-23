@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-peer"
 
 import {
@@ -182,9 +182,7 @@ pub(all) enum PeerSurface {
 pub fn PeerSurface::code(Self) -> String
 pub fn PeerSurface::from_code(String) -> Self?
 
-pub struct PeerTurnGuard {
-  // private fields
-}
+type PeerTurnGuard
 pub async fn PeerTurnGuard::check_tool(Self, @kernel.ToolCall) -> Unit
 pub fn PeerTurnGuard::confirm_delivery(Self, String, String) -> Bool
 pub fn PeerTurnGuard::discard_delivery(Self, String) -> Unit

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-subagent"
 
 import {
@@ -46,14 +46,10 @@ pub(all) struct ChildSpec {
   observers : Array[&@port.Observer]
 }
 
-pub struct ParentQuestionChannel {
-  // private fields
-}
+type ParentQuestionChannel
 pub async fn ParentQuestionChannel::ask(Self, child_session~ : String, origin_call~ : String, req~ : @port.UiRequest) -> @port.UiResponse raise QuestionError
 
-pub struct QuestionBroker {
-  // private fields
-}
+type QuestionBroker
 pub fn QuestionBroker::QuestionBroker(answer_timeout_ms? : Int64) -> Self
 pub fn QuestionBroker::channel(Self) -> ParentQuestionChannel
 pub fn QuestionBroker::on_queued(Self, (QuestionInfo) -> Unit) -> Unit

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam/coordinator"
 
 import {
@@ -13,9 +13,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct BoardCoordinator {
-  // private fields
-}
+type BoardCoordinator
 pub fn BoardCoordinator::BoardCoordinator(store? : &@store.BoardStore, now_ms? : () -> Int64, on_commit? : (@domain.BoardStateSnapshot, Array[@domain.BoardEvent]) -> Unit, stream_cursor? : () -> Int64) -> Self
 pub fn BoardCoordinator::attach(Self, group~ : @async.TaskGroup) -> Unit
 pub async fn BoardCoordinator::attempt(Self, id~ : @domain.AttemptId) -> Result[@domain.Attempt?, BoardCoordinatorError]

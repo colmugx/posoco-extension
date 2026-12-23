@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "posoco/ext-llm"
 
 import {
@@ -36,9 +36,7 @@ pub fn ContextWindowReading::equal(Self, Self) -> Bool
 pub fn ContextWindowReading::not_equal(Self, Self) -> Bool
 pub fn ContextWindowReading::to_repr(Self) -> @debug.Repr
 
-pub struct ModelMetadata {
-  // private fields
-}
+type ModelMetadata
 pub fn ModelMetadata::ModelMetadata(transport? : &ModelMetadataTransport, store? : &ModelMetadataStore?, warn? : async (String) -> Unit noraise) -> Self
 pub fn ModelMetadata::lookup(Self, String, String, now? : Int64) -> ContextWindowReading
 pub async fn ModelMetadata::refresh(Self, Array[String], now? : Int64) -> Unit noraise

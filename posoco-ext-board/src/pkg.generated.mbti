@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-board"
 
 import {
@@ -21,9 +21,7 @@ pub fn board_resource_kind() -> @port.UiResourceKind
 // Errors
 
 // Types and methods
-pub struct BoardExtension {
-  // private fields
-}
+type BoardExtension
 pub fn BoardExtension::BoardExtension(service? : BoardService) -> Self
 pub async fn BoardExtension::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn BoardExtension::extension_id(Self) -> String
@@ -39,9 +37,7 @@ pub impl @port.Lifecycle for BoardExtension
 pub impl @port.SystemPromptContributor for BoardExtension
 pub impl @port.ToolProvider for BoardExtension
 
-pub struct BoardService {
-  // private fields
-}
+type BoardService
 pub fn BoardService::apply_ui_action(Self, String, @json.Json?) -> Result[Unit, String]
 pub fn BoardService::create_task(Self, CreateTaskInput) -> Result[BoardTask, String]
 pub fn BoardService::delete_task(Self, String) -> Result[Unit, String]
@@ -113,9 +109,7 @@ pub(all) struct CreateTaskInput {
 }
 pub fn CreateTaskInput::new(title~ : String, description? : String, status? : TaskStatus, priority? : TaskPriority, id? : String, workspace? : String, session_id? : String, origin_session_id? : String, assignee_id? : String, parent_id? : String, dependencies? : Array[String], model? : String, schedule? : TaskSchedule, result_summary? : String, metadata? : @json.Json) -> Self
 
-pub struct MemoryBoardStore {
-  // private fields
-}
+type MemoryBoardStore
 pub fn MemoryBoardStore::MemoryBoardStore() -> Self
 pub impl BoardStore for MemoryBoardStore
 

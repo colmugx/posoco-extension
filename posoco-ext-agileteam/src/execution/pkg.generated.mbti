@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam/execution"
 
 import {
@@ -47,9 +47,7 @@ pub fn BoardExecutionError::equal(Self, Self) -> Bool
 pub fn BoardExecutionError::not_equal(Self, Self) -> Bool
 pub fn BoardExecutionError::to_repr(Self) -> @debug.Repr
 
-pub struct BoardExecutionHandle {
-  // private fields
-}
+type BoardExecutionHandle
 pub fn BoardExecutionHandle::execution_id(Self) -> String
 pub async fn BoardExecutionHandle::wait(Self) -> BoardExecutionBinding
 
@@ -65,9 +63,7 @@ pub fn BoardExecutionOutcome::equal(Self, Self) -> Bool
 pub fn BoardExecutionOutcome::not_equal(Self, Self) -> Bool
 pub fn BoardExecutionOutcome::to_repr(Self) -> @debug.Repr
 
-pub struct BoardExecutionOwner {
-  // private fields
-}
+type BoardExecutionOwner
 pub fn BoardExecutionOwner::BoardExecutionOwner(backend~ : @backend.BoardBackend, adapter~ : &BoardExecutionAdapter, store~ : &BoardExecutionStore) -> Self
 pub async fn BoardExecutionOwner::attach(Self, @async.TaskGroup) -> Result[Unit, BoardExecutionError]
 pub fn BoardExecutionOwner::bindings(Self) -> Array[BoardExecutionBinding]
@@ -116,9 +112,7 @@ pub(all) struct BoardExecutionRequest {
   timeout_ms : Int32?
 }
 
-pub struct BoardExecutionResultChannel {
-  // private fields
-}
+type BoardExecutionResultChannel
 pub fn BoardExecutionResultChannel::BoardExecutionResultChannel(max_chars~ : Int32, strategy? : ExecutionCaptureStrategy) -> Self
 pub fn BoardExecutionResultChannel::discard(Self) -> Unit
 pub fn BoardExecutionResultChannel::set_strategy(Self, ExecutionCaptureStrategy) -> Bool
@@ -143,17 +137,13 @@ pub fn ExecutionCaptureStrategy::equal(Self, Self) -> Bool
 pub fn ExecutionCaptureStrategy::not_equal(Self, Self) -> Bool
 pub fn ExecutionCaptureStrategy::to_repr(Self) -> @debug.Repr
 
-pub struct MemoryBoardExecutionStore {
-  // private fields
-}
+type MemoryBoardExecutionStore
 pub fn MemoryBoardExecutionStore::MemoryBoardExecutionStore() -> Self
 pub async fn MemoryBoardExecutionStore::load(Self) -> Result[Array[BoardExecutionBinding], BoardExecutionError]
 pub async fn MemoryBoardExecutionStore::persist(Self, Array[BoardExecutionBinding]) -> Result[Unit, BoardExecutionError]
 pub impl BoardExecutionStore for MemoryBoardExecutionStore
 
-pub struct PosocoBoardExecutionAdapter {
-  // private fields
-}
+type PosocoBoardExecutionAdapter
 pub fn PosocoBoardExecutionAdapter::PosocoBoardExecutionAdapter(extensions~ : () -> Array[&@port.Extension], config? : @posoco.AgentConfig, available? : () -> Bool, result_channel? : BoardExecutionResultChannel) -> Self
 pub fn PosocoBoardExecutionAdapter::ready(Self) -> Bool
 pub async fn PosocoBoardExecutionAdapter::run(Self, BoardExecutionRequest, async (BoardExecutionRun) -> Bool) -> BoardExecutionOutcome

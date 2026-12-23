@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-profiles"
 
 import {
@@ -55,9 +55,7 @@ pub fn ProfileManifest::not_equal(Self, Self) -> Bool
 pub fn ProfileManifest::to_json(Self) -> @json.Json
 pub fn ProfileManifest::to_repr(Self) -> @debug.Repr
 
-pub struct Profiles {
-  // private fields
-}
+type Profiles
 pub async fn Profiles::before_model(Self, Array[@kernel.Message]) -> Array[@kernel.Message] raise @port.HookAbort
 pub async fn Profiles::before_tool(Self, @kernel.ToolCall) -> @port.ToolDecision
 pub fn Profiles::build(manifests~ : Array[ProfileManifest], defer_set~ : Array[String], captured_prompts~ : Map[String, String], attribution~ : Map[String, String], skill_prompts? : Map[String, String], skill_resolver? : ((String) -> String?)?, mcp_prompts? : Map[String, String], mcp_resolver? : ((String) -> String?)?, events? : @events.Events?, store? : &ProfileStore?, activation_sink? : &ProfileActivationSink?, summarizer? : ((Array[(String, Int32)]) -> (String, String))?) -> Self

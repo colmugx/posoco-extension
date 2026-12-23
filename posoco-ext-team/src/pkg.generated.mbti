@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-team"
 
 import {
@@ -35,9 +35,7 @@ pub fn MemberStatus::not_equal(Self, Self) -> Bool
 pub fn MemberStatus::to_json(Self) -> @json.Json
 pub fn MemberStatus::to_repr(Self) -> @debug.Repr
 
-pub struct MemoryTeamStore {
-  // private fields
-}
+type MemoryTeamStore
 pub fn MemoryTeamStore::MemoryTeamStore() -> Self
 pub impl TeamStore for MemoryTeamStore
 
@@ -80,9 +78,7 @@ pub fn TeamBackend::not_equal(Self, Self) -> Bool
 pub fn TeamBackend::to_json(Self) -> @json.Json
 pub fn TeamBackend::to_repr(Self) -> @debug.Repr
 
-pub struct TeamExtension {
-  // private fields
-}
+type TeamExtension
 pub fn TeamExtension::TeamExtension(service? : TeamService) -> Self
 pub async fn TeamExtension::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn TeamExtension::extension_id(Self) -> String
@@ -121,9 +117,7 @@ pub fn TeamMember::not_equal(Self, Self) -> Bool
 pub fn TeamMember::to_json(Self) -> @json.Json
 pub fn TeamMember::to_repr(Self) -> @debug.Repr
 
-pub struct TeamService {
-  // private fields
-}
+type TeamService
 pub fn TeamService::accept_proposal(Self, String, overrides? : Map[String, @json.Json]?) -> Result[TeamMember, String]
 pub fn TeamService::apply_ui_action(Self, String, @json.Json?) -> Result[String?, String]
 pub fn TeamService::dismiss_proposal(Self, String) -> Bool

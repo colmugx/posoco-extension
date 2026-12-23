@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-mbtx/sdk"
 
 import {
@@ -11,9 +11,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct Context {
-  // private fields
-}
+type Context
 pub fn Context::Context(tools~ : &ToolClient, allowed~ : Array[String], logs? : &LogSink) -> Self
 pub async fn Context::call(Self, String, @json.Json) -> @protocol.Outcome
 pub fn Context::close(Self) -> Unit

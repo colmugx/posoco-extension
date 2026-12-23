@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam/domain"
 
 import {
@@ -180,9 +180,7 @@ pub fn BoardStage::equal(Self, Self) -> Bool
 pub fn BoardStage::not_equal(Self, Self) -> Bool
 pub fn BoardStage::to_repr(Self) -> @debug.Repr
 
-pub struct BoardState {
-  // private fields
-}
+type BoardState
 pub fn BoardState::BoardState() -> Self
 pub fn BoardState::attempt(Self, AttemptId) -> Attempt?
 pub fn BoardState::attempts(Self) -> Array[Attempt]

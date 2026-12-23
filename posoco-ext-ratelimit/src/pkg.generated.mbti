@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-ratelimit"
 
 import {
@@ -16,9 +16,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct RateLimitGuard {
-  // private fields
-}
+type RateLimitGuard
 pub fn RateLimitGuard::RateLimitGuard(resume_note? : String, margin_ms? : Int64, max_attempts? : Int32, poll_interval_ms? : Int32, probe_interval_ms? : Int64, max_probe_interval_ms? : Int64, shutdown_timeout_ms? : Int32, now_ms? : () -> Int64, sleep_ms? : async (Int32) -> Unit, trace? : (String) -> Unit) -> Self
 pub async fn RateLimitGuard::before_model(Self, Array[@kernel.Message]) -> Array[@kernel.Message] raise @port.HookAbort
 pub async fn RateLimitGuard::before_tool(Self, @kernel.ToolCall) -> @port.ToolDecision

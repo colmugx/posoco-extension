@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-kit-messages"
 
 import {
@@ -219,9 +219,7 @@ pub fn MessagesUsage::to_canonical(Self) -> @kernel.Usage raise @error.ModelErro
 pub fn MessagesUsage::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
-pub struct SseDecoder {
-  // private fields
-}
+type SseDecoder
 pub fn SseDecoder::SseDecoder() -> Self
 pub fn SseDecoder::flush(Self) -> Unit
 pub fn SseDecoder::push(Self, String) -> Array[SseEvent]

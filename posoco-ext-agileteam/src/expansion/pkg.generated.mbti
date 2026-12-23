@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam/expansion"
 
 import {
@@ -84,9 +84,7 @@ pub fn DynamicPlanSourceError::equal(Self, Self) -> Bool
 pub fn DynamicPlanSourceError::not_equal(Self, Self) -> Bool
 pub fn DynamicPlanSourceError::to_repr(Self) -> @debug.Repr
 
-pub struct ExpansionApproval {
-  // private fields
-}
+type ExpansionApproval
 
 pub struct ExpansionApprovalPreview {
   proposal_id : String
@@ -106,9 +104,7 @@ pub fn ExpansionApprovalPreview::permitted_existing_dependencies(Self) -> Array[
 pub fn ExpansionApprovalPreview::proposal(Self) -> DraftExpansion
 pub fn ExpansionApprovalPreview::workflow_task_scope(Self) -> Array[String]
 
-pub struct ExpansionAuthorization {
-  // private fields
-}
+type ExpansionAuthorization
 pub fn ExpansionAuthorization::ExpansionAuthorization(authorization_id~ : String, workflow~ : String, workflow_parent~ : String, workflow_task_scope~ : Array[String], permitted_existing_dependencies? : Array[String], deadline_ms~ : Int64, max_tasks? : Int32, max_edges? : Int32) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -164,9 +160,7 @@ pub fn ExpansionError::equal(Self, Self) -> Bool
 pub fn ExpansionError::not_equal(Self, Self) -> Bool
 pub fn ExpansionError::to_repr(Self) -> @debug.Repr
 
-pub struct ExpansionHost {
-  // private fields
-}
+type ExpansionHost
 pub fn ExpansionHost::ExpansionHost(backend~ : @backend.BoardBackend, policy? : ExpansionPolicy, allocator? : &ExpansionIdAllocator, now_ms? : () -> Int64) -> Self
 pub fn ExpansionHost::approve(Self, ExpansionApprovalPreview, &ExpansionApprover) -> Result[ExpansionApproval, ExpansionError]
 pub async fn ExpansionHost::commit(Self, ExpansionApproval) -> Result[Unit, ExpansionError]
@@ -194,9 +188,7 @@ pub fn ExpansionPhase::equal(Self, Self) -> Bool
 pub fn ExpansionPhase::not_equal(Self, Self) -> Bool
 pub fn ExpansionPhase::to_repr(Self) -> @debug.Repr
 
-pub struct ExpansionPolicy {
-  // private fields
-}
+type ExpansionPolicy
 pub fn ExpansionPolicy::ExpansionPolicy(max_tasks? : Int32, max_edges? : Int32, max_deps_per_task? : Int32, max_key_chars? : Int32, max_title_chars? : Int32, max_description_chars? : Int32, max_dod_items? : Int32, max_dod_item_chars? : Int32, max_payload_bytes? : Int32, max_depth? : Int32, max_workflow_expansions? : Int32, max_workflow_tasks? : Int32) -> Self
 pub fn ExpansionPolicy::max_deps_per_task(Self) -> Int32
 pub fn ExpansionPolicy::max_depth(Self) -> Int32
@@ -264,9 +256,7 @@ pub fn GeneratedTaskOutlookClass::equal(Self, Self) -> Bool
 pub fn GeneratedTaskOutlookClass::not_equal(Self, Self) -> Bool
 pub fn GeneratedTaskOutlookClass::to_repr(Self) -> @debug.Repr
 
-pub struct NumberedExpansionAllocator {
-  // private fields
-}
+type NumberedExpansionAllocator
 pub fn NumberedExpansionAllocator::NumberedExpansionAllocator(prefix~ : String) -> Self
 pub fn NumberedExpansionAllocator::canonical_task_id(Self, proposal_id~ : String, key~ : String, index~ : Int32) -> String
 pub impl ExpansionIdAllocator for NumberedExpansionAllocator

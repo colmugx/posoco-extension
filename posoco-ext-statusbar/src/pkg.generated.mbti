@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-statusbar"
 
 import {
@@ -27,9 +27,7 @@ pub fn SegmentInfo::equal(Self, Self) -> Bool
 pub fn SegmentInfo::not_equal(Self, Self) -> Bool
 pub fn SegmentInfo::to_repr(Self) -> @debug.Repr
 
-pub struct StatusBar {
-  // private fields
-}
+type StatusBar
 pub fn StatusBar::StatusBar(events? : @posoco.EventSystem?) -> Self
 pub fn StatusBar::clear_segment(Self, source~ : String, segment~ : String) -> Unit
 pub fn StatusBar::commands(Self) -> Array[@port.CommandDef]

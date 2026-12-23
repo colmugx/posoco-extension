@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-askquestion"
 
 import {
@@ -99,9 +99,7 @@ pub fn AsyncQuestion::short_id(Self) -> String
 pub fn AsyncQuestion::to_repr(Self) -> @debug.Repr
 pub fn AsyncQuestion::type_word(Self) -> String
 
-pub struct AsyncQuestionRegistry {
-  // private fields
-}
+type AsyncQuestionRegistry
 pub fn AsyncQuestionRegistry::AsyncQuestionRegistry(timeout_ms? : Int64) -> Self
 pub fn AsyncQuestionRegistry::answer(Self, id~ : String, response~ : @port.UiResponse, now~ : Int64) -> Result[Unit, AsyncAskError]
 pub fn AsyncQuestionRegistry::drain(Self, now~ : Int64) -> Array[AsyncOutcome]

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam/client"
 
 import {
@@ -47,9 +47,7 @@ pub fn ApplyOutcome::equal(Self, Self) -> Bool
 pub fn ApplyOutcome::not_equal(Self, Self) -> Bool
 
 #derive(Eq)
-pub struct BoardReplica {
-  // private fields
-}
+type BoardReplica
 pub fn BoardReplica::apply_event(Self, @protocol.BoardWireEvent) -> ApplyOutcome
 pub fn BoardReplica::apply_frame(Self, @protocol.BoardServerFrame) -> ApplyOutcome
 pub fn BoardReplica::apply_snapshot(Self, @protocol.BoardSnapshot) -> ApplyOutcome
