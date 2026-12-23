@@ -166,9 +166,16 @@ async test "CopilotRateLimitModelPort enriches missing reset_at_ms from exhauste
       provider_code: Some("429"),
     }),
   }
+  let live : Ref[@oauth.Credential] = {
+    val: @oauth.Credential::Credential(
+      access_token="fake-token",
+      refresh_token="",
+      expires_at=0,
+    ),
+  }
   let port = CopilotRateLimitModelPort(
     inner~,
-    access_token="fake-token",
+    live~,
     transport=borrowed_transport,
     now_ms=fn() { 1000L },
   )
@@ -202,9 +209,16 @@ async test "CopilotRateLimitModelPort skips probe when reset_at_ms is already pr
       provider_code: Some("429"),
     }),
   }
+  let live : Ref[@oauth.Credential] = {
+    val: @oauth.Credential::Credential(
+      access_token="fake-token",
+      refresh_token="",
+      expires_at=0,
+    ),
+  }
   let port = CopilotRateLimitModelPort(
     inner~,
-    access_token="fake-token",
+    live~,
     transport=borrowed_transport,
   )
   let kept = try {

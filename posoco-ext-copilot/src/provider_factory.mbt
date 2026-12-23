@@ -84,6 +84,8 @@ fn copilot_register_quota_source(
 fn copilot_slot_with_config(
   auth : &@oauth.OAuthProvider,
   transport : &@oauth.OAuthHttpTransport,
+  live : Ref[@oauth.Credential],
+  store : &@oauth.ProviderCredentialStore?,
   credential : @oauth.Credential,
   selected : CopilotModel,
   config : @custom.CustomConfig,
@@ -94,16 +96,25 @@ fn copilot_slot_with_config(
     copilot_provider_id,
     config,
     request_headers=fn() {
-      Map([
+      let headers = Map([
         ("User-Agent", "posoco-ext-copilot"),
         ("X-GitHub-Api-Version", "2026-08-01"),
       ])
+      // The shared grant is renewed in place, so the live token rides here
+      // instead of a port rebuild per rotation. A slot without account access
+      // stays on its empty config token.
+      if allowed {
+        headers["Authorization"] = "Bearer " + live.val.access_token
+      }
+      headers
     },
   )
   let port : &@posoco.ModelPort = if allowed {
     let wrapped : &@posoco.ModelPort = CopilotRateLimitModelPort(
       inner=wire_port,
-      access_token=credential.access_token,
+      live~,
+      oauth=Some(auth),
+      store~,
       transport~,
     )
     wrapped
@@ -132,7 +143,8 @@ fn copilot_slot_with_config(
           abort("Copilot catalog effort rebuild failed: " + err.to_string())
       }
       copilot_slot_with_config(
-        auth, transport, credential, selected, rebuilt_config, overrides, allowed,
+        auth, transport, live, store, credential, selected, rebuilt_config, overrides,
+        allowed,
       )
     })
   } else {
@@ -151,10 +163,11 @@ fn copilot_slot_with_config(
     default_effort~,
     display_group=Some("GitHub Copilot"),
     rebuild_on_credential=Some(fn(updated) {
+      live.val = updated
       if copilot_credential_origin(updated) is Some(_) {
         copilot_register_quota_source(updated.access_token, transport)
       }
-      copilot_slot(auth, transport, updated, selected, overrides)
+      copilot_slot(auth, transport, live, store, updated, selected, overrides)
     }),
     rebuild_on_effort~,
   )
@@ -164,6 +177,8 @@ fn copilot_slot_with_config(
 fn copilot_slot(
   auth : &@oauth.OAuthProvider,
   transport : &@oauth.OAuthHttpTransport,
+  live : Ref[@oauth.Credential],
+  store : &@oauth.ProviderCredentialStore?,
   credential : @oauth.Credential,
   info : CopilotModel,
   overrides : Map[String, String],
@@ -200,7 +215,7 @@ fn copilot_slot(
     max_output_tokens=selected.max_output_tokens.unwrap_or(8192),
   )
   copilot_slot_with_config(
-    auth, transport, credential, selected, config, overrides, allowed,
+    auth, transport, live, store, credential, selected, config, overrides, allowed,
   )
 }
 
@@ -226,20 +241,38 @@ fn CopilotProvider::catalog(
   let preferred = copilot_setting(source, "model")
   let overrides = copilot_protocol_overrides(source)
   let oauth : &@oauth.OAuthProvider = self.oauth
+  let live : Ref[@oauth.Credential] = { val: credential, }
+  let store = source.credential_store
   let slots : Array[@llm.ModelSlot] = []
   // Preferred model only changes picker order. It does not grant access or
   // override the wire declared by the account's catalog.
   for info in models {
     if preferred == Some(info.id) {
       slots.push(
-        copilot_slot(oauth, self.oauth.transport, credential, info, overrides),
+        copilot_slot(
+          oauth,
+          self.oauth.transport,
+          live,
+          store,
+          credential,
+          info,
+          overrides,
+        ),
       )
     }
   }
   for info in models {
     if preferred != Some(info.id) {
       slots.push(
-        copilot_slot(oauth, self.oauth.transport, credential, info, overrides),
+        copilot_slot(
+          oauth,
+          self.oauth.transport,
+          live,
+          store,
+          credential,
+          info,
+          overrides,
+        ),
       )
     }
   }

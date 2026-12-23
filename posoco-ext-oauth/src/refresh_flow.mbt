@@ -47,6 +47,8 @@ pub async fn run_refresh_flow(
         Some(Json::String(err_code)) =>
           match err_code {
             "invalid_grant" => raise InvalidGrant
+            // GitHub answers a revoked or expired refresh token this way.
+            "bad_refresh_token" => raise InvalidGrant
             "access_denied" => raise AccessDenied
             "expired_token" => raise ExpiredToken
             other =>

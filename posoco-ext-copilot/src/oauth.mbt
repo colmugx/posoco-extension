@@ -112,6 +112,8 @@ fn copilot_credential_origin(credential : @oauth.Credential) -> String? {
 fn copilot_user_credential(
   fields : Map[String, Json],
   github_token : String,
+  refresh_token~ : String = "",
+  expires_at~ : Int32 = 0,
 ) -> @oauth.Credential raise @oauth.OAuthError {
   if github_token.length() == 0 {
     raise @oauth.OAuthError::InvalidGrant
@@ -137,17 +139,48 @@ fn copilot_user_credential(
       }
     _ => raise @oauth.OAuthError::ParseError("invalid Copilot inference origin")
   }
-  // OpenCode's direct user-OAuth contract: non-expiring OAuth App grant,
-  // no short-lived editor session token and no fabricated refresh token.
+  // OpenCode's direct user-OAuth contract: no short-lived editor session token
+  // and no fabricated refresh token. A rotating application supplies its own
+  // pair, which rides along with the grant unchanged.
   @oauth.Credential::Credential(
     access_token=github_token,
-    refresh_token="",
-    expires_at=0,
+    refresh_token~,
+    expires_at~,
     metadata=Map([
       ("copilot_auth_kind", "direct_oauth_v1"),
       ("copilot_api_origin", origin),
     ]),
   )
+}
+
+///|
+/// A rotating application returns a refresh token and an access-token
+/// lifetime; a non-expiring one returns neither. A lifetime without a refresh
+/// token would strand the credential the moment it expires, so it is rejected
+/// here instead of being stored and discovered later.
+fn copilot_grant_rotation(
+  payload : Map[String, Json],
+) -> (String, Int32) raise @oauth.OAuthError {
+  let refresh_token = copilot_string(payload.get("refresh_token")).unwrap_or("")
+  let expires_in = match payload.get("expires_in") {
+    None => 0
+    Some(_) =>
+      match copilot_positive_int(payload.get("expires_in")) {
+        Some(value) => value
+        None =>
+          raise @oauth.OAuthError::ParseError("invalid GitHub grant expiry")
+      }
+  }
+  if expires_in == 0 {
+    return (refresh_token, 0)
+  }
+  if refresh_token.length() == 0 {
+    raise @oauth.OAuthError::ParseError(
+      "expiring GitHub grant without a refresh token",
+    )
+  }
+  let now_secs = (@async.now() / 1000L).to_int()
+  (refresh_token, now_secs + expires_in)
 }
 
 ///|
@@ -173,6 +206,8 @@ async fn CopilotOAuth::post_form(
 async fn CopilotOAuth::authorize_account(
   self : CopilotOAuth,
   github_token : String,
+  refresh_token~ : String = "",
+  expires_at~ : Int32 = 0,
 ) -> @oauth.Credential raise @oauth.OAuthError {
   if github_token.length() == 0 {
     raise @oauth.OAuthError::InvalidGrant
@@ -199,6 +234,8 @@ async fn CopilotOAuth::authorize_account(
   let credential = copilot_user_credential(
     copilot_json_object(response.body),
     github_token,
+    refresh_token~,
+    expires_at~,
   )
   self.with_account_catalog(credential)
 }
@@ -306,16 +343,13 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn login(
         if @async.now() >= deadline {
           raise @oauth.OAuthError::ExpiredToken
         }
-        // OAuth App grants need not include refresh_token or expires_in.
-        // GitHub App rotating user grants require a separate implementation.
-        if payload.get("refresh_token") is Some(_) ||
-          payload.get("expires_in") is Some(_) {
-          raise @oauth.OAuthError::ParseError(
-            "rotating GitHub App grants are not supported yet",
-          )
-        }
+        // An expiring application returns the refresh token and lifetime that
+        // must stay attached to this grant; a non-expiring one returns neither.
+        let (refresh_token, expires_at) = copilot_grant_rotation(payload)
         return self.authorize_account(
           copilot_required_string(payload, "access_token"),
+          refresh_token~,
+          expires_at~,
         )
       }
     }
@@ -331,7 +365,27 @@ pub impl @oauth.OAuthProvider for CopilotOAuth with fn refresh(
   if copilot_credential_origin(credential) is None {
     raise @oauth.OAuthError::InvalidGrant
   }
-  self.authorize_account(credential.access_token)
+  // Rotate before probing: an expired access token cannot read the account
+  // endpoint, and GitHub invalidates the previous pair once a refresh lands.
+  if credential.refresh_token.length() > 0 &&
+    credential.is_expired((@async.now() / 1000L).to_int()) {
+    let rotated = @oauth.run_refresh_flow(
+      token_endpoint="https://github.com/login/oauth/access_token",
+      client_id=self.client_id,
+      refresh_token=credential.refresh_token,
+      transport=self.transport,
+    )
+    return self.authorize_account(
+      rotated.access_token,
+      refresh_token=rotated.refresh_token,
+      expires_at=rotated.expires_at,
+    )
+  }
+  self.authorize_account(
+    credential.access_token,
+    refresh_token=credential.refresh_token,
+    expires_at=credential.expires_at,
+  )
 }
 
 ///|

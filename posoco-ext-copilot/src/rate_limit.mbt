@@ -64,12 +64,21 @@ async fn copilot_enrich_rate_limit(
 }
 
 ///|
-/// `ModelPort` decorator that forwards `chat`, `compact`, and
-/// `provider_config` to the wrapped wire port and enriches `RateLimited`
-/// errors with authoritative reset timestamps from Copilot quota snapshots.
+/// `ModelPort` decorator for Copilot slots. It forwards `chat`, `compact`, and
+/// `provider_config` to the wrapped wire port, renews a rotating OAuth grant
+/// before a call would spend an expired access token, and enriches
+/// `RateLimited` errors with authoritative reset timestamps from Copilot quota
+/// snapshots.
 pub(all) struct CopilotRateLimitModelPort {
   inner : &@posoco.ModelPort
-  access_token : String
+  /// The grant every Copilot slot in one catalog shares: one rotation is
+  /// visible to its siblings and costs exactly one refresh token.
+  live : Ref[@oauth.Credential]
+  /// Provider that rotates the grant; `None` fails closed at expiry instead of
+  /// retrying with a dead access token.
+  oauth : &@oauth.OAuthProvider?
+  /// Where a rotated grant is written. `None` keeps it in memory only.
+  store : &@oauth.ProviderCredentialStore?
   transport : &@oauth.OAuthHttpTransport
   now_ms : () -> Int64
 }
@@ -77,11 +86,93 @@ pub(all) struct CopilotRateLimitModelPort {
 ///|
 pub fn CopilotRateLimitModelPort::CopilotRateLimitModelPort(
   inner~ : &@posoco.ModelPort,
-  access_token~ : String,
+  live~ : Ref[@oauth.Credential],
+  oauth~ : &@oauth.OAuthProvider? = None,
+  store~ : &@oauth.ProviderCredentialStore? = None,
   transport~ : &@oauth.OAuthHttpTransport = @oauth.DefaultOAuthHttpTransport::DefaultOAuthHttpTransport(),
   now_ms~ : () -> Int64 = fn() { @async.now() },
 ) -> CopilotRateLimitModelPort {
-  { inner, access_token, transport, now_ms, }
+  { inner, live, oauth, store, transport, now_ms, }
+}
+
+///|
+/// Stable text for a failed renewal. `OAuthError` carries no `Display` in this
+/// package's scope, and the two message-bearing variants are the only ones a
+/// host needs for a bug report.
+fn oauth_error_detail(error : @oauth.OAuthError) -> String {
+  match error {
+    @oauth.OAuthError::HttpError(message) => "http: " + message
+    @oauth.OAuthError::ParseError(message) => "parse: " + message
+    @oauth.OAuthError::AuthPending => "authorization pending"
+    @oauth.OAuthError::SlowDown => "slow down"
+    @oauth.OAuthError::AccessDenied => "access denied"
+    @oauth.OAuthError::ExpiredToken => "expired grant"
+    @oauth.OAuthError::InvalidGrant => "invalid grant"
+    @oauth.OAuthError::Cancelled => "cancelled"
+  }
+}
+
+///|
+/// Replace the shared grant when its access token reached the expiry margin.
+/// A sibling slot may rotate first; GitHub then rejects our refresh token, so a
+/// rejected refresh re-reads the shared grant and keeps an advanced one rather
+/// than failing a call another slot already fixed.
+async fn CopilotRateLimitModelPort::ensure_fresh(
+  self : CopilotRateLimitModelPort,
+) -> Unit raise @posoco.ModelError {
+  let snapshot = self.live.val
+  if !snapshot.is_expired((@async.now() / 1000L).to_int()) {
+    return
+  }
+  let oauth = match self.oauth {
+    Some(oauth) => oauth
+    None =>
+      raise @posoco.ModelError::Transport(
+        "GitHub Copilot grant expired and this host cannot rotate it; log in again",
+      )
+  }
+  // A sibling slot may win the race. GitHub invalidates the previous pair, so
+  // a rejected refresh keeps an already-rotated shared grant instead of
+  // failing a call another slot just fixed.
+  let outcome : Result[@oauth.Credential, @oauth.OAuthError] = Ok(
+    oauth.refresh(snapshot),
+  ) catch {
+    error => Err(error)
+  }
+  let renewed = match outcome {
+    Ok(updated) => updated
+    Err(@oauth.OAuthError::InvalidGrant) => {
+      let advanced = self.live.val
+      if advanced.access_token != snapshot.access_token {
+        return
+      }
+      raise @posoco.ModelError::Transport(
+        "GitHub Copilot grant was revoked or expired; log in again",
+      )
+    }
+    Err(error) =>
+      raise @posoco.ModelError::Transport(
+        "GitHub Copilot grant renewal failed: " + oauth_error_detail(error),
+      )
+  }
+  // Serve the rotated token even when persisting it fails: this process stays
+  // usable, and the persistence failure is reported rather than reappearing as
+  // a silent re-login tomorrow.
+  self.live.val = renewed
+  match self.store {
+    Some(store) =>
+      store.write(
+        copilot_provider_id,
+        @oauth.ProviderCredential::OAuth(renewed),
+      ) catch {
+        _ =>
+          raise @posoco.ModelError::Transport(
+            "GitHub Copilot rotated grant could not be persisted; log in again after this session",
+          )
+      }
+    None => ()
+  }
+  copilot_register_quota_source(renewed.access_token, self.transport)
 }
 
 ///|
@@ -93,6 +184,7 @@ pub impl @posoco.ModelPort for CopilotRateLimitModelPort with fn chat(
   options : @posoco.ChatOptions,
   stream : @posoco.StreamMode,
 ) -> @posoco.ModelCallResult raise @posoco.ModelError {
+  self.ensure_fresh()
   let result = Ok(self.inner.chat(scope, messages, tools, options, stream)) catch {
     error => Err(error)
   }
@@ -100,7 +192,7 @@ pub impl @posoco.ModelPort for CopilotRateLimitModelPort with fn chat(
     Ok(value) => value
     Err(@posoco.ModelError::RateLimited(info)) => {
       let enriched = copilot_enrich_rate_limit(
-        self.access_token,
+        self.live.val.access_token,
         self.transport,
         self.now_ms,
         info,
@@ -122,6 +214,7 @@ pub impl @posoco.ModelPort for CopilotRateLimitModelPort with fn compact(
   options : @posoco.ChatOptions,
   trigger : @posoco.CompactTrigger,
 ) -> @posoco.CompactResult raise @posoco.ModelError {
+  self.ensure_fresh()
   let result = Ok(self.inner.compact(scope, messages, tools, options, trigger)) catch {
     error => Err(error)
   }
@@ -129,7 +222,7 @@ pub impl @posoco.ModelPort for CopilotRateLimitModelPort with fn compact(
     Ok(value) => value
     Err(@posoco.ModelError::RateLimited(info)) => {
       let enriched = copilot_enrich_rate_limit(
-        self.access_token,
+        self.live.val.access_token,
         self.transport,
         self.now_ms,
         info,

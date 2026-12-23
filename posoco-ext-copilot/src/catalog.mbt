@@ -20,14 +20,27 @@ fn copilot_object(value : Json?) -> Map[String, Json] {
 }
 
 ///|
+/// A catalog entry's declared wires. Absent or empty `supported_endpoints` means
+/// the account did not declare any, and Copilot's classic `/chat/completions`
+/// surface is what remains; a declared but unrecognized wire is rejected rather
+/// than guessed.
 fn copilot_wire(endpoints : Json?) -> (@custom.CustomProtocol, String)? {
   let paths = match endpoints {
     Some(Json::Array(values)) =>
       values.filter_map(fn(value) { copilot_string(Some(value)) })
+    None | Some(Json::Null) =>
+      return Some((@custom.CustomProtocol::ChatCompletions, ""))
     _ => return None
+  }
+  if paths.is_empty() {
+    return Some((@custom.CustomProtocol::ChatCompletions, ""))
   }
   if paths.contains("/v1/messages") {
     Some((@custom.CustomProtocol::Messages, "/v1"))
+  } else if paths.contains("/v1/chat/completions") {
+    Some((@custom.CustomProtocol::ChatCompletions, "/v1"))
+  } else if paths.contains("/v1/responses") {
+    Some((@custom.CustomProtocol::Responses, "/v1"))
   } else if paths.contains("/responses") {
     Some((@custom.CustomProtocol::Responses, ""))
   } else if paths.contains("/messages") {
@@ -111,6 +124,107 @@ fn copilot_default_effort(levels : Array[String]) -> String? {
 }
 
 ///|
+/// Bounded, token-free label for the wires an entry declared, so a zero-model
+/// account can read back what GitHub actually offered.
+fn copilot_endpoints_label(endpoints : Json?) -> String {
+  let paths = match endpoints {
+    Some(Json::Array(values)) =>
+      values.filter_map(fn(value) { copilot_string(Some(value)) })
+    _ => []
+  }
+  if paths.is_empty() {
+    return "no supported_endpoints"
+  }
+  let label = StringBuilder()
+  label.write_string("unsupported endpoints=[")
+  let mut index = 0
+  for path in paths {
+    if index >= 3 {
+      label.write_string(", ...")
+      break
+    }
+    if index > 0 {
+      label.write_string(", ")
+    }
+    label.write_string("\"")
+    label.write_string(
+      if path.length() > 48 {
+        path[:48].to_owned()
+      } else {
+        path
+      },
+    )
+    label.write_string("\"")
+    index = index + 1
+  }
+  label.write_string("]")
+  label.to_string()
+}
+
+///|
+/// Decide whether one catalog entry can serve the agent loop. Rejections carry
+/// the reason because a real account sometimes offers only entries every gate
+/// refuses, and a single opaque message hides which gate fired.
+fn copilot_selectable_model(
+  fields : Map[String, Json],
+) -> Result[CopilotModel, String] {
+  let id = match copilot_string(fields.get("id")) {
+    Some(id) => id
+    None => return Err("missing id")
+  }
+  // `model_picker_enabled` is not a usability signal: GitHub returns false for
+  // every model on free, student and some business plans while chat completions
+  // still serve those models. Policy, tool support and the wire decide.
+  let policy = copilot_object(fields.get("policy"))
+  match fields.get("policy") {
+    None | Some(Json::Null) => ()
+    Some(_) =>
+      match copilot_string(policy.get("state")) {
+        Some("enabled") => ()
+        Some(state) => return Err(id + ": policy state=" + state)
+        None => return Err(id + ": policy state missing")
+      }
+  }
+  let capabilities = copilot_object(fields.get("capabilities"))
+  // The current partner catalog does not require capabilities.type. Reject an
+  // explicit non-chat type, but accept an absent one only with explicit tool
+  // support and a recognized wire below.
+  match capabilities.get("type") {
+    None | Some(Json::String("chat")) => ()
+    Some(Json::String(kind)) => return Err(id + ": capabilities.type=" + kind)
+    _ => return Err(id + ": capabilities.type is not a string")
+  }
+  let supports = copilot_object(capabilities.get("supports"))
+  // Posoco's agent loop needs tool calls. Do not expose classifiers or
+  // unverified models, even when the subscription has another auto route.
+  if !copilot_is_true(supports.get("tool_calls")) {
+    return Err(id + ": tool_calls not enabled")
+  }
+  let (protocol, prefix) = match
+    copilot_wire(fields.get("supported_endpoints")) {
+    Some(wire) => wire
+    None =>
+      return Err(
+        id + ": " + copilot_endpoints_label(fields.get("supported_endpoints")),
+      )
+  }
+  let limits = copilot_object(capabilities.get("limits"))
+  Ok({
+    id,
+    protocol,
+    prefix,
+    context_window: match
+      copilot_positive_int(limits.get("max_context_window_tokens")) {
+      Some(value) => Some(value)
+      None => copilot_positive_int(limits.get("max_prompt_tokens"))
+    },
+    supports_images: copilot_is_true(supports.get("vision")),
+    max_output_tokens: copilot_positive_int(limits.get("max_output_tokens")),
+    thinking_efforts: copilot_thinking_efforts(supports),
+  })
+}
+
+///|
 fn parse_copilot_models(
   payload : Map[String, Json],
 ) -> Array[CopilotModel] raise @oauth.OAuthError {
@@ -122,56 +236,34 @@ fn parse_copilot_models(
       )
   }
   let models : Array[CopilotModel] = []
+  let rejections : Array[String] = []
   let seen : Map[String, Unit] = Map([])
   for entry in entries {
-    let fields = copilot_object(Some(entry))
-    let id = match copilot_string(fields.get("id")) {
-      Some(id) => id
-      None => continue
+    match copilot_selectable_model(copilot_object(Some(entry))) {
+      Ok(model) =>
+        if !seen.contains(model.id) {
+          seen[model.id] = ()
+          models.push(model)
+        }
+      Err(reason) => if rejections.length() < 3 { rejections.push(reason) }
     }
-    if seen.contains(id) || !copilot_is_true(fields.get("model_picker_enabled")) {
-      continue
+  }
+  if models.is_empty() {
+    let detail = StringBuilder()
+    let mut index = 0
+    for reason in rejections {
+      if index > 0 {
+        detail.write_string("; ")
+      }
+      detail.write_string(reason)
+      index = index + 1
     }
-    let policy = copilot_object(fields.get("policy"))
-    match fields.get("policy") {
-      None | Some(Json::Null) => ()
-      Some(_) if copilot_string(policy.get("state")) == Some("enabled") => ()
-      _ => continue
-    }
-    let capabilities = copilot_object(fields.get("capabilities"))
-    // The current partner catalog does not require capabilities.type.
-    // Reject an explicit non-chat type, but accept absent type only with
-    // explicit tool support and a recognized chat endpoint below.
-    match capabilities.get("type") {
-      None | Some(Json::String("chat")) => ()
-      _ => continue
-    }
-    let supports = copilot_object(capabilities.get("supports"))
-    // Posoco's agent loop needs tool calls. Do not expose classifiers or
-    // unverified models, even when the subscription has another auto route.
-    if !copilot_is_true(supports.get("tool_calls")) {
-      continue
-    }
-    let (protocol, prefix) = match
-      copilot_wire(fields.get("supported_endpoints")) {
-      Some(wire) => wire
-      None => continue
-    }
-    let limits = copilot_object(capabilities.get("limits"))
-    models.push({
-      id,
-      protocol,
-      prefix,
-      context_window: match
-        copilot_positive_int(limits.get("max_context_window_tokens")) {
-        Some(value) => Some(value)
-        None => copilot_positive_int(limits.get("max_prompt_tokens"))
-      },
-      supports_images: copilot_is_true(supports.get("vision")),
-      max_output_tokens: copilot_positive_int(limits.get("max_output_tokens")),
-      thinking_efforts: copilot_thinking_efforts(supports),
-    })
-    seen[id] = ()
+    raise @oauth.OAuthError::ParseError(
+      "no selectable Copilot chat model among " +
+      entries.length().to_string() +
+      " entries: " +
+      detail.to_string(),
+    )
   }
   models
 }
