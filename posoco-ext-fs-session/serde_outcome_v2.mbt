@@ -2,6 +2,29 @@
 /// Version-2 lossless encoding for canonical Posoco kernel tool outcomes.
 /// Legacy JSONL fields remain readable, but a v2 outcome is authoritative
 /// and malformed v2 data MUST fail closed instead of degrading to text.
+fn string_array_json_v2(items : Array[String]) -> Json {
+  Json::array(items.map(fn(s) { Json::string(s) }))
+}
+
+///|
+fn optional_string_array_from_json_v2(json : Json?) -> Array[String]? {
+  match json {
+    None => Some([])
+    Some(Json::Array(items)) => {
+      let out : Array[String] = []
+      for item in items {
+        match item {
+          Json::String(s) => out.push(s)
+          _ => return None
+        }
+      }
+      Some(out)
+    }
+    Some(_) => None
+  }
+}
+
+///|
 fn reason_json_v2(reason : @posoco.NotExecutedReason) -> Json {
   let fields : Map[String, Json] = Map([])
   match reason {
@@ -19,11 +42,26 @@ fn reason_json_v2(reason : @posoco.NotExecutedReason) -> Json {
       fields["kind"] = Json::string("revoked")
     @posoco.NotExecutedReason::SupersededByMessage =>
       fields["kind"] = Json::string("superseded_by_message")
-    @posoco.NotExecutedReason::SchemaMismatch(json_path~, expected~, actual~) => {
+    @posoco.NotExecutedReason::SchemaMismatch(
+      json_path~,
+      expected~,
+      actual~,
+      required~,
+    ) => {
       fields["kind"] = Json::string("schema_mismatch")
       fields["json_path"] = Json::string(json_path)
       fields["expected"] = Json::string(expected)
       fields["actual"] = Json::string(actual)
+      if !required.is_empty() {
+        fields["required"] = string_array_json_v2(required)
+      }
+    }
+    @posoco.NotExecutedReason::MalformedArguments(detail~, required~) => {
+      fields["kind"] = Json::string("malformed_arguments")
+      fields["detail"] = Json::string(detail)
+      if !required.is_empty() {
+        fields["required"] = string_array_json_v2(required)
+      }
     }
     @posoco.NotExecutedReason::RejectedByHook(reason~) => {
       fields["kind"] = Json::string("rejected_by_hook")
@@ -58,17 +96,35 @@ fn reason_from_json_v2(json : Json) -> @posoco.NotExecutedReason? {
               fields.get("json_path"),
               fields.get("expected"),
               fields.get("actual"),
+              optional_string_array_from_json_v2(fields.get("required")),
             ) {
             (
               Some(Json::String(path)),
               Some(Json::String(expected)),
               Some(Json::String(actual)),
+              Some(required),
             ) =>
               Some(
                 @posoco.NotExecutedReason::SchemaMismatch(
                   json_path=path,
                   expected~,
                   actual~,
+                  required~,
+                ),
+              )
+            _ => None
+          }
+        Some(Json::String("malformed_arguments")) =>
+          match
+            (
+              fields.get("detail"),
+              optional_string_array_from_json_v2(fields.get("required")),
+            ) {
+            (Some(Json::String(detail)), Some(required)) =>
+              Some(
+                @posoco.NotExecutedReason::MalformedArguments(
+                  detail~,
+                  required~,
                 ),
               )
             _ => None
