@@ -7,7 +7,7 @@ pub fn outcome_wire_text(outcome : @posoco.ToolOutcome) -> String {
     SuccessWithAttachments(content~, ..) => content
     ToolReportedError(content~, ..) => content
     RuntimeFailure(message~, ..) => message
-    NotExecuted(reason~, ..) => reason.to_string()
+    NotExecuted(reason~, ..) => reason.explain()
   }
 }
 

@@ -69,7 +69,7 @@ fn message_chars(message : @posoco.Message) -> Int32 {
         }
         ToolReportedError(content~, ..) => total += content.length()
         RuntimeFailure(message~, ..) => total += message.length()
-        NotExecuted(reason~, ..) => total += reason.to_string().length()
+        NotExecuted(reason~, ..) => total += reason.explain().length()
       }
   }
   total

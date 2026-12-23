@@ -48,7 +48,29 @@ async test "kernel invoker maps kernel outcomes to ears protocol" {
     is @protocol.Failure(code="NotExecuted", content~, ..) else {
     fail("not-executed did not map to failure")
   }
-  assert_true(content.contains("OwnerNotAllowed"))
+  assert_true(content.contains("write"))
+  assert_true(content.contains("not permitted"))
+  let schema_err = @posoco-ext-bunraku.KernelScopedInvoker(
+    ctx=fake_kernel_ctx(
+      @kernel.InvocationResult::Completed(
+        @kernel.ToolOutcome::NotExecuted(
+          reason=@kernel.NotExecutedReason::SchemaMismatch(
+            json_path="$",
+            expected="required (/required)",
+            actual="missing required property: path",
+            required=["path"],
+          ),
+          original_call_id=@kernel.CallId::unchecked("c_schema"),
+        ),
+      ),
+    ),
+  )
+  guard schema_err.invoke("read", Json::null())
+    is @protocol.Failure(code="NotExecuted", content=schema_content, ..) else {
+    fail("schema mismatch did not map to failure")
+  }
+  assert_true(schema_content.contains("read"))
+  assert_true(schema_content.contains("Required fields: [path]"))
   let interrupted = @posoco-ext-bunraku.KernelScopedInvoker(
     ctx=fake_kernel_ctx(
       @kernel.InvocationResult::Interrupted(

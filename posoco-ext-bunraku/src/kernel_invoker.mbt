@@ -23,11 +23,6 @@ pub fn KernelScopedInvoker::KernelScopedInvoker(
 }
 
 ///|
-fn kernel_invoker_reason_text(reason : @kernel.NotExecutedReason) -> String {
-  reason.to_string()
-}
-
-///|
 pub impl ToolInvoker for KernelScopedInvoker with fn invoke(
   self : KernelScopedInvoker,
   name : String,
@@ -62,7 +57,7 @@ pub impl ToolInvoker for KernelScopedInvoker with fn invoke(
     @kernel.InvocationResult::Completed(@kernel.NotExecuted(reason~, ..)) =>
       @protocol.Failure(
         code="NotExecuted",
-        content=kernel_invoker_reason_text(reason),
+        content=reason.explain(tool_name=name),
         structured=None,
       )
     @kernel.InvocationResult::Interrupted(

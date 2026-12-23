@@ -228,7 +228,7 @@ pub fn acp_outcome_text(outcome : @posoco.ToolOutcome) -> String {
     ToolReportedError(content~, ..) => content
     RuntimeFailure(error_category~, message~) =>
       "[\{error_category}] \{@devkit.sanitize_label(message)}"
-    NotExecuted(reason~, ..) => "not executed: \{reason.to_string()}"
+    NotExecuted(reason~, ..) => reason.explain()
   }
 }
 
