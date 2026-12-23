@@ -56,6 +56,8 @@ pub(all) struct PermissionPolicy {
   read_tools : Array[String]
   write_tools : Array[String]
   shell_tools : Array[String]
+  mut tool_categories : Map[String, String]
+  mut tool_classifiers : Map[String, (@json.Json) -> String]
   // private fields
 }
 pub fn PermissionPolicy::PermissionPolicy(PermissionMode, approval? : &ApprovalSource?, events? : @events.Events?, workspace? : @devkit.WorkspaceAnchor?) -> Self
@@ -72,6 +74,8 @@ pub async fn PermissionPolicy::on_shutdown(Self) -> Unit
 pub async fn PermissionPolicy::on_start(Self) -> Unit
 pub async fn PermissionPolicy::on_turn_begin(Self) -> Unit
 pub async fn PermissionPolicy::on_turn_end(Self) -> Unit
+pub fn PermissionPolicy::register_tool_category(Self, String, String) -> Result[Unit, String]
+pub fn PermissionPolicy::register_tool_classifier(Self, String, (@json.Json) -> String) -> Result[Unit, String]
 #deprecated
 pub fn PermissionPolicy::tool_exposure(Self, @kernel.ToolDef) -> @kernel.ToolExposure
 pub impl @port.CommandPort for PermissionPolicy

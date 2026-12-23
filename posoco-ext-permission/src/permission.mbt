@@ -147,6 +147,13 @@ pub(all) struct PermissionPolicy {
   read_tools : Array[String]
   write_tools : Array[String]
   shell_tools : Array[String]
+  /// Host-registered per-tool categories for extension tools that are not in
+  /// the built-in arrays. Validated on registration so a tool can never be
+  /// reclassified away from a built-in class (e.g. `bash` into `read`).
+  mut tool_categories : Map[String, String]
+  /// Argument-aware classifiers for consolidated tools whose category depends
+  /// on `action` (or another argument field) rather than the tool name alone.
+  mut tool_classifiers : Map[String, (Json) -> String]
   /// Optional semantic judgement capability. Outside Auto mode it may only
   /// tighten an existing deterministic pre-approval; it never grants
   /// authority. In Auto mode it is the sole approval authority for
@@ -193,6 +200,8 @@ pub fn PermissionPolicy::PermissionPolicy(
     ],
     write_tools: ["write", "edit", "apply_patch"],
     shell_tools: ["bash", "shell", "sh", "zsh", "cmd", "powershell"],
+    tool_categories: Map::from_array([]),
+    tool_classifiers: Map::from_array([]),
     decision: None,
   }
   // Subscribe at construction: peers publish their exemption reports before
@@ -250,15 +259,131 @@ fn PermissionPolicy::mode_reminder_text(self : PermissionPolicy) -> String? {
 }
 
 ///|
-fn PermissionPolicy::classify(self : PermissionPolicy, name : String) -> String {
+fn is_declared_category(category : String) -> Bool {
+  category == "read" || category == "write" || category == "shell"
+}
+
+///|
+fn PermissionPolicy::builtin_category(
+  self : PermissionPolicy,
+  name : String,
+) -> String? {
   if self.read_tools.contains(name) {
-    "read"
+    Some("read")
   } else if self.write_tools.contains(name) {
-    "write"
+    Some("write")
   } else if self.shell_tools.contains(name) {
-    "shell"
+    Some("shell")
   } else {
-    "unknown"
+    None
+  }
+}
+
+///|
+/// Register a static permission category (`"read"`, `"write"`, or `"shell"`)
+/// for a tool name. Policy-internal categories (`unknown`, `semantic-risk`,
+/// `escalated`) and built-in conflicts are rejected. Re-registering the
+/// identical category is idempotent.
+pub fn PermissionPolicy::register_tool_category(
+  self : PermissionPolicy,
+  name : String,
+  category : String,
+) -> Result[Unit, String] {
+  let name = name.trim().to_owned()
+  let category = category.trim().to_owned()
+  if name.is_empty() {
+    return Err("permission category requires a non-empty tool name")
+  }
+  if !is_declared_category(category) {
+    return Err(
+      "invalid permission category '" +
+      category +
+      "' for '" +
+      name +
+      "' (expected read, write, or shell)",
+    )
+  }
+  match self.builtin_category(name) {
+    Some(builtin) if builtin != category =>
+      return Err(
+        "tool '" +
+        name +
+        "' already belongs to built-in class '" +
+        builtin +
+        "'",
+      )
+    _ => ()
+  }
+  if self.tool_classifiers.contains(name) {
+    return Err("tool '" + name + "' already has a permission classifier")
+  }
+  match self.tool_categories.get(name) {
+    Some(existing) if existing != category =>
+      return Err(
+        "conflicting permission category for '" +
+        name +
+        "': '" +
+        existing +
+        "' vs '" +
+        category +
+        "'",
+      )
+    _ => ()
+  }
+  self.tool_categories[name] = category
+  Ok(())
+}
+
+///|
+/// Register an argument-aware classifier for a consolidated tool. The
+/// classifier must return `"read"`, `"write"`, or `"shell"`; any other return
+/// value falls back to static classification (never silently pre-approving as
+/// `read`). Built-in tool names and duplicate registrations are rejected.
+pub fn PermissionPolicy::register_tool_classifier(
+  self : PermissionPolicy,
+  name : String,
+  classify : (Json) -> String,
+) -> Result[Unit, String] {
+  let name = name.trim().to_owned()
+  if name.is_empty() {
+    return Err("permission classifier requires a non-empty tool name")
+  }
+  if self.builtin_category(name) is Some(_) {
+    return Err(
+      "cannot override built-in permission class of '" +
+      name +
+      "' with a classifier",
+    )
+  }
+  if self.tool_classifiers.contains(name) || self.tool_categories.contains(name) {
+    return Err("tool '" + name + "' already has a registered permission rule")
+  }
+  self.tool_classifiers[name] = classify
+  Ok(())
+}
+
+///|
+fn PermissionPolicy::classify_call(
+  self : PermissionPolicy,
+  call : @posoco.ToolCall,
+) -> String {
+  let name = call.name.to_string()
+  match self.tool_classifiers.get(name) {
+    Some(classify) => {
+      let declared = classify(call.arguments).trim().to_owned()
+      if is_declared_category(declared) {
+        return declared
+      }
+    }
+    None => ()
+  }
+  match self.tool_categories.get(name) {
+    Some(category) => category
+    None =>
+      match self.builtin_category(name) {
+        Some(category) => category
+        None => "unknown"
+      }
   }
 }
 
@@ -921,7 +1046,7 @@ pub impl @posoco.PipelineHook for PermissionPolicy with fn before_tool(
   if self.exempted.contains(name) {
     return @posoco.ToolDecision::Approve(call~)
   }
-  let category = self.classify(name)
+  let category = self.classify_call(effective)
   // DecisionPort may inspect only paths that deterministic policy already
   // pre-approves. This makes semantic judgement monotonic: it can tighten an
   // approval, never relax a gate or rejection.
