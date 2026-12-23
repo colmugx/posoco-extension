@@ -152,6 +152,22 @@ async test "hawdb: typed tool outcomes round trip" {
       reason=@posoco.NotExecutedReason::SupersededByMessage,
       original_call_id=@posoco.CallId::unchecked("previous"),
     ),
+    @posoco.ToolOutcome::NotExecuted(
+      reason=@posoco.NotExecutedReason::SchemaMismatch(
+        json_path="$.input",
+        expected="string",
+        actual="number",
+        required=["input"],
+      ),
+      original_call_id=@posoco.CallId::unchecked("schema-err"),
+    ),
+    @posoco.ToolOutcome::NotExecuted(
+      reason=@posoco.NotExecutedReason::MalformedArguments(
+        detail="unexpected EOF at index 1",
+        required=["pattern"],
+      ),
+      original_call_id=@posoco.CallId::unchecked("malformed-err"),
+    ),
   ]
   let store = match HawdbSessionStore::open_in_memory() {
     Ok(value) => value

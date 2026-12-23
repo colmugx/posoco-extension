@@ -85,7 +85,7 @@ fn outcome_visible_text(outcome : @posoco.ToolOutcome) -> String {
     @posoco.ToolOutcome::SuccessWithAttachments(content~, ..) => content
     @posoco.ToolOutcome::ToolReportedError(content~, ..) => content
     @posoco.ToolOutcome::RuntimeFailure(message~, ..) => message
-    @posoco.ToolOutcome::NotExecuted(reason~, ..) => reason.to_string()
+    @posoco.ToolOutcome::NotExecuted(reason~, ..) => reason.explain()
   }
 }
 

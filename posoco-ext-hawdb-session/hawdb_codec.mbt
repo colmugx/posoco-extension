@@ -108,6 +108,29 @@ fn parse_tool_call_array(arr : Array[Json]) -> Array[@posoco.ToolCall]? {
 }
 
 ///|
+fn hawdb_string_array_json(items : Array[String]) -> Json {
+  Json::array(items.map(fn(s) { Json::string(s) }))
+}
+
+///|
+fn hawdb_optional_string_array_from_json(json : Json?) -> Array[String]? {
+  match json {
+    None => Some([])
+    Some(Json::Array(items)) => {
+      let out : Array[String] = []
+      for item in items {
+        match item {
+          Json::String(s) => out.push(s)
+          _ => return None
+        }
+      }
+      Some(out)
+    }
+    Some(_) => None
+  }
+}
+
+///|
 fn hawdb_reason_json(reason : @posoco.NotExecutedReason) -> Json {
   let fields : Map[String, Json] = Map([])
   match reason {
@@ -125,11 +148,26 @@ fn hawdb_reason_json(reason : @posoco.NotExecutedReason) -> Json {
       fields["kind"] = Json::string("revoked")
     @posoco.NotExecutedReason::SupersededByMessage =>
       fields["kind"] = Json::string("superseded_by_message")
-    @posoco.NotExecutedReason::SchemaMismatch(json_path~, expected~, actual~) => {
+    @posoco.NotExecutedReason::SchemaMismatch(
+      json_path~,
+      expected~,
+      actual~,
+      required~,
+    ) => {
       fields["kind"] = Json::string("schema_mismatch")
       fields["json_path"] = Json::string(json_path)
       fields["expected"] = Json::string(expected)
       fields["actual"] = Json::string(actual)
+      if !required.is_empty() {
+        fields["required"] = hawdb_string_array_json(required)
+      }
+    }
+    @posoco.NotExecutedReason::MalformedArguments(detail~, required~) => {
+      fields["kind"] = Json::string("malformed_arguments")
+      fields["detail"] = Json::string(detail)
+      if !required.is_empty() {
+        fields["required"] = hawdb_string_array_json(required)
+      }
     }
     @posoco.NotExecutedReason::RejectedByHook(reason~) => {
       fields["kind"] = Json::string("rejected_by_hook")
@@ -164,17 +202,35 @@ fn hawdb_reason_from_json(json : Json) -> @posoco.NotExecutedReason? {
               fields.get("json_path"),
               fields.get("expected"),
               fields.get("actual"),
+              hawdb_optional_string_array_from_json(fields.get("required")),
             ) {
             (
               Some(Json::String(path)),
               Some(Json::String(expected)),
               Some(Json::String(actual)),
+              Some(required),
             ) =>
               Some(
                 @posoco.NotExecutedReason::SchemaMismatch(
                   json_path=path,
                   expected~,
                   actual~,
+                  required~,
+                ),
+              )
+            _ => None
+          }
+        Some(Json::String("malformed_arguments")) =>
+          match
+            (
+              fields.get("detail"),
+              hawdb_optional_string_array_from_json(fields.get("required")),
+            ) {
+            (Some(Json::String(detail)), Some(required)) =>
+              Some(
+                @posoco.NotExecutedReason::MalformedArguments(
+                  detail~,
+                  required~,
                 ),
               )
             _ => None

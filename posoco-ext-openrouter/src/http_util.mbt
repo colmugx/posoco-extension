@@ -261,7 +261,7 @@ fn openrouter_eof_tolerable(
     @posoco.ModelError::ResponseParse(_) => return false
     error => raise error
   }
-  completion.has_tool_calls()
+  completion.has_tool_calls() && completion.malformed_tool_call_ids().is_empty()
 }
 
 ///|
