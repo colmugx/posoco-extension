@@ -612,6 +612,7 @@ test "stream_tool_argument_error_is_redacted_via_kit" {
       arguments_delta=Some(secret),
     ),
   )
+  acc.push(@posoco.StreamChunk::Finish(reason="length"))
   let result = Ok(@responses.validate_stream_tool_calls(provider="kimi", acc)) catch {
     e => Err(e)
   }

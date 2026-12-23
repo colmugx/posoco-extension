@@ -310,6 +310,7 @@ test "t07b_deepseek_stream_tool_argument_error_is_redacted" {
       arguments_delta=Some(secret),
     ),
   )
+  acc.push(@posoco.StreamChunk::Finish(reason="length"))
   let result = Ok(validate_deepseek_stream_tool_calls(acc)) catch {
     e => Err(e)
   }
