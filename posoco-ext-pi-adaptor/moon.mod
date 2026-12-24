@@ -7,7 +7,7 @@ preferred_target = "js"
 supported_targets = "js"
 
 import {
-  "colmugx/posoco@0.28.4",
+  "colmugx/posoco@0.28.5",
 }
 
 readme = "README.mbt.md"

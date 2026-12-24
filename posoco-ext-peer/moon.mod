@@ -15,7 +15,7 @@ keywords = [ "posoco", "peer", "m7", "protocol", "ipc" ]
 description = "Host-neutral Cetas M7 protocol, tool definitions, and peer turn policy"
 
 import {
-  "colmugx/posoco@0.28.4",
+  "colmugx/posoco@0.28.5",
   "posoco/devkit@0.4.2",
 }
 

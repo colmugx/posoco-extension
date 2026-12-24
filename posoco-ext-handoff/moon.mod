@@ -3,7 +3,7 @@ name = "colmugx/posoco-ext-handoff"
 version = "0.1.0"
 
 import {
-  "colmugx/posoco@0.28.4",
+  "colmugx/posoco@0.28.5",
 }
 
 readme = "README.mbt.md"

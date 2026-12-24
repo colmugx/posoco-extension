@@ -11,6 +11,6 @@ license = "Apache-2.0"
 description = "Transactional native HawDB SessionStore for Posoco"
 
 import {
-  "colmugx/posoco@0.28.4",
+  "colmugx/posoco@0.28.5",
   "nowledge-co/hawdb@0.46.0",
 }
