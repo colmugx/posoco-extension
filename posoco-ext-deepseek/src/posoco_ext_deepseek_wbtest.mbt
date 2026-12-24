@@ -1314,7 +1314,7 @@ test "repetition guard injects convergence hint only on repeated tool calls" {
   guard hint.get("content") is Some(String(instruction)) else {
     fail("expected convergence instruction")
   }
-  assert_true(instruction.contains("three times"))
+  assert_eq(instruction, @dk.convergence_instruction())
   // Request-level injection must not mutate the caller's transcript.
   assert_eq(messages.length(), 4)
 }
