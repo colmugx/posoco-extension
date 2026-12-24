@@ -164,7 +164,6 @@ pub impl @posoco.ToolProvider for BunrakuExtension with fn list_tools(
             "description": "Brief summary of what the program will do",
           },
         },
-        "required": ["description"],
         "additionalProperties": false,
       },
       owner=@posoco.OwnerId::unchecked("posoco_ext_bunraku"),

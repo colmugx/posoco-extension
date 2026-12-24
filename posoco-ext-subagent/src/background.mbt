@@ -14,6 +14,11 @@ priv struct BackgroundRecord {
   /// Parent session that spawned this child: a queued question wakes the
   /// spawning session, never whichever session happens to run last.
   session : String
+  /// The spawning tool call of this record's current run. Every lifecycle and
+  /// question frame names it, so hosts join a frame to its transcript row by
+  /// call id instead of having to reconstruct the pairing from the child
+  /// session. `""` when the frame cannot name its run.
+  parent_call : String
   /// Terminal identity of the record's current run: the receipt id of the
   /// Agent-owned task whose outcome envelope will name it, or `""` for a
   /// blocking foreground run (which carries no envelope identity). The
@@ -27,8 +32,9 @@ priv struct BackgroundRecord {
 fn BackgroundRecord::BackgroundRecord(
   kind~ : String,
   session~ : String = "",
+  parent_call~ : String = "",
 ) -> BackgroundRecord {
-  { kind, session, run_id: "", state: Running, }
+  { kind, session, parent_call, run_id: "", state: Running, }
 }
 
 ///|
@@ -152,9 +158,12 @@ fn record_state_word(state : BackgroundRecordState) -> String {
 
 ///|
 /// Emit one extension-labeled `Custom` event on the subscription channel.
-/// `parent_call` is the spawning call id for events that belong to a live
-/// foreground run; lifecycle labels for background children pass
-/// `"background"` (no parent row exists).
+/// `parent_call` is the spawning tool call the event belongs to — for a
+/// background child's lifecycle and question frames that is the `subagent`
+/// call that spawned its current run, the same id its turn events carry, so
+/// every frame of one run names the same parent row. It is `""` only for a
+/// frame that cannot name its run (a superseded run's terminal, whose call id
+/// the resume already replaced).
 fn SubagentTools::emit_custom(
   self : SubagentTools,
   child_session : String,
@@ -196,13 +205,14 @@ fn SubagentTools::emit_exit(
   self : SubagentTools,
   kind~ : String,
   child_session~ : String,
+  parent_call~ : String,
   state_word~ : String,
   detail~ : String,
 ) -> Unit {
   self.emit_custom(
     child_session,
     kind,
-    "background",
+    parent_call,
     "background_exited",
     Json::object({
       "child_session": Json::string(child_session),
@@ -420,9 +430,10 @@ fn question_envelope(info : QuestionInfo, kind : String) -> String {
 
 ///|
 /// Append one synthetic user message carrying every un-injected question
-/// envelope, and announce each on the subscription channel (parent_call is
-/// the background label: these asks arrive outside any live subagent-tool
-/// call). Exactly-once per question id — the drain is the delivery.
+/// envelope, and announce each on the subscription channel. `parent_call` is
+/// the spawn call recorded for the child's current run, so the ask lands on
+/// the same row as that run's other frames. Exactly-once per question id —
+/// the drain is the delivery.
 fn SubagentTools::inject_queued_questions(
   self : SubagentTools,
   messages : Array[@posoco.Message],
@@ -433,15 +444,15 @@ fn SubagentTools::inject_queued_questions(
   }
   let lines : Array[String] = []
   for info in queued {
-    let kind = match self.registry.get(info.child_session) {
-      Some(record) => record.kind
-      None => ""
+    let (kind, parent_call) = match self.registry.get(info.child_session) {
+      Some(record) => (record.kind, record.parent_call)
+      None => ("", "")
     }
     lines.push(question_envelope(info, kind))
     self.emit_custom(
       info.child_session,
       kind,
-      "background",
+      parent_call,
       "question_asked",
       Json::object({
         "question_id": Json::string(info.id),
@@ -514,14 +525,22 @@ fn SubagentTools::emit_delivered(
   task_id~ : String,
   child_session~ : String,
 ) -> Unit {
-  let kind = match self.registry.get(child_session) {
-    Some(record) => record.kind
-    None => ""
+  // The ack names its run's spawn call only while the record still belongs to
+  // that run: an ack for a run a later `resume` already replaced cannot claim
+  // the successor's call id.
+  let (kind, parent_call) = match self.registry.get(child_session) {
+    Some(record) =>
+      if record.run_id == task_id {
+        (record.kind, record.parent_call)
+      } else {
+        (record.kind, "")
+      }
+    None => ("", "")
   }
   self.emit_custom(
     child_session,
     kind,
-    "background",
+    parent_call,
     "background_delivered",
     Json::object({
       "task_id": Json::string(task_id),
@@ -539,6 +558,7 @@ fn SubagentTools::emit_terminal(
   self : SubagentTools,
   child_session : String,
   kind : String,
+  parent_call : String,
   state_word : String,
   summary : String,
   task_id : String,
@@ -547,7 +567,7 @@ fn SubagentTools::emit_terminal(
   self.emit_custom(
     child_session,
     kind,
-    "background",
+    parent_call,
     "background_terminal",
     Json::object({
       "child_session": Json::string(child_session),
@@ -581,9 +601,12 @@ fn SubagentTools::record_terminal(
     None => return
   }
   if record.run_id != task_id {
+    // The replaced run's spawn call is gone from the record; name none rather
+    // than misattribute this terminal to the successor's call.
     self.emit_terminal(
       child_session,
       record.kind,
+      "",
       state_word,
       summary,
       task_id,
@@ -605,6 +628,7 @@ fn SubagentTools::record_terminal(
   self.emit_terminal(
     child_session,
     record.kind,
+    record.parent_call,
     state_word,
     summary,
     task_id,
