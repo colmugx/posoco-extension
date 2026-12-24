@@ -3,19 +3,22 @@
 /// fail-closed five-dimension capability plan JSON (`SandboxPlan` wire schema).
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum FuwaboxPathAccess {
   ReadOnly
   ReadWrite
   Hidden
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct FuwaboxPathRule {
   path : String
   access : FuwaboxPathAccess
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct FuwaboxShellPlan {
   backend : String
   program : String
@@ -25,11 +28,11 @@ pub(all) struct FuwaboxShellPlan {
   rules : Array[FuwaboxPathRule]
   env : Array[(String, String)]
   broker_socket : String?
-} derive(Show, Eq)
+}
 
 ///|
 fn clean_abs_root(path : String) -> Result[String, String] {
-  let trimmed = path.trim().to_string()
+  let trimmed = path.trim().to_owned()
   if trimmed.is_empty() || !trimmed.has_prefix("/") {
     return Err("fail-closed: workspace root must be an absolute path: " + path)
   }
@@ -52,18 +55,18 @@ pub fn plan_from_workspace_policy(
   ws : @workspace.WorkspacePolicy,
   program : String,
   args : Array[String],
-  backend? : String = "linux_bwrap",
-  tmp_dir? : String = "/tmp",
-  network_allow_all? : Bool = false,
-  env? : Array[(String, String)] = [("PATH", "/usr/local/bin:/usr/bin:/bin")],
-  extra_hidden_paths? : Array[String] = [],
-  broker_socket? : String? = None,
+  backend~ : String = "linux_bwrap",
+  tmp_dir~ : String = "/tmp",
+  network_allow_all~ : Bool = false,
+  env~ : Array[(String, String)] = [("PATH", "/usr/local/bin:/usr/bin:/bin")],
+  extra_hidden_paths~ : Array[String] = [],
+  broker_socket~ : String? = None,
 ) -> Result[FuwaboxShellPlan, String] {
   let root = match clean_abs_root(ws.root) {
     Ok(r) => r
     Err(e) => return Err(e)
   }
-  let clean_prog = program.trim().to_string()
+  let clean_prog = program.trim().to_owned()
   if clean_prog.is_empty() {
     return Err("fail-closed: command program must be non-empty")
   }

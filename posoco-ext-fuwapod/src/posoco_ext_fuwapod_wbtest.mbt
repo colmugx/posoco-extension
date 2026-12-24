@@ -5,7 +5,7 @@ priv struct FakeFuwapodBackend {
 }
 
 ///|
-impl FuwapodBackend for FakeFuwapodBackend with snapshot(
+fn FakeFuwapodBackend::build_snapshot(
   self : FakeFuwapodBackend,
 ) -> Result[PodSnapshot, String] {
   Ok({
@@ -21,12 +21,19 @@ impl FuwapodBackend for FakeFuwapodBackend with snapshot(
 }
 
 ///|
-impl FuwapodBackend for FakeFuwapodBackend with exec(
+impl FuwapodBackend for FakeFuwapodBackend with fn snapshot(
+  self : FakeFuwapodBackend,
+) -> Result[PodSnapshot, String] noraise {
+  self.build_snapshot()
+}
+
+///|
+impl FuwapodBackend for FakeFuwapodBackend with fn exec(
   self : FakeFuwapodBackend,
   program : String,
   args : Array[String],
   _cwd : String?,
-) -> Result[PodExecOutput, String] {
+) -> Result[PodExecOutput, String] noraise {
   match self.state {
     NeedsHuman(..) => Err("pod awaiting human takeover")
     _ => Ok({ exit_code: 0, stdout: program + " " + args.join(" "), stderr: "" })
@@ -34,10 +41,10 @@ impl FuwapodBackend for FakeFuwapodBackend with exec(
 }
 
 ///|
-impl FuwapodBackend for FakeFuwapodBackend with read_file(
+impl FuwapodBackend for FakeFuwapodBackend with fn read_file(
   self : FakeFuwapodBackend,
   path : String,
-) -> Result[String, String] {
+) -> Result[String, String] noraise {
   match self.files.get(path) {
     Some(v) => Ok(v)
     None => Err("missing file: " + path)
@@ -45,23 +52,23 @@ impl FuwapodBackend for FakeFuwapodBackend with read_file(
 }
 
 ///|
-impl FuwapodBackend for FakeFuwapodBackend with write_file(
+impl FuwapodBackend for FakeFuwapodBackend with fn write_file(
   self : FakeFuwapodBackend,
   path : String,
   content : String,
-) -> Result[Unit, String] {
-  self.files.set(path, content)
+) -> Result[Unit, String] noraise {
+  self.files[path] = content
   Ok(())
 }
 
 ///|
-impl FuwapodBackend for FakeFuwapodBackend with request_takeover(
+impl FuwapodBackend for FakeFuwapodBackend with fn request_takeover(
   self : FakeFuwapodBackend,
   kind : String,
   detail : String,
-) -> Result[PodSnapshot, String] {
+) -> Result[PodSnapshot, String] noraise {
   self.state = NeedsHuman(kind~, detail~)
-  self.snapshot()
+  self.build_snapshot()
 }
 
 ///|
@@ -99,7 +106,7 @@ test "pod_ui_resource_draft projects running and needs_human takeover actions" {
 
 ///|
 test "FuwapodExtension advertises four tools under posoco_ext_fuwapod" {
-  let backend : FakeFuwapodBackend = { state: Running, files: Map::new() }
+  let backend : FakeFuwapodBackend = { state: Running, files: Map([]) }
   let ext = FuwapodExtension::new(backend, session_id="sess-band")
   assert_eq(ext.extension_id(), EXTENSION_ID)
   let tools = ext.list_tools()

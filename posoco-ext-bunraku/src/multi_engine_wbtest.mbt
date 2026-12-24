@@ -4,12 +4,14 @@ priv struct FakeMoeJsPort {
 }
 
 ///|
-impl JsEnginePort for FakeMoeJsPort with fn runtime_name(_self : FakeMoeJsPort) -> String {
+impl JsEnginePort for FakeMoeJsPort with fn runtime_name(
+  _self : FakeMoeJsPort,
+) -> String {
   "moejs"
 }
 
 ///|
-impl JsEnginePort for FakeMoeJsPort with async fn eval_sandboxed(
+impl JsEnginePort for FakeMoeJsPort with fn eval_sandboxed(
   self : FakeMoeJsPort,
   code : String,
   entry_point : String,
@@ -19,7 +21,7 @@ impl JsEnginePort for FakeMoeJsPort with async fn eval_sandboxed(
 ) -> GuestExecutionOutcome noraise {
   self.calls.push(entry_point + ":" + code)
   bridge.emit_stage("js-1", "Running in moejs", false)
-  let _ = bridge.call_tool("read_file", input)
+  ignore(bridge.call_tool("read_file", input))
   bridge.emit_stage("js-1", "Running in moejs", true)
   GuestExecutionOutcome::success(
     Json::object(
@@ -39,7 +41,7 @@ priv struct FakeHostBridge {
 }
 
 ///|
-impl GuestHostBridge for FakeHostBridge with async fn call_tool(
+impl GuestHostBridge for FakeHostBridge with fn call_tool(
   self : FakeHostBridge,
   name : String,
   _arguments : Json,

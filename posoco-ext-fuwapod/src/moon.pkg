@@ -1,3 +1,4 @@
 import {
   "colmugx/posoco",
+  "moonbitlang/core/debug",
 }
