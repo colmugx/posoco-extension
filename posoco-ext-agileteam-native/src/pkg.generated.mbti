@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "colmugx/posoco-ext-agileteam-native"
 
 import {
@@ -15,9 +15,7 @@ pub fn default_board_runtime(Int32, client_queue_depth? : Int32) -> @runtime.Boa
 // Errors
 
 // Types and methods
-pub struct NativeBoardWebServer {
-  // private fields
-}
+type NativeBoardWebServer
 pub fn NativeBoardWebServer::NativeBoardWebServer(backend? : @backend.BoardBackend?) -> Self
 pub async fn NativeBoardWebServer::bind(Self) -> Result[@runtime.BoardEndpoint, String]
 pub fn NativeBoardWebServer::browser_url(Self) -> String?

@@ -1,18 +1,18 @@
 ///|
-pub struct NativeBoardWebServer {
+struct NativeBoardWebServer {
   /// The single authoritative seam: snapshot bootstrap, command handling
   /// and the live stream all come from the installed backend. `None` means
   /// the server is only presentation plumbing and refuses to bind.
-  priv mut backend : @backend.BoardBackend?
-  priv mut listener : @http.Server?
-  priv mut app : @moonback.App?
-  priv mut endpoint : BoardEndpoint?
-  priv mut token : String?
-  priv mut alive : Bool
-  priv mut closing : Bool
-  priv mut error : String?
-  priv stop : @core_async.Cond
-  priv mut serving : Bool
+  mut backend : @backend.BoardBackend?
+  mut listener : @http.Server?
+  mut app : @moonback.App?
+  mut endpoint : BoardEndpoint?
+  mut token : String?
+  mut alive : Bool
+  mut closing : Bool
+  mut error : String?
+  stop : @core_async.Cond
+  mut serving : Bool
 }
 
 ///|
