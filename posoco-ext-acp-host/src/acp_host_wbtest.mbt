@@ -470,7 +470,7 @@ async test "acp_host_runner reuses warm connection, skips effort for Orchestrato
   @async.with_task_group(async fn(group) {
     let inbox : @async.Queue[String] = @async.Queue(kind=Unbounded)
     let enqueue = fn(s : String) { ignore(inbox.try_put(s)) catch { _ => () } }
-    let spawn_count : Ref[Int] = { val: 0 }
+    let spawn_count : Ref[Int32] = { val: 0, }
     let config_calls : Array[(String, String)] = []
 
     let transport : AcpTransport = {
@@ -494,7 +494,9 @@ async test "acp_host_runner reuses warm connection, skips effort for Orchestrato
                 ("id", req_id),
                 (
                   "result",
-                  Json::object(Map::from_array([("protocolVersion", Json::number(1.0))])),
+                  Json::object(
+                    Map::from_array([("protocolVersion", Json::number(1.0))]),
+                  ),
                 ),
               ]),
             ).stringify(),
@@ -530,7 +532,9 @@ async test "acp_host_runner reuses warm connection, skips effort for Orchestrato
                     ("id", req_id),
                     (
                       "result",
-                      Json::object(Map::from_array([("configOptions", opts_json)])),
+                      Json::object(
+                        Map::from_array([("configOptions", opts_json)]),
+                      ),
                     ),
                   ]),
                 ).stringify(),
@@ -558,7 +562,9 @@ async test "acp_host_runner reuses warm connection, skips effort for Orchestrato
                 ("id", req_id),
                 (
                   "result",
-                  Json::object(Map::from_array([("stopReason", Json::string("end_turn"))])),
+                  Json::object(
+                    Map::from_array([("stopReason", Json::string("end_turn"))]),
+                  ),
                 ),
               ]),
             ).stringify(),
@@ -582,7 +588,7 @@ async test "acp_host_runner reuses warm connection, skips effort for Orchestrato
       }),
     )
     runner.sync_agents([builtin_acp_presets()[0]])
-    let saw_plan_count : Ref[Int] = { val: 0 }
+    let saw_plan_count : Ref[Int32] = { val: 0, }
     // Turn 1: Neon + xhigh + auto
     match
       runner.run_turn(
@@ -630,7 +636,9 @@ async test "acp_host_runner reuses warm connection, skips effort for Orchestrato
       Err(e) => fail(e)
     }
     assert_eq(spawn_count.val, 1)
-    assert_true(config_calls.contains(("model", "gemini-pro-orchestrator-neon")))
+    assert_true(
+      config_calls.contains(("model", "gemini-pro-orchestrator-neon")),
+    )
     assert_false(config_calls.any(fn(pair) { pair.0 == "thought_level" }))
     runner.shutdown()
   })

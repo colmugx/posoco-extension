@@ -270,7 +270,7 @@ pub async fn AcpClient::spawn(
   let transport : AcpTransport = {
     read_line: async fn() -> String? noraise {
       while true {
-        let mut nl : Int = -1
+        let mut nl : Int32 = -1
         for i = 0; i < byte_buf.length(); i = i + 1 {
           if byte_buf[i] == b'\n' {
             nl = i
@@ -993,7 +993,10 @@ pub fn parse_session_new_capabilities(
     for e in efforts {
       push_unique_str(candidate_efforts, e)
     }
-    for std_e in ["off", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] {
+    for
+      std_e in [
+        "off", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
+      ] {
       push_unique_str(candidate_efforts, std_e)
     }
     let mut saw_variant_matrix = false
@@ -1175,7 +1178,7 @@ pub async fn AcpClient::set_model(
   if !resolved_cid.is_empty() {
     match self.set_config_option(acp_session_id, resolved_cid, trimmed) {
       Ok(_) => {
-        self.capabilities = { ..self.capabilities, current_model_id: trimmed }
+        self.capabilities = { ..self.capabilities, current_model_id: trimmed, }
         return Ok(())
       }
       Err(_) => ()
@@ -1188,7 +1191,7 @@ pub async fn AcpClient::set_model(
     )
     match self.call("session/set_model", params) {
       Ok(_) => {
-        self.capabilities = { ..self.capabilities, current_model_id: trimmed }
+        self.capabilities = { ..self.capabilities, current_model_id: trimmed, }
         Ok(())
       }
       Err(err) => Err(err)
@@ -1202,13 +1205,16 @@ pub async fn AcpClient::set_model(
     )
     match self.call("session/set_model", params) {
       Ok(_) => {
-        self.capabilities = { ..self.capabilities, current_model_id: trimmed }
+        self.capabilities = { ..self.capabilities, current_model_id: trimmed, }
         Ok(())
       }
       Err(_) =>
         match self.set_config_option(acp_session_id, "model", trimmed) {
           Ok(_) => {
-            self.capabilities = { ..self.capabilities, current_model_id: trimmed }
+            self.capabilities = {
+              ..self.capabilities,
+              current_model_id: trimmed,
+            }
             Ok(())
           }
           Err(err) => Err(err)
@@ -1266,7 +1272,7 @@ pub async fn AcpClient::set_mode(
   if !mode_cid.is_empty() {
     match self.set_config_option(acp_session_id, mode_cid, trimmed) {
       Ok(_) => {
-        self.capabilities = { ..self.capabilities, current_mode_id: trimmed }
+        self.capabilities = { ..self.capabilities, current_mode_id: trimmed, }
         return Ok(())
       }
       Err(_) => ()
@@ -1280,7 +1286,7 @@ pub async fn AcpClient::set_mode(
   )
   match self.call("session/set_mode", params) {
     Ok(_) => {
-      self.capabilities = { ..self.capabilities, current_mode_id: trimmed }
+      self.capabilities = { ..self.capabilities, current_mode_id: trimmed, }
       Ok(())
     }
     Err(err) => Err(err)

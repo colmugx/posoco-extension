@@ -429,7 +429,9 @@ pub async fn AcpHostRunner::set_session_mode(
   }
   match self.sessions.get(host_session_id) {
     Some(entry) if !entry.client.is_closed() =>
-      ignore(entry.client.set_mode(entry.acp_session_id, mode.trim().to_owned()))
+      ignore(
+        entry.client.set_mode(entry.acp_session_id, mode.trim().to_owned()),
+      )
     _ => ()
   }
 }
