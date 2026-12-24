@@ -57,7 +57,7 @@ pub(all) struct PluginManifest {
 ///|
 fn pm_str(fields : Map[String, Json], key : String) -> String {
   match fields.get(key) {
-    Some(Json::String(s)) => s.trim().to_string()
+    Some(Json::String(s)) => s.trim().to_owned()
     _ => ""
   }
 }
@@ -70,7 +70,7 @@ fn pm_str_array(fields : Map[String, Json], key : String) -> Array[String] {
       for item in items {
         match item {
           Json::String(s) if !s.trim().is_empty() =>
-            out.push(s.trim().to_string())
+            out.push(s.trim().to_owned())
           _ => ()
         }
       }
