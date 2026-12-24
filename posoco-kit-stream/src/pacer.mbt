@@ -61,7 +61,7 @@ pub fn PacerConfig::default() -> PacerConfig {
 }
 
 ///|
-struct ArrivalSample {
+priv struct ArrivalSample {
   ts_ms : Int64
   chars : Int32
 }
