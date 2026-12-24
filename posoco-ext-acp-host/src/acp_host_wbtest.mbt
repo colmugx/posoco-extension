@@ -382,3 +382,256 @@ test "parse_session_new_capabilities reads configOptions (grouped & flat) and le
   assert_eq(legacy.models[1].id, "claude-opus-4")
   assert_eq(legacy.models[1].name, "Claude Opus 4")
 }
+
+///|
+test "parse_session_new_capabilities derives per-model efforts and excludes effort-less Orchestrator" {
+  let raw =
+    #|{
+    #|  "sessionId": "agy-s-1",
+    #|  "models": {
+    #|    "currentModelId": "gemini-4-neon-high",
+    #|    "availableModels": [
+    #|      {"modelId": "gemini-4-neon-low", "name": "Gemini Neon (Low)"},
+    #|      {"modelId": "gemini-4-neon-medium", "name": "Gemini Neon (Medium)"},
+    #|      {"modelId": "gemini-4-neon-high", "name": "Gemini Neon (High)"},
+    #|      {"modelId": "gemini-4-neon-xhigh", "name": "Gemini Neon (XHigh)"},
+    #|      {"modelId": "gemini-pro-orchestrator-neon", "name": "Orchestrator (Neon)"},
+    #|      {"modelId": "claude-opus-5-5-low", "name": "Claude Opus 5.5 (Low)"},
+    #|      {"modelId": "claude-opus-5-5-medium", "name": "Claude Opus 5.5 (Medium)"},
+    #|      {"modelId": "claude-opus-5-5-high", "name": "Claude Opus 5.5 (High)"}
+    #|    ]
+    #|  },
+    #|  "modes": {
+    #|    "currentModeId": "default",
+    #|    "availableModes": [
+    #|      {"id": "default", "name": "Default"},
+    #|      {"id": "accept-edits", "name": "Accept edits"},
+    #|      {"id": "auto", "name": "Auto"},
+    #|      {"id": "plan", "name": "Plan"}
+    #|    ]
+    #|  },
+    #|  "configOptions": [
+    #|    {
+    #|      "id": "model",
+    #|      "category": "model",
+    #|      "currentValue": "gemini-4-neon",
+    #|      "options": [
+    #|        {"value": "gemini-4-neon", "name": "Gemini Neon"},
+    #|        {"value": "gemini-pro-orchestrator-neon", "name": "Orchestrator (Neon)"},
+    #|        {"value": "claude-opus-5-5", "name": "Claude Opus 5.5"}
+    #|      ]
+    #|    },
+    #|    {
+    #|      "id": "thought_level",
+    #|      "category": "thought_level",
+    #|      "currentValue": "high",
+    #|      "options": [
+    #|        {"value": "low", "name": "Low"},
+    #|        {"value": "medium", "name": "Medium"},
+    #|        {"value": "high", "name": "High"},
+    #|        {"value": "xhigh", "name": "Extra"}
+    #|      ]
+    #|    },
+    #|    {
+    #|      "id": "mode",
+    #|      "category": "mode",
+    #|      "currentValue": "default",
+    #|      "options": [
+    #|        {"value": "default", "name": "Default"},
+    #|        {"value": "auto", "name": "Auto"}
+    #|      ]
+    #|    }
+    #|  ]
+    #|}
+  guard (@json.parse(raw) catch { _ => Json::null() }) is Json::Object(fields) else {
+    fail("expected object")
+  }
+  let caps = parse_session_new_capabilities(fields)
+  assert_eq(caps.effort_config_id, "thought_level")
+  assert_eq(caps.mode_config_id, "mode")
+  assert_eq(caps.modes, ["default", "auto", "accept-edits", "plan"])
+  assert_eq(caps.models.length(), 3)
+  // Neon supports 4 levels
+  assert_eq(caps.models[0].id, "gemini-4-neon")
+  assert_eq(caps.models[0].efforts, ["low", "medium", "high", "xhigh"])
+  assert_eq(caps.models[0].default_effort, "high")
+  // Orchestrator has NO effort variants
+  assert_eq(caps.models[1].id, "gemini-pro-orchestrator-neon")
+  assert_eq(caps.models[1].efforts, [])
+  assert_eq(caps.models[1].default_effort, "")
+  // Claude Opus supports 3 levels (no xhigh)
+  assert_eq(caps.models[2].id, "claude-opus-5-5")
+  assert_eq(caps.models[2].efforts, ["low", "medium", "high"])
+  assert_eq(caps.models[2].default_effort, "high")
+}
+
+///|
+async test "acp_host_runner reuses warm connection, skips effort for Orchestrator, and captures plan & tools" {
+  @async.with_task_group(async fn(group) {
+    let inbox : @async.Queue[String] = @async.Queue(kind=Unbounded)
+    let enqueue = fn(s : String) { ignore(inbox.try_put(s)) catch { _ => () } }
+    let spawn_count : Ref[Int] = { val: 0 }
+    let config_calls : Array[(String, String)] = []
+
+    let transport : AcpTransport = {
+      read_line: async fn() -> String? noraise {
+        let res : String? = Some(inbox.get()) catch { _ => None }
+        res
+      },
+      write_line: fn(line : String) -> Result[Unit, String] noraise {
+        let parsed = @json.parse(line) catch { _ => return Ok(()) }
+        let fields = match parsed {
+          Json::Object(m) => m
+          _ => return Ok(())
+        }
+        let method_name = json_str(fields, "method")
+        let req_id = fields.get("id").unwrap_or(Json::null())
+        if method_name == "initialize" {
+          enqueue(
+            Json::object(
+              Map::from_array([
+                ("jsonrpc", Json::string("2.0")),
+                ("id", req_id),
+                (
+                  "result",
+                  Json::object(Map::from_array([("protocolVersion", Json::number(1.0))])),
+                ),
+              ]),
+            ).stringify(),
+          )
+        } else if method_name == "session/new" {
+          let resp =
+            #|{"jsonrpc":"2.0","id":2,"result":{"sessionId":"warm-1","configOptions":[{"id":"model","category":"model","currentValue":"gemini-4-neon","options":[{"value":"gemini-4-neon","name":"Gemini Neon"},{"value":"gemini-pro-orchestrator-neon","name":"Orchestrator (Neon)"}]},{"id":"thought_level","category":"thought_level","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"},{"value":"xhigh","name":"Extra"}]},{"id":"mode","category":"mode","currentValue":"default","options":[{"value":"default","name":"Default"},{"value":"auto","name":"Auto"}]}]}}
+          enqueue(resp)
+        } else if method_name == "session/set_config_option" {
+          match fields.get("params") {
+            Some(Json::Object(pm)) => {
+              let cid = json_str(pm, "configId")
+              let val = json_str(pm, "value")
+              config_calls.push((cid, val))
+              let opts_json : Json = if cid == "model" &&
+                val == "gemini-pro-orchestrator-neon" {
+                let raw_orch =
+                  #|[{"id":"model","category":"model","currentValue":"gemini-pro-orchestrator-neon","options":[{"value":"gemini-4-neon","name":"Gemini Neon"},{"value":"gemini-pro-orchestrator-neon","name":"Orchestrator (Neon)"}]},{"id":"mode","category":"mode","currentValue":"auto","options":[{"value":"default","name":"Default"},{"value":"auto","name":"Auto"}]}]
+                @json.parse(raw_orch) catch {
+                  _ => Json::array([])
+                }
+              } else {
+                let raw_neon =
+                  #|[{"id":"model","category":"model","currentValue":"gemini-4-neon","options":[{"value":"gemini-4-neon","name":"Gemini Neon"},{"value":"gemini-pro-orchestrator-neon","name":"Orchestrator (Neon)"}]},{"id":"thought_level","category":"thought_level","currentValue":"xhigh","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"},{"value":"xhigh","name":"Extra"}]},{"id":"mode","category":"mode","currentValue":"auto","options":[{"value":"default","name":"Default"},{"value":"auto","name":"Auto"}]}]
+                @json.parse(raw_neon) catch {
+                  _ => Json::array([])
+                }
+              }
+              enqueue(
+                Json::object(
+                  Map::from_array([
+                    ("jsonrpc", Json::string("2.0")),
+                    ("id", req_id),
+                    (
+                      "result",
+                      Json::object(Map::from_array([("configOptions", opts_json)])),
+                    ),
+                  ]),
+                ).stringify(),
+              )
+            }
+            _ => ()
+          }
+        } else if method_name == "session/prompt" {
+          let plan_evt =
+            #|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"warm-1","update":{"sessionUpdate":"plan","entries":[{"content":"Analyze codebase","priority":"high","status":"completed"},{"content":"Apply fix","priority":"high","status":"in_progress"}]}}}
+          let tc_evt =
+            #|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"warm-1","update":{"sessionUpdate":"tool_call","toolCallId":"tc-9","title":"read_file","kind":"read","status":"running","rawInput":{"path":"main.mbt"}}}}
+          let tcu_evt =
+            #|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"warm-1","update":{"sessionUpdate":"tool_call_update","toolCallId":"tc-9","title":"read_file","status":"completed","rawOutput":"fn main {}"}}}
+          let msg_evt =
+            #|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"warm-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Done."}}}}
+          enqueue(plan_evt)
+          enqueue(tc_evt)
+          enqueue(tcu_evt)
+          enqueue(msg_evt)
+          enqueue(
+            Json::object(
+              Map::from_array([
+                ("jsonrpc", Json::string("2.0")),
+                ("id", req_id),
+                (
+                  "result",
+                  Json::object(Map::from_array([("stopReason", Json::string("end_turn"))])),
+                ),
+              ]),
+            ).stringify(),
+          )
+        }
+        Ok(())
+      },
+      close: fn() { () },
+    }
+
+    let runner = AcpHostRunner::new(
+      transport_factory=Some(fn(
+        cfg,
+        _cwd,
+        cbs,
+      ) -> Result[AcpClient, String] noraise {
+        spawn_count.val += 1
+        let client = AcpClient::from_transport(cfg.id, transport, callbacks=cbs)
+        client.start_reader(group)
+        Ok(client)
+      }),
+    )
+    runner.sync_agents([builtin_acp_presets()[0]])
+    let saw_plan_count : Ref[Int] = { val: 0 }
+    // Turn 1: Neon + xhigh + auto
+    match
+      runner.run_turn(
+        group,
+        "scena-warm-1",
+        "agy",
+        "/tmp/proj",
+        "first turn",
+        mode="auto",
+        model="gemini-4-neon",
+        effort="xhigh",
+        on_update=fn(u) {
+          if u.kind == "plan" {
+            saw_plan_count.val = u.plan_entries.length()
+          }
+        },
+      ) {
+      Ok(turn) => {
+        assert_eq(turn.tool_calls.length(), 1)
+        assert_eq(turn.tool_calls[0].tool_call_id, "tc-9")
+        assert_eq(turn.tool_calls[0].status, "completed")
+      }
+      Err(e) => fail(e)
+    }
+    assert_eq(spawn_count.val, 1)
+    assert_eq(saw_plan_count.val, 2)
+    assert_true(config_calls.contains(("thought_level", "xhigh")))
+    assert_true(config_calls.contains(("mode", "auto")))
+
+    // Turn 2: switch to Orchestrator on same warm connection — should NOT respawn
+    // and must NOT emit `thought_level` after Orchestrator drops it.
+    config_calls.clear()
+    match
+      runner.run_turn(
+        group,
+        "scena-warm-1",
+        "agy",
+        "/tmp/proj",
+        "second turn",
+        mode="auto",
+        model="gemini-pro-orchestrator-neon",
+        effort="xhigh",
+      ) {
+      Ok(_) => ()
+      Err(e) => fail(e)
+    }
+    assert_eq(spawn_count.val, 1)
+    assert_true(config_calls.contains(("model", "gemini-pro-orchestrator-neon")))
+    assert_false(config_calls.any(fn(pair) { pair.0 == "thought_level" }))
+    runner.shutdown()
+  })
+}

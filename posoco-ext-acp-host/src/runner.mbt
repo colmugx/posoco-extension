@@ -6,6 +6,7 @@
 ///|
 priv struct ActiveAcpEntry {
   agent_id : String
+  cwd : String
   acp_session_id : String
   client : AcpClient
   mut active_turn : Bool
@@ -14,6 +15,7 @@ priv struct ActiveAcpEntry {
 ///|
 struct AcpHostRunner {
   agents : Map[String, AcpAgentConfig]
+  agent_caps : Map[String, AcpSessionCapabilities]
   sessions : Map[String, ActiveAcpEntry]
   transport_factory : (async (AcpAgentConfig, String, AcpClientCallbacks) -> Result[
     AcpClient,
@@ -30,6 +32,7 @@ pub fn AcpHostRunner::new(
 ) -> AcpHostRunner {
   {
     agents: Map::from_array([]),
+    agent_caps: Map::from_array([]),
     sessions: Map::from_array([]),
     transport_factory,
   }
@@ -131,7 +134,10 @@ pub async fn AcpHostRunner::probe_models(
   done.val = true
   client.close()
   match res {
-    Ok(caps) => Ok(caps)
+    Ok(caps) => {
+      self.agent_caps[norm_agent] = caps
+      Ok(caps)
+    }
     Err(err) =>
       Err(
         if timed_out.val {
@@ -144,9 +150,65 @@ pub async fn AcpHostRunner::probe_models(
 }
 
 ///|
-/// Execute one turn against an external ACP agent, reusing a warm connection or
-/// resuming `resume_acp_session_id` when available, streaming updates &
-/// permission prompts through `on_update` / `on_permission`.
+fn upsert_turn_tool(
+  tools : Array[AcpTurnToolRecord],
+  upd : AcpSessionUpdate,
+) -> Unit {
+  let cid = upd.tool_call_id.trim().to_owned()
+  if cid.is_empty() {
+    return
+  }
+  for i = 0; i < tools.length(); i = i + 1 {
+    if tools[i].tool_call_id == cid {
+      let prev = tools[i]
+      tools[i] = {
+        tool_call_id: cid,
+        title: if !upd.title.trim().is_empty() {
+          upd.title.trim().to_owned()
+        } else {
+          prev.title
+        },
+        kind: if !upd.tool_kind.trim().is_empty() {
+          upd.tool_kind.trim().to_owned()
+        } else {
+          prev.kind
+        },
+        status: if !upd.status.trim().is_empty() {
+          upd.status.trim().to_owned()
+        } else {
+          prev.status
+        },
+        raw_input: match upd.raw_input {
+          Some(v) => Some(v)
+          None => prev.raw_input
+        },
+        raw_output: match upd.raw_output {
+          Some(v) => Some(v)
+          None => prev.raw_output
+        },
+      }
+      return
+    }
+  }
+  tools.push({
+    tool_call_id: cid,
+    title: upd.title.trim().to_owned(),
+    kind: upd.tool_kind.trim().to_owned(),
+    status: if upd.status.trim().is_empty() {
+      "running"
+    } else {
+      upd.status.trim().to_owned()
+    },
+    raw_input: upd.raw_input,
+    raw_output: upd.raw_output,
+  })
+}
+
+///|
+/// Execute one turn against an external ACP agent, reusing a warm connection
+/// when available (keeping Orchestrator and in-process session state warm) or
+/// resuming `resume_acp_session_id`, streaming updates & permission prompts
+/// through `on_update` / `on_permission`.
 pub async fn AcpHostRunner::run_turn(
   self : AcpHostRunner,
   group : @async.TaskGroup,
@@ -158,6 +220,8 @@ pub async fn AcpHostRunner::run_turn(
   mode~ : String = "",
   model~ : String = "",
   effort~ : String = "",
+  model_config_id~ : String = "",
+  effort_config_id~ : String = "",
   mcp_servers~ : Array[AcpMcpServerConfig] = [],
   on_bound~ : (String) -> Unit = fn(_) { () },
   on_update~ : (AcpSessionUpdate) -> Unit = fn(_) { () },
@@ -185,31 +249,62 @@ pub async fn AcpHostRunner::run_turn(
 
   let assistant_buf = StringBuilder()
   let reasoning_buf = StringBuilder()
+  let tool_calls : Array[AcpTurnToolRecord] = []
   let callbacks : AcpClientCallbacks = {
     on_update: fn(_acp_sid, upd) {
       if upd.kind == "agent_message_chunk" && !upd.text.is_empty() {
         assistant_buf.write_string(upd.text)
       } else if upd.kind == "agent_thought_chunk" && !upd.text.is_empty() {
         reasoning_buf.write_string(upd.text)
+      } else if upd.kind == "tool_call" || upd.kind == "tool_call_update" {
+        upsert_turn_tool(tool_calls, upd)
       }
       on_update(upd)
     },
     on_permission,
   }
 
-  let mut model_config_id = ""
-  let mut effort_config_id = ""
-  // Always establish a fresh callbacks-bound client if none exists or closed or agent switched.
+  let mut resolved_model_cid = model_config_id.trim().to_owned()
+  let mut resolved_effort_cid = effort_config_id.trim().to_owned()
+  match self.agent_caps.get(norm_agent) {
+    Some(cached) => {
+      if resolved_model_cid.is_empty() {
+        resolved_model_cid = cached.model_config_id
+      }
+      if resolved_effort_cid.is_empty() {
+        resolved_effort_cid = cached.effort_config_id
+      }
+    }
+    None => ()
+  }
+
+  // Reuse an existing warm connection for the same session/agent/cwd so
+  // multi-turn conversations (and Orchestrator state) avoid cold subprocess
+  // respawns on every turn.
   let entry : ActiveAcpEntry = match self.sessions.get(host_session_id) {
     Some(existing) if !existing.client.is_closed() &&
-      existing.agent_id == norm_agent => {
-      // Reuse warm client; update callbacks via fresh turn-scoped wrapper if needed.
-      // Because callbacks capture the turn's accumulators, recreate when a new turn starts
-      // ONLY if we cannot swap callbacks; instead keep per-turn client lightweight or
-      // close & resume seamlessly so callbacks are always turn-exact!
-      existing.client.close()
-      self.sessions.remove(host_session_id)
-      let prev_acp_sid = existing.acp_session_id
+      existing.agent_id == norm_agent &&
+      existing.cwd == cwd &&
+      (
+        resume_acp_session_id.trim().is_empty() ||
+        resume_acp_session_id.trim().to_owned() == existing.acp_session_id
+      ) => {
+      existing.client.set_callbacks(callbacks)
+      existing.active_turn = true
+      existing
+    }
+    prev_opt => {
+      let mut prev_acp_sid = ""
+      match prev_opt {
+        Some(existing) => {
+          if existing.agent_id == norm_agent && existing.cwd == cwd {
+            prev_acp_sid = existing.acp_session_id
+          }
+          existing.client.close()
+          self.sessions.remove(host_session_id)
+        }
+        None => ()
+      }
       let client = match self.transport_factory {
         Some(factory) =>
           match factory(cfg, cwd, callbacks) {
@@ -222,6 +317,10 @@ pub async fn AcpHostRunner::run_turn(
             Err(err) => return Err(err)
           }
       }
+      match self.agent_caps.get(norm_agent) {
+        Some(cached) => client.seed_capabilities(cached)
+        None => ()
+      }
       match client.initialize() {
         Err(err) => {
           client.close()
@@ -229,8 +328,8 @@ pub async fn AcpHostRunner::run_turn(
         }
         Ok(_) => ()
       }
-      let target_resume = if !resume_acp_session_id.is_empty() {
-        resume_acp_session_id
+      let target_resume = if !resume_acp_session_id.trim().is_empty() {
+        resume_acp_session_id.trim().to_owned()
       } else {
         prev_acp_sid
       }
@@ -240,8 +339,7 @@ pub async fn AcpHostRunner::run_turn(
           Err(_) =>
             match client.new_session_detailed(cwd, mcp_servers~) {
               Ok(caps) => {
-                model_config_id = caps.model_config_id
-                effort_config_id = caps.effort_config_id
+                self.agent_caps[norm_agent] = caps
                 caps.session_id
               }
               Err(err) => {
@@ -253,8 +351,7 @@ pub async fn AcpHostRunner::run_turn(
       } else {
         match client.new_session_detailed(cwd, mcp_servers~) {
           Ok(caps) => {
-            model_config_id = caps.model_config_id
-            effort_config_id = caps.effort_config_id
+            self.agent_caps[norm_agent] = caps
             caps.session_id
           }
           Err(err) => {
@@ -266,68 +363,7 @@ pub async fn AcpHostRunner::run_turn(
       on_bound(acp_sid)
       {
         agent_id: norm_agent,
-        acp_session_id: acp_sid,
-        client,
-        active_turn: true,
-      }
-    }
-    _ => {
-      let client = match self.transport_factory {
-        Some(factory) =>
-          match factory(cfg, cwd, callbacks) {
-            Ok(c) => c
-            Err(err) => return Err(err)
-          }
-        None =>
-          match AcpClient::spawn(group, cfg, cwd~, callbacks~) {
-            Ok(c) => c
-            Err(err) => return Err(err)
-          }
-      }
-      match client.initialize() {
-        Err(err) => {
-          client.close()
-          return Err(err)
-        }
-        Ok(_) => ()
-      }
-      let acp_sid = if !resume_acp_session_id.trim().is_empty() {
-        match
-          client.resume_session(
-            resume_acp_session_id.trim().to_owned(),
-            cwd,
-            mcp_servers~,
-          ) {
-          Ok(sid) => sid
-          Err(_) =>
-            match client.new_session_detailed(cwd, mcp_servers~) {
-              Ok(caps) => {
-                model_config_id = caps.model_config_id
-                effort_config_id = caps.effort_config_id
-                caps.session_id
-              }
-              Err(err) => {
-                client.close()
-                return Err(err)
-              }
-            }
-        }
-      } else {
-        match client.new_session_detailed(cwd, mcp_servers~) {
-          Ok(caps) => {
-            model_config_id = caps.model_config_id
-            effort_config_id = caps.effort_config_id
-            caps.session_id
-          }
-          Err(err) => {
-            client.close()
-            return Err(err)
-          }
-        }
-      }
-      on_bound(acp_sid)
-      {
-        agent_id: norm_agent,
+        cwd,
         acp_session_id: acp_sid,
         client,
         active_turn: true,
@@ -336,29 +372,39 @@ pub async fn AcpHostRunner::run_turn(
   }
 
   self.sessions[host_session_id] = entry
-  if !mode.trim().is_empty() {
-    ignore(entry.client.set_mode(entry.acp_session_id, mode.trim().to_owned()))
-  }
-  if !model.trim().is_empty() {
+  let cur_caps = entry.client.capabilities()
+  if !model.trim().is_empty() &&
+    model.trim().to_owned() != cur_caps.current_model_id {
     ignore(
       entry.client.set_model(
         entry.acp_session_id,
         model.trim().to_owned(),
-        model_config_id~,
+        model_config_id=resolved_model_cid,
       ),
     )
   }
-  if !effort.trim().is_empty() {
+  // Re-read capabilities after `set_model` so models without effort (such as
+  // Orchestrator) are never sent stale `thought_level` RPCs.
+  let post_model_caps = entry.client.capabilities()
+  if !effort.trim().is_empty() &&
+    effort.trim().to_owned() != post_model_caps.current_effort {
     ignore(
       entry.client.set_effort(
         entry.acp_session_id,
         effort.trim().to_owned(),
-        effort_config_id~,
+        effort_config_id=resolved_effort_cid,
       ),
     )
   }
+  if !mode.trim().is_empty() &&
+    mode.trim().to_owned() != post_model_caps.current_mode_id {
+    ignore(entry.client.set_mode(entry.acp_session_id, mode.trim().to_owned()))
+  }
   let stop_res = entry.client.prompt(entry.acp_session_id, prompt)
   entry.active_turn = false
+  if entry.client.is_closed() {
+    self.sessions.remove(host_session_id)
+  }
   match stop_res {
     Err(err) => Err(err)
     Ok(stop_reason) =>
@@ -367,7 +413,38 @@ pub async fn AcpHostRunner::run_turn(
         stop_reason,
         assistant_text: assistant_buf.to_string(),
         reasoning_text: reasoning_buf.to_string(),
+        tool_calls,
       })
+  }
+}
+
+///|
+pub async fn AcpHostRunner::set_session_mode(
+  self : AcpHostRunner,
+  host_session_id : String,
+  mode : String,
+) -> Unit noraise {
+  if mode.trim().is_empty() {
+    return
+  }
+  match self.sessions.get(host_session_id) {
+    Some(entry) if !entry.client.is_closed() =>
+      ignore(entry.client.set_mode(entry.acp_session_id, mode.trim().to_owned()))
+    _ => ()
+  }
+}
+
+///|
+pub fn AcpHostRunner::close_session(
+  self : AcpHostRunner,
+  host_session_id : String,
+) -> Unit {
+  match self.sessions.get(host_session_id) {
+    Some(entry) => {
+      self.sessions.remove(host_session_id)
+      entry.client.close()
+    }
+    None => ()
   }
 }
 

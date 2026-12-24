@@ -54,6 +54,7 @@ pub struct AcpClient {
   // private fields
 }
 pub async fn AcpClient::cancel(Self, String) -> Result[Unit, String] noraise
+pub fn AcpClient::capabilities(Self) -> AcpSessionCapabilities
 pub fn AcpClient::close(Self) -> Unit
 pub fn AcpClient::from_transport(String, AcpTransport, callbacks? : AcpClientCallbacks) -> Self
 pub async fn AcpClient::initialize(Self, client_name? : String, client_version? : String) -> Result[@json.Json, String] noraise
@@ -62,6 +63,8 @@ pub async fn AcpClient::new_session(Self, String, mcp_servers? : Array[AcpMcpSer
 pub async fn AcpClient::new_session_detailed(Self, String, mcp_servers? : Array[AcpMcpServerConfig]) -> Result[AcpSessionCapabilities, String] noraise
 pub async fn AcpClient::prompt(Self, String, String) -> Result[String, String] noraise
 pub async fn AcpClient::resume_session(Self, String, String, mcp_servers? : Array[AcpMcpServerConfig]) -> Result[String, String] noraise
+pub fn AcpClient::seed_capabilities(Self, AcpSessionCapabilities) -> Unit
+pub fn AcpClient::set_callbacks(Self, AcpClientCallbacks) -> Unit
 pub async fn AcpClient::set_config_option(Self, String, String, String) -> Result[Unit, String] noraise
 pub async fn AcpClient::set_effort(Self, String, String, effort_config_id? : String) -> Result[Unit, String] noraise
 pub async fn AcpClient::set_mode(Self, String, String) -> Result[Unit, String] noraise
@@ -77,11 +80,13 @@ pub fn AcpClientCallbacks::default() -> Self
 
 type AcpHostRunner
 pub async fn AcpHostRunner::cancel_session(Self, String) -> Unit noraise
+pub fn AcpHostRunner::close_session(Self, String) -> Unit
 pub fn AcpHostRunner::get_agent(Self, String) -> AcpAgentConfig?
 pub fn AcpHostRunner::is_busy(Self, String) -> Bool
 pub fn AcpHostRunner::new(transport_factory? : (async (AcpAgentConfig, String, AcpClientCallbacks) -> Result[AcpClient, String] noraise)?) -> Self
 pub async fn AcpHostRunner::probe_models(Self, @async.TaskGroup, String, String, timeout_ms? : Int32) -> Result[AcpSessionCapabilities, String] noraise
-pub async fn AcpHostRunner::run_turn(Self, @async.TaskGroup, String, String, String, String, resume_acp_session_id? : String, mode? : String, model? : String, effort? : String, mcp_servers? : Array[AcpMcpServerConfig], on_bound? : (String) -> Unit, on_update? : (AcpSessionUpdate) -> Unit, on_permission? : async (AcpPermissionRequest) -> AcpPermissionOutcome noraise) -> Result[AcpTurnResult, String] noraise
+pub async fn AcpHostRunner::run_turn(Self, @async.TaskGroup, String, String, String, String, resume_acp_session_id? : String, mode? : String, model? : String, effort? : String, model_config_id? : String, effort_config_id? : String, mcp_servers? : Array[AcpMcpServerConfig], on_bound? : (String) -> Unit, on_update? : (AcpSessionUpdate) -> Unit, on_permission? : async (AcpPermissionRequest) -> AcpPermissionOutcome noraise) -> Result[AcpTurnResult, String] noraise
+pub async fn AcpHostRunner::set_session_mode(Self, String, String) -> Unit noraise
 pub fn AcpHostRunner::shutdown(Self) -> Unit
 pub fn AcpHostRunner::sync_agents(Self, Array[AcpAgentConfig]) -> Unit
 
@@ -133,6 +138,13 @@ pub(all) struct AcpPermissionRequest {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct AcpPlanEntry {
+  content : String
+  priority : String
+  status : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct AcpProbeStatus {
   id : String
   available : Bool
@@ -151,6 +163,9 @@ pub(all) struct AcpSessionCapabilities {
   effort_config_id : String
   efforts : Array[String]
   current_effort : String
+  mode_config_id : String
+  modes : Array[String]
+  current_mode_id : String
 }
 pub fn AcpSessionCapabilities::empty(session_id? : String) -> Self
 
@@ -167,6 +182,8 @@ pub(all) struct AcpSessionUpdate {
   current_mode_id : String
   used_tokens : Int64
   window_size : Int64
+  plan_entries : Array[AcpPlanEntry]
+  config_options : AcpSessionCapabilities?
 }
 
 pub(all) struct AcpTransport {
@@ -180,6 +197,16 @@ pub(all) struct AcpTurnResult {
   stop_reason : String
   assistant_text : String
   reasoning_text : String
+  tool_calls : Array[AcpTurnToolRecord]
+}
+
+pub(all) struct AcpTurnToolRecord {
+  tool_call_id : String
+  title : String
+  kind : String
+  status : String
+  raw_input : @json.Json?
+  raw_output : @json.Json?
 }
 
 // Type aliases

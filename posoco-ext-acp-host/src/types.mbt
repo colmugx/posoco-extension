@@ -250,6 +250,24 @@ pub(all) enum AcpPermissionOutcome {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
+pub(all) struct AcpPlanEntry {
+  content : String
+  priority : String
+  status : String
+}
+
+///|
+pub(all) struct AcpTurnToolRecord {
+  tool_call_id : String
+  title : String
+  kind : String
+  status : String
+  raw_input : Json?
+  raw_output : Json?
+}
+
+///|
 pub(all) struct AcpSessionUpdate {
   kind : String
   text : String
@@ -263,6 +281,8 @@ pub(all) struct AcpSessionUpdate {
   current_mode_id : String
   used_tokens : Int64
   window_size : Int64
+  plan_entries : Array[AcpPlanEntry]
+  config_options : AcpSessionCapabilities?
 }
 
 ///|
@@ -309,6 +329,9 @@ pub(all) struct AcpSessionCapabilities {
   effort_config_id : String
   efforts : Array[String]
   current_effort : String
+  mode_config_id : String
+  modes : Array[String]
+  current_mode_id : String
 }
 
 ///|
@@ -323,6 +346,9 @@ pub fn AcpSessionCapabilities::empty(
     effort_config_id: "",
     efforts: [],
     current_effort: "",
+    mode_config_id: "",
+    modes: [],
+    current_mode_id: "",
   }
 }
 
@@ -332,6 +358,7 @@ pub(all) struct AcpTurnResult {
   stop_reason : String
   assistant_text : String
   reasoning_text : String
+  tool_calls : Array[AcpTurnToolRecord]
 }
 
 ///|

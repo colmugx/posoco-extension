@@ -33,13 +33,15 @@ pub fn AcpClientCallbacks::default() -> AcpClientCallbacks {
 pub struct AcpClient {
   agent_id : String
   priv transport : AcpTransport
-  priv callbacks : AcpClientCallbacks
+  priv mut callbacks : AcpClientCallbacks
   priv mut next_id : Int64
   priv pending : Map[Int64, @fuwaroid.OneShot[Result[Json, String]]]
   priv mut closed : Bool
   priv mut reader_started : Bool
   priv mut initialized : Bool
   priv mut supports_load_session : Bool
+  priv mut capabilities : AcpSessionCapabilities
+  priv mut has_dynamic_config : Bool
 }
 
 ///|
@@ -58,6 +60,153 @@ pub fn AcpClient::from_transport(
     reader_started: false,
     initialized: false,
     supports_load_session: false,
+    capabilities: AcpSessionCapabilities::empty(),
+    has_dynamic_config: false,
+  }
+}
+
+///|
+pub fn AcpClient::set_callbacks(
+  self : AcpClient,
+  callbacks : AcpClientCallbacks,
+) -> Unit {
+  self.callbacks = callbacks
+}
+
+///|
+pub fn AcpClient::capabilities(self : AcpClient) -> AcpSessionCapabilities {
+  self.capabilities
+}
+
+///|
+pub fn AcpClient::seed_capabilities(
+  self : AcpClient,
+  caps : AcpSessionCapabilities,
+) -> Unit {
+  let prev = self.capabilities
+  self.capabilities = {
+    session_id: if !prev.session_id.is_empty() {
+      prev.session_id
+    } else {
+      caps.session_id
+    },
+    current_model_id: if !prev.current_model_id.is_empty() {
+      prev.current_model_id
+    } else {
+      caps.current_model_id
+    },
+    models: if !prev.models.is_empty() {
+      prev.models
+    } else {
+      caps.models
+    },
+    model_config_id: if !prev.model_config_id.is_empty() {
+      prev.model_config_id
+    } else {
+      caps.model_config_id
+    },
+    effort_config_id: if !prev.effort_config_id.is_empty() {
+      prev.effort_config_id
+    } else {
+      caps.effort_config_id
+    },
+    efforts: if !prev.efforts.is_empty() {
+      prev.efforts
+    } else {
+      caps.efforts
+    },
+    current_effort: if !prev.current_effort.is_empty() {
+      prev.current_effort
+    } else {
+      caps.current_effort
+    },
+    mode_config_id: if !prev.mode_config_id.is_empty() {
+      prev.mode_config_id
+    } else {
+      caps.mode_config_id
+    },
+    modes: if !prev.modes.is_empty() {
+      prev.modes
+    } else {
+      caps.modes
+    },
+    current_mode_id: if !prev.current_mode_id.is_empty() {
+      prev.current_mode_id
+    } else {
+      caps.current_mode_id
+    },
+  }
+}
+
+///|
+fn AcpClient::apply_config_update(
+  self : AcpClient,
+  next : AcpSessionCapabilities,
+  has_config_options : Bool,
+) -> Unit {
+  let prev = self.capabilities
+  let session_id = if !next.session_id.is_empty() {
+    next.session_id
+  } else {
+    prev.session_id
+  }
+  let models = if !next.models.is_empty() { next.models } else { prev.models }
+  let model_config_id = if !next.model_config_id.is_empty() {
+    next.model_config_id
+  } else {
+    prev.model_config_id
+  }
+  let current_model_id = if !next.current_model_id.is_empty() {
+    next.current_model_id
+  } else {
+    prev.current_model_id
+  }
+  let mode_config_id = if !next.mode_config_id.is_empty() {
+    next.mode_config_id
+  } else {
+    prev.mode_config_id
+  }
+  let modes = if !next.modes.is_empty() { next.modes } else { prev.modes }
+  let current_mode_id = if !next.current_mode_id.is_empty() {
+    next.current_mode_id
+  } else {
+    prev.current_mode_id
+  }
+  // When the agent sends an explicit `configOptions` array (e.g., switching to
+  // Orchestrator which omits `thought_level`), honor the absence of effort.
+  let (effort_config_id, efforts, current_effort) = if has_config_options {
+    self.has_dynamic_config = true
+    (next.effort_config_id, next.efforts, next.current_effort)
+  } else {
+    (
+      if !next.effort_config_id.is_empty() {
+        next.effort_config_id
+      } else {
+        prev.effort_config_id
+      },
+      if !next.efforts.is_empty() {
+        next.efforts
+      } else {
+        prev.efforts
+      },
+      if !next.current_effort.is_empty() {
+        next.current_effort
+      } else {
+        prev.current_effort
+      },
+    )
+  }
+  self.capabilities = {
+    session_id,
+    current_model_id,
+    models,
+    model_config_id,
+    effort_config_id,
+    efforts,
+    current_effort,
+    mode_config_id,
+    modes,
+    current_mode_id,
   }
 }
 
@@ -114,29 +263,54 @@ pub async fn AcpClient::spawn(
     }
   }
 
-  let line_buf : Ref[String] = { val: "", }
+  // Buffer raw bytes until newline (`0x0A`) before UTF-8 decoding so
+  // multi-byte UTF-8 sequences (e.g. CJK characters) split across 8KB pipe
+  // reads never corrupt NDJSON frames.
+  let byte_buf : Array[Byte] = []
   let transport : AcpTransport = {
     read_line: async fn() -> String? noraise {
       while true {
-        match line_buf.val.find("\n") {
-          Some(nl) => {
-            let line = line_buf.val[:nl].to_owned().trim().to_owned()
-            line_buf.val = line_buf.val[nl + 1:].to_owned()
-            if !line.is_empty() {
-              return Some(line)
-            }
+        let mut nl : Int = -1
+        for i = 0; i < byte_buf.length(); i = i + 1 {
+          if byte_buf[i] == b'\n' {
+            nl = i
+            break
           }
-          None => {
-            let chunk = FixedArray::make(8192, b'\x00')
-            let n = child_stdout.read_into(chunk.mut_view()) catch { _ => 0 }
-            if n <= 0 {
-              let rem = line_buf.val.trim().to_owned()
-              line_buf.val = ""
-              return if rem.is_empty() { None } else { Some(rem) }
-            }
-            let text = @utf8.decode_lossy(Bytes::from_array(chunk[:n]))
-            line_buf.val = line_buf.val + text
+        }
+        if nl >= 0 {
+          let end_idx = if nl > 0 && byte_buf[nl - 1] == b'\r' {
+            nl - 1
+          } else {
+            nl
           }
+          let line_bytes = Bytes::makei(end_idx, fn(i) { byte_buf[i] })
+          let rem_len = byte_buf.length() - (nl + 1)
+          let rest : Array[Byte] = Array::makei(rem_len, fn(i) {
+            byte_buf[nl + 1 + i]
+          })
+          byte_buf.clear()
+          for b in rest {
+            byte_buf.push(b)
+          }
+          let line = @utf8.decode_lossy(line_bytes).trim().to_owned()
+          if !line.is_empty() {
+            return Some(line)
+          }
+          continue
+        }
+        let chunk = FixedArray::make(8192, b'\x00')
+        let n = child_stdout.read_into(chunk.mut_view()) catch { _ => 0 }
+        if n <= 0 {
+          if byte_buf.is_empty() {
+            return None
+          }
+          let rem_bytes = Bytes::makei(byte_buf.length(), fn(i) { byte_buf[i] })
+          byte_buf.clear()
+          let rem = @utf8.decode_lossy(rem_bytes).trim().to_owned()
+          return if rem.is_empty() { None } else { Some(rem) }
+        }
+        for i = 0; i < n; i = i + 1 {
+          byte_buf.push(chunk[i])
         }
       }
       None
@@ -220,6 +394,34 @@ fn parse_session_update(params : Json) -> (String, AcpSessionUpdate)? {
     Some(Json::Array(arr)) => arr
     _ => []
   }
+  let plan_entries : Array[AcpPlanEntry] = []
+  if kind == "plan" {
+    match u.get("entries") {
+      Some(Json::Array(arr)) =>
+        for item in arr {
+          match item {
+            Json::Object(em) => {
+              let content = json_str(em, "content").trim().to_owned()
+              if !content.is_empty() {
+                plan_entries.push({
+                  content,
+                  priority: json_str(em, "priority"),
+                  status: json_str(em, "status"),
+                })
+              }
+            }
+            _ => ()
+          }
+        }
+      _ => ()
+    }
+  }
+  let config_options : AcpSessionCapabilities? = if kind ==
+    "config_option_update" {
+    Some(parse_session_new_capabilities(u))
+  } else {
+    None
+  }
   Some(
     (
       acp_sid,
@@ -236,6 +438,8 @@ fn parse_session_update(params : Json) -> (String, AcpSessionUpdate)? {
         current_mode_id: json_str(u, "currentModeId"),
         used_tokens: json_int64(u, "used"),
         window_size: json_int64(u, "size"),
+        plan_entries,
+        config_options,
       },
     ),
   )
@@ -300,7 +504,20 @@ pub fn AcpClient::start_reader(
           match fields.get("params") {
             Some(params) =>
               match parse_session_update(params) {
-                Some((acp_sid, upd)) => (self.callbacks.on_update)(acp_sid, upd)
+                Some((acp_sid, upd)) => {
+                  match upd.config_options {
+                    Some(next_caps) => self.apply_config_update(next_caps, true)
+                    None =>
+                      if upd.kind == "current_mode_update" &&
+                        !upd.current_mode_id.is_empty() {
+                        self.capabilities = {
+                          ..self.capabilities,
+                          current_mode_id: upd.current_mode_id,
+                        }
+                      }
+                  }
+                  (self.callbacks.on_update)(acp_sid, upd)
+                }
                 None => ()
               }
             None => ()
@@ -581,9 +798,28 @@ fn parse_config_select_options(
 }
 
 ///|
-/// Parse ACP v1 `session/new` capabilities: supports both stable
-/// `configOptions` (`category: "model"` / `"thought_level"`, flat or grouped)
-/// and legacy `models.availableModels`.
+fn push_unique_str(out : Array[String], val : String) -> Unit {
+  let clean = val.trim().to_owned()
+  if clean.is_empty() {
+    return
+  }
+  for existing in out {
+    if existing.to_lower() == clean.to_lower() {
+      return
+    }
+  }
+  out.push(clean)
+}
+
+///|
+/// Parse ACP v1 `session/new` (or `config_option_update`) capabilities:
+/// supports both stable `configOptions` (`category: "model"` / `"thought_level"`
+/// / `"mode"`, flat or grouped) and legacy `models.availableModels` / `modes`.
+///
+/// When both `configOptions` models (base IDs) and `models.availableModels`
+/// (per-effort variant IDs such as `<base>-low`, `<base>-high`, `<base>-xhigh`)
+/// are present, derives each model's exact supported efforts so models without
+/// effort variants (such as Orchestrator) expose `efforts = []`.
 pub fn parse_session_new_capabilities(
   fields : Map[String, Json],
 ) -> AcpSessionCapabilities {
@@ -592,7 +828,10 @@ pub fn parse_session_new_capabilities(
   let mut model_config_id = ""
   let mut effort_config_id = ""
   let mut current_effort = ""
+  let mut mode_config_id = ""
+  let mut current_mode_id = ""
   let efforts : Array[String] = []
+  let modes : Array[String] = []
   let models : Array[AcpModelOption] = []
   match fields.get("configOptions") {
     Some(Json::Array(opts)) =>
@@ -607,6 +846,7 @@ pub fn parse_session_new_capabilities(
               cid.to_lower() == "effort" ||
               cid.to_lower() == "reasoning_effort" ||
               cid.to_lower() == "thought_level"
+            let is_mode = cat == "mode" || cid.to_lower() == "mode"
             if is_model {
               model_config_id = if cid.is_empty() { "model" } else { cid }
               if !cur_val.is_empty() {
@@ -639,7 +879,22 @@ pub fn parse_session_new_capabilities(
                   let parsed : Array[(String, String, String, String)] = []
                   parse_config_select_options(raw_opts, "", parsed)
                   for entry in parsed {
-                    efforts.push(entry.0)
+                    push_unique_str(efforts, entry.0)
+                  }
+                }
+                None => ()
+              }
+            } else if is_mode {
+              mode_config_id = if cid.is_empty() { "mode" } else { cid }
+              if !cur_val.is_empty() {
+                current_mode_id = cur_val
+              }
+              match cm.get("options") {
+                Some(raw_opts) => {
+                  let parsed : Array[(String, String, String, String)] = []
+                  parse_config_select_options(raw_opts, "", parsed)
+                  for entry in parsed {
+                    push_unique_str(modes, entry.0)
                   }
                 }
                 None => ()
@@ -651,61 +906,128 @@ pub fn parse_session_new_capabilities(
       }
     _ => ()
   }
-  // Legacy / unstable ACP `models: { currentModelId, availableModels }` fallback.
-  if models.is_empty() {
-    match fields.get("models") {
-      Some(Json::Object(mm)) => {
-        let cur = json_str(mm, "currentModelId")
-        if !cur.is_empty() {
-          current_model_id = cur
-        }
-        match mm.get("availableModels") {
-          Some(Json::Array(arr)) =>
-            for item in arr {
-              match item {
-                Json::Object(mo) => {
-                  let mid = {
-                    let v = json_str(mo, "modelId")
-                    if !v.is_empty() {
-                      v
-                    } else {
-                      json_str(mo, "id")
-                    }
-                  }
-                  if !mid.is_empty() {
-                    let name = {
-                      let n = json_str(mo, "name")
-                      if !n.is_empty() {
-                        n
-                      } else {
-                        mid
-                      }
-                    }
-                    let desc = json_str(mo, "description")
-                    models.push({
-                      id: mid,
-                      name,
-                      description: desc,
-                      group: "",
-                      efforts: [],
-                      default_effort: "",
-                    })
+  // Parse `modes: { currentModeId, availableModes }`.
+  match fields.get("modes") {
+    Some(Json::Object(mm)) => {
+      let cur = json_str(mm, "currentModeId")
+      if current_mode_id.is_empty() && !cur.is_empty() {
+        current_mode_id = cur
+      }
+      match mm.get("availableModes") {
+        Some(Json::Array(arr)) =>
+          for item in arr {
+            match item {
+              Json::Object(mo) => push_unique_str(modes, json_str(mo, "id"))
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    }
+    _ => ()
+  }
+  // Collect legacy / unstable ACP `models.availableModels` both as fallback and
+  // as per-model effort variant inventory when paired with `configOptions`.
+  let avail_ids : Map[String, Bool] = Map::from_array([])
+  let legacy_models : Array[AcpModelOption] = []
+  let mut legacy_current_model = ""
+  match fields.get("models") {
+    Some(Json::Object(mm)) => {
+      legacy_current_model = json_str(mm, "currentModelId")
+      match mm.get("availableModels") {
+        Some(Json::Array(arr)) =>
+          for item in arr {
+            match item {
+              Json::Object(mo) => {
+                let mid = {
+                  let v = json_str(mo, "modelId")
+                  if !v.is_empty() {
+                    v
+                  } else {
+                    json_str(mo, "id")
                   }
                 }
-                _ => ()
+                if !mid.is_empty() {
+                  avail_ids[mid.to_lower()] = true
+                  let name = {
+                    let n = json_str(mo, "name")
+                    if !n.is_empty() {
+                      n
+                    } else {
+                      mid
+                    }
+                  }
+                  let desc = json_str(mo, "description")
+                  legacy_models.push({
+                    id: mid,
+                    name,
+                    description: desc,
+                    group: "",
+                    efforts: [],
+                    default_effort: "",
+                  })
+                }
               }
+              _ => ()
             }
-          _ => ()
-        }
+          }
+        _ => ()
       }
-      _ => ()
+    }
+    _ => ()
+  }
+  if models.is_empty() {
+    if current_model_id.is_empty() && !legacy_current_model.is_empty() {
+      current_model_id = legacy_current_model
+    }
+    for m in legacy_models {
+      models.push(m)
     }
   }
-  if !efforts.is_empty() {
+  // When `configOptions` provided base model IDs and `availableModels` also
+  // enumerates `<base>-<effort>` variants, assign each model its exact
+  // supported efforts instead of blindly broadcasting the initial model's
+  // effort list onto effort-less models like Orchestrator.
+  if !efforts.is_empty() && !models.is_empty() {
+    let candidate_efforts : Array[String] = []
+    for e in efforts {
+      push_unique_str(candidate_efforts, e)
+    }
+    for std_e in ["off", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] {
+      push_unique_str(candidate_efforts, std_e)
+    }
+    let mut saw_variant_matrix = false
+    let per_model_efforts : Array[Array[String]] = []
+    for m in models {
+      let base_low = m.id.to_lower()
+      let found : Array[String] = []
+      for e in candidate_efforts {
+        if avail_ids.contains(base_low + "-" + e.to_lower()) {
+          found.push(e)
+        }
+      }
+      if !found.is_empty() {
+        saw_variant_matrix = true
+      }
+      per_model_efforts.push(found)
+    }
     for i = 0; i < models.length(); i = i + 1 {
       let m = models[i]
       if m.efforts.is_empty() {
-        models[i] = { ..m, efforts, default_effort: current_effort, }
+        let model_effs = if saw_variant_matrix {
+          per_model_efforts[i]
+        } else {
+          efforts
+        }
+        let def_eff = if model_effs.is_empty() {
+          ""
+        } else if !current_effort.is_empty() &&
+          model_effs.any(fn(e) { e.to_lower() == current_effort.to_lower() }) {
+          current_effort
+        } else {
+          model_effs[model_effs.length() / 2]
+        }
+        models[i] = { ..m, efforts: model_effs, default_effort: def_eff, }
       }
     }
   }
@@ -717,6 +1039,9 @@ pub fn parse_session_new_capabilities(
     effort_config_id,
     efforts,
     current_effort,
+    mode_config_id,
+    modes,
+    current_mode_id,
   }
 }
 
@@ -739,6 +1064,7 @@ pub async fn AcpClient::new_session_detailed(
       if caps.session_id.is_empty() {
         Err("acp_host: session/new returned empty sessionId")
       } else {
+        self.apply_config_update(caps, fields.contains("configOptions"))
         Ok(caps)
       }
     }
@@ -774,6 +1100,8 @@ pub async fn AcpClient::resume_session(
   )
   match self.call("session/resume", params) {
     Ok(Json::Object(fields)) => {
+      let caps = parse_session_new_capabilities(fields)
+      self.apply_config_update(caps, fields.contains("configOptions"))
       let sid = json_str(fields, "sessionId")
       Ok(if sid.is_empty() { acp_session_id } else { sid })
     }
@@ -781,6 +1109,11 @@ pub async fn AcpClient::resume_session(
     Err(err) =>
       if self.supports_load_session {
         match self.call("session/load", params) {
+          Ok(Json::Object(fields)) => {
+            let caps = parse_session_new_capabilities(fields)
+            self.apply_config_update(caps, fields.contains("configOptions"))
+            Ok(acp_session_id)
+          }
           Ok(_) => Ok(acp_session_id)
           Err(_) => Err(err)
         }
@@ -808,6 +1141,13 @@ pub async fn AcpClient::set_config_option(
     ]),
   )
   match self.call("session/set_config_option", params) {
+    Ok(Json::Object(fields)) => {
+      if fields.contains("configOptions") {
+        let caps = parse_session_new_capabilities(fields)
+        self.apply_config_update(caps, true)
+      }
+      Ok(())
+    }
     Ok(_) => Ok(())
     Err(err) => Err(err)
   }
@@ -827,14 +1167,17 @@ pub async fn AcpClient::set_model(
   if trimmed.is_empty() {
     return Ok(())
   }
-  if !model_config_id.trim().is_empty() {
-    match
-      self.set_config_option(
-        acp_session_id,
-        model_config_id.trim().to_owned(),
-        trimmed,
-      ) {
-      Ok(_) => return Ok(())
+  let resolved_cid = if !model_config_id.trim().is_empty() {
+    model_config_id.trim().to_owned()
+  } else {
+    self.capabilities.model_config_id.trim().to_owned()
+  }
+  if !resolved_cid.is_empty() {
+    match self.set_config_option(acp_session_id, resolved_cid, trimmed) {
+      Ok(_) => {
+        self.capabilities = { ..self.capabilities, current_model_id: trimmed }
+        return Ok(())
+      }
       Err(_) => ()
     }
     let params = Json::object(
@@ -844,7 +1187,10 @@ pub async fn AcpClient::set_model(
       ]),
     )
     match self.call("session/set_model", params) {
-      Ok(_) => Ok(())
+      Ok(_) => {
+        self.capabilities = { ..self.capabilities, current_model_id: trimmed }
+        Ok(())
+      }
       Err(err) => Err(err)
     }
   } else {
@@ -855,8 +1201,18 @@ pub async fn AcpClient::set_model(
       ]),
     )
     match self.call("session/set_model", params) {
-      Ok(_) => Ok(())
-      Err(_) => self.set_config_option(acp_session_id, "model", trimmed)
+      Ok(_) => {
+        self.capabilities = { ..self.capabilities, current_model_id: trimmed }
+        Ok(())
+      }
+      Err(_) =>
+        match self.set_config_option(acp_session_id, "model", trimmed) {
+          Ok(_) => {
+            self.capabilities = { ..self.capabilities, current_model_id: trimmed }
+            Ok(())
+          }
+          Err(err) => Err(err)
+        }
     }
   }
 }
@@ -866,18 +1222,34 @@ pub async fn AcpClient::set_effort(
   self : AcpClient,
   acp_session_id : String,
   effort : String,
-  effort_config_id~ : String = "effort",
+  effort_config_id~ : String = "",
 ) -> Result[Unit, String] noraise {
   let trimmed = effort.trim().to_owned()
   if trimmed.is_empty() {
     return Ok(())
   }
-  let cid = if effort_config_id.trim().is_empty() {
-    "effort"
-  } else {
-    effort_config_id.trim().to_owned()
+  // If the agent dynamically reported `configOptions` for the current model
+  // without an effort / thought_level option (e.g., Orchestrator), skip sending
+  // a doomed RPC rather than fighting the agent.
+  if self.has_dynamic_config &&
+    self.capabilities.effort_config_id.trim().is_empty() &&
+    self.capabilities.efforts.is_empty() {
+    return Ok(())
   }
-  self.set_config_option(acp_session_id, cid, trimmed)
+  let cid = if !self.capabilities.effort_config_id.trim().is_empty() {
+    self.capabilities.effort_config_id.trim().to_owned()
+  } else if !effort_config_id.trim().is_empty() {
+    effort_config_id.trim().to_owned()
+  } else {
+    ""
+  }
+  if !cid.is_empty() {
+    return self.set_config_option(acp_session_id, cid, trimmed)
+  }
+  match self.set_config_option(acp_session_id, "thought_level", trimmed) {
+    Ok(_) => Ok(())
+    Err(_) => self.set_config_option(acp_session_id, "effort", trimmed)
+  }
 }
 
 ///|
@@ -886,17 +1258,31 @@ pub async fn AcpClient::set_mode(
   acp_session_id : String,
   mode_id : String,
 ) -> Result[Unit, String] noraise {
-  if mode_id.trim().is_empty() || mode_id == "default" {
+  let trimmed = mode_id.trim().to_owned()
+  if trimmed.is_empty() {
     return Ok(())
+  }
+  let mode_cid = self.capabilities.mode_config_id.trim().to_owned()
+  if !mode_cid.is_empty() {
+    match self.set_config_option(acp_session_id, mode_cid, trimmed) {
+      Ok(_) => {
+        self.capabilities = { ..self.capabilities, current_mode_id: trimmed }
+        return Ok(())
+      }
+      Err(_) => ()
+    }
   }
   let params = Json::object(
     Map::from_array([
       ("sessionId", Json::string(acp_session_id)),
-      ("modeId", Json::string(mode_id)),
+      ("modeId", Json::string(trimmed)),
     ]),
   )
   match self.call("session/set_mode", params) {
-    Ok(_) => Ok(())
+    Ok(_) => {
+      self.capabilities = { ..self.capabilities, current_mode_id: trimmed }
+      Ok(())
+    }
     Err(err) => Err(err)
   }
 }
