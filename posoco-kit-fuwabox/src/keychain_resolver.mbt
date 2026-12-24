@@ -4,7 +4,7 @@
 
 ///|
 pub(open) trait HostSecretResolver {
-  resolve_secret(Self, secret_id : String) -> Result[String, String]
+  fn resolve_secret(Self, secret_id : String) -> Result[String, String]
 }
 
 ///|
@@ -16,7 +16,7 @@ pub struct KeychainSecretResolver {
 
 ///|
 pub fn KeychainSecretResolver::new(
-  service? : String = "posoco.fuwabox",
+  service~ : String = "posoco.fuwabox",
 ) -> KeychainSecretResolver {
   { service, }
 }
@@ -33,7 +33,7 @@ pub impl HostSecretResolver for KeychainSecretResolver with fn resolve_secret(
   self : KeychainSecretResolver,
   secret_id : String,
 ) -> Result[String, String] {
-  let clean_id = secret_id.trim().to_string()
+  let clean_id = secret_id.trim().to_owned()
   if clean_id.is_empty() {
     return Err("secret_id must not be empty")
   }
@@ -53,3 +53,6 @@ pub impl HostSecretResolver for KeychainSecretResolver with fn resolve_secret(
     Some(bytes) => Ok(@utf8.decode_lossy(bytes))
   }
 }
+
+///|
+pub extend KeychainSecretResolver with HostSecretResolver::{resolve_secret}

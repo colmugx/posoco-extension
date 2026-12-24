@@ -1,12 +1,14 @@
 ///|
 /// posoco-ext-fuwapod — location-agnostic persistent compute node extension.
 /// Hosts (`cetas`, `scena`, or community Posoco apps) supply any `FuwapodBackend`
-/// backed by `colmugx/fuwapod` and mount this extension via `posoco-ext-lazytools`.
+/// backed by `colmugx/fuwapod` and mount this extension independently or under
+/// a deferred tool catalog.
 
 ///|
 pub const EXTENSION_ID : String = "posoco_ext_fuwapod"
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum PodLifecycleState {
   Provisioning
   Running
@@ -14,7 +16,7 @@ pub(all) enum PodLifecycleState {
   Suspended
   Stopped
   Failed(String)
-} derive(Show, Eq)
+}
 
 ///|
 pub fn PodLifecycleState::status_word(self : PodLifecycleState) -> String {
@@ -29,14 +31,16 @@ pub fn PodLifecycleState::status_word(self : PodLifecycleState) -> String {
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct PodDisplayDescriptor {
   kind : String
   target_id : String
   width : Int32
   height : Int32
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct PodSnapshot {
   node_uri : String
   trust_domain : String
@@ -44,14 +48,15 @@ pub(all) struct PodSnapshot {
   enforce_fuwabox : Bool
   displays : Array[PodDisplayDescriptor]
   cdp_endpoint : String?
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct PodExecOutput {
   exit_code : Int32
   stdout : String
   stderr : String
-} derive(Show, Eq)
+}
 
 ///|
 /// Host-supplied backend contract implemented on top of `colmugx/fuwapod`
@@ -104,63 +109,43 @@ pub fn pod_ui_resource_draft(
   } else {
     @posoco.UiResourceScope::SessionScope(id=session_id)
   }
-  let (takeover_kind, takeover_detail, title, actions) = match snap.state {
-    NeedsHuman(kind~, detail~) =>
-      (
-        kind,
-        detail,
-        "Pod Needs Human (" + kind + ")",
-        [
-          @posoco.UiActionSpec::{
-            id: "open_mirror",
-            label: "Open Pod Screen",
-            payload: @posoco.UiActionPayloadKind::NoPayload,
-          },
-          @posoco.UiActionSpec::{
-            id: "hand_back",
-            label: "Hand Back to Agent",
-            payload: @posoco.UiActionPayloadKind::NoPayload,
-          },
-        ],
-      )
-    Running =>
-      (
-        "",
-        "",
-        "Fuwapod (" + snap.trust_domain + ")",
-        [
-          @posoco.UiActionSpec::{
-            id: "open_mirror",
-            label: "Inspect Screen",
-            payload: @posoco.UiActionPayloadKind::NoPayload,
-          },
-          @posoco.UiActionSpec::{
-            id: "suspend",
-            label: "Suspend Pod",
-            payload: @posoco.UiActionPayloadKind::NoPayload,
-          },
-        ],
-      )
-    Suspended =>
-      (
-        "",
-        "",
-        "Fuwapod Suspended (" + snap.trust_domain + ")",
-        [
-          @posoco.UiActionSpec::{
-            id: "resume",
-            label: "Resume Pod",
-            payload: @posoco.UiActionPayloadKind::NoPayload,
-          },
-        ],
-      )
-    _ =>
-      (
-        "",
-        "",
-        "Fuwapod (" + snap.state.status_word() + ")",
-        ([] : Array[@posoco.UiActionSpec]),
-      )
+  let actions : Array[@posoco.UiActionSpec] = []
+  let (takeover_kind, takeover_detail, title) = match snap.state {
+    NeedsHuman(kind~, detail~) => {
+      actions.push({
+        id: "open_mirror",
+        label: "Open Pod Screen",
+        payload: @posoco.UiActionPayloadKind::NoPayload,
+      })
+      actions.push({
+        id: "hand_back",
+        label: "Hand Back to Agent",
+        payload: @posoco.UiActionPayloadKind::NoPayload,
+      })
+      (kind, detail, "Pod Needs Human (" + kind + ")")
+    }
+    Running => {
+      actions.push({
+        id: "open_mirror",
+        label: "Inspect Screen",
+        payload: @posoco.UiActionPayloadKind::NoPayload,
+      })
+      actions.push({
+        id: "suspend",
+        label: "Suspend Pod",
+        payload: @posoco.UiActionPayloadKind::NoPayload,
+      })
+      ("", "", "Fuwapod (" + snap.trust_domain + ")")
+    }
+    Suspended => {
+      actions.push({
+        id: "resume",
+        label: "Resume Pod",
+        payload: @posoco.UiActionPayloadKind::NoPayload,
+      })
+      ("", "", "Fuwapod Suspended (" + snap.trust_domain + ")")
+    }
+    _ => ("", "", "Fuwapod (" + snap.state.status_word() + ")")
   }
   let display_rows = snap.displays.map(fn(d) {
     Json::object(
@@ -552,8 +537,7 @@ pub impl @posoco.Extension for FuwapodExtension with fn extension_id(
 pub impl @posoco.Extension for FuwapodExtension with fn manifest(
   self : FuwapodExtension,
 ) -> @posoco.ExtensionManifest {
-  let m = @posoco.ExtensionManifest::default(id=EXTENSION_ID)
-  { ..m, tools: [self as &@posoco.ToolProvider], }
+  @posoco.ExtensionManifest(id=EXTENSION_ID, tools=[self])
 }
 
 ///|

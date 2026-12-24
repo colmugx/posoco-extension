@@ -2,12 +2,13 @@
 /// Probe result parsed from `fuwabox-helper --probe` and helper argv wrapper.
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct HelperProbeState {
   backend : String
   substrate_detected : Bool
   run_enabled : Bool
   reason : String
-} derive(Show, Eq)
+}
 
 ///|
 pub fn parse_helper_probe(raw_json : String) -> Result[HelperProbeState, String] {
@@ -45,9 +46,9 @@ pub fn wrap_for_fuwabox_helper(
   helper_exe : String,
   probe : HelperProbeState,
   plan : FuwaboxShellPlan,
-  allow_experimental? : Bool = false,
+  allow_experimental~ : Bool = false,
 ) -> Result[(String, Array[String]), String] {
-  let exe = helper_exe.trim().to_string()
+  let exe = helper_exe.trim().to_owned()
   if exe.is_empty() {
     return Err("fail-closed: fuwabox-helper path is empty")
   }
