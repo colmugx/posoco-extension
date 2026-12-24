@@ -9,7 +9,7 @@
 /// - `Lua`: Reserved for future embedded Lua guest engine.
 
 ///|
-#derive(Show, Eq)
+#derive(Debug, Eq)
 pub(all) enum GuestKind {
   Wasm
   Js
@@ -28,7 +28,7 @@ pub fn GuestKind::parse(raw : String) -> Result[GuestKind, String] {
 
 ///|
 /// Unified invocation payload handed to any `GuestEngine`.
-#derive(Show, Eq)
+#derive(Debug, Eq)
 pub(all) struct GuestExecutionRequest {
   invocation_id : String
   kind : GuestKind
@@ -43,7 +43,7 @@ pub(all) struct GuestExecutionRequest {
 }
 
 ///|
-#derive(Show, Eq)
+#derive(Debug, Eq)
 pub(all) struct GuestExecutionOutcome {
   ok : Bool
   output : Json
@@ -168,7 +168,7 @@ pub struct MultiEngineRouter {
 pub fn MultiEngineRouter::new(
   compiler~ : &CompilerPort? = None,
 ) -> MultiEngineRouter {
-  { engines: Map::new(), compiler, }
+  { engines: Map([]), compiler, }
 }
 
 ///|

@@ -4,14 +4,14 @@
 /// or Scena share one declarative manifest across Wasm, JS (`moejs`), and Lua.
 
 ///|
-#derive(Show, Eq)
+#derive(Debug, Eq)
 pub(all) enum PluginKind {
   Tool
   Channel
 }
 
 ///|
-#derive(Show, Eq)
+#derive(Debug, Eq)
 pub(all) struct PluginPermissions {
   workspace_read_roots : Array[String]
   workspace_write_roots : Array[String]
@@ -41,7 +41,7 @@ pub fn PluginPermissions::is_high_risk(self : PluginPermissions) -> Bool {
 }
 
 ///|
-#derive(Show, Eq)
+#derive(Debug, Eq)
 pub(all) struct PluginManifest {
   plugin_id : String
   version : String
