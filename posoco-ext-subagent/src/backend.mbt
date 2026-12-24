@@ -437,7 +437,7 @@ async fn SubagentTools::spawn(
   let bridge = BridgeObserver::BridgeObserver(
     child_session=session_id,
     kind=kind_spec.name,
-    parent_call=parent_call,
+    parent_call~,
     callbacks=self.observers,
   )
   // Spawn announcement: carries the resolved model/effort so hosts can badge
@@ -514,7 +514,7 @@ async fn SubagentTools::spawn(
   self.registry[spec.session_id] = BackgroundRecord::BackgroundRecord(
     kind=spec.kind_name,
     session=spawn_session,
-    parent_call=parent_call,
+    parent_call~,
   )
   if args.background || interactive {
     // The early gate bound both values for background spawns; interactive
@@ -598,7 +598,7 @@ async fn SubagentTools::spawn(
           self.emit_exit(
             kind=spec.kind_name,
             child_session=spec.session_id,
-            parent_call=parent_call,
+            parent_call~,
             state_word=state,
             detail=error.to_string(),
           )
@@ -616,7 +616,7 @@ async fn SubagentTools::spawn(
       self.emit_exit(
         kind=spec.kind_name,
         child_session=spec.session_id,
-        parent_call=parent_call,
+        parent_call~,
         state_word="completed",
         detail=assistant_text(result.message),
       )

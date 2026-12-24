@@ -9,11 +9,12 @@
 /// - `Lua`: Reserved for future embedded Lua guest engine.
 
 ///|
+#derive(Show, Eq)
 pub(all) enum GuestKind {
   Wasm
   Js
   Lua
-} derive(Show, Eq)
+}
 
 ///|
 pub fn GuestKind::parse(raw : String) -> Result[GuestKind, String] {
@@ -21,12 +22,13 @@ pub fn GuestKind::parse(raw : String) -> Result[GuestKind, String] {
     "wasm" | "moonbit" | "mbtx" => Ok(Wasm)
     "js" | "javascript" | "moejs" => Ok(Js)
     "lua" => Ok(Lua)
-    other => Err("unsupported bunraku guest kind: " + other)
+    other => Err("unsupported bunraku guest kind: " + other.to_owned())
   }
 }
 
 ///|
 /// Unified invocation payload handed to any `GuestEngine`.
+#derive(Show, Eq)
 pub(all) struct GuestExecutionRequest {
   invocation_id : String
   kind : GuestKind
@@ -38,30 +40,31 @@ pub(all) struct GuestExecutionRequest {
   allowed_tools : Array[String]
   timeout_ms : Int32
   max_memory_bytes : Int32
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Show, Eq)
 pub(all) struct GuestExecutionOutcome {
   ok : Bool
   output : Json
   error : String?
   logs : Array[String]
-} derive(Show, Eq)
+}
 
 ///|
 pub fn GuestExecutionOutcome::success(
   output : Json,
-  logs? : Array[String] = [],
+  logs~ : Array[String] = [],
 ) -> GuestExecutionOutcome {
-  { ok: true, output, error: None, logs }
+  { ok: true, output, error: None, logs, }
 }
 
 ///|
 pub fn GuestExecutionOutcome::failure(
   message : String,
-  logs? : Array[String] = [],
+  logs~ : Array[String] = [],
 ) -> GuestExecutionOutcome {
-  { ok: false, output: Json::null(), error: Some(message), logs }
+  { ok: false, output: Json::null(), error: Some(message), logs, }
 }
 
 ///|
@@ -69,7 +72,10 @@ pub fn GuestExecutionOutcome::failure(
 /// so every guest language shares identical tool allowlisting, stage reporting,
 /// and capability enforcement.
 pub(open) trait GuestHostBridge {
-  async fn call_tool(Self, name : String, arguments : Json) -> Result[Json, String] noraise
+  async fn call_tool(Self, name : String, arguments : Json) -> Result[
+    Json,
+    String,
+  ] noraise
   fn emit_stage(Self, stage_id : String, label : String, done : Bool) -> Unit
   fn log(Self, message : String) -> Unit
 }
@@ -79,11 +85,7 @@ pub(open) trait GuestHostBridge {
 pub(open) trait GuestEngine {
   fn engine_id(Self) -> String
   fn guest_kind(Self) -> GuestKind
-  async fn execute(
-    Self,
-    req : GuestExecutionRequest,
-    bridge : &GuestHostBridge,
-  ) -> GuestExecutionOutcome noraise
+  async fn execute(Self, req : GuestExecutionRequest, bridge : &GuestHostBridge) -> GuestExecutionOutcome noraise
 }
 
 ///|
@@ -125,7 +127,7 @@ pub impl GuestEngine for JsGuestEngine with fn guest_kind(_self : JsGuestEngine)
 }
 
 ///|
-pub impl GuestEngine for JsGuestEngine with async fn execute(
+pub impl GuestEngine for JsGuestEngine with fn execute(
   self : JsGuestEngine,
   req : GuestExecutionRequest,
   bridge : &GuestHostBridge,
@@ -148,11 +150,10 @@ pub impl GuestEngine for JsGuestEngine with async fn execute(
 /// 3. Existing local `moon` toolchain when available
 pub(open) trait CompilerPort {
   fn compiler_name(Self) -> String
-  async fn compile_to_wasm(
-    Self,
-    source : String,
-    cache_key : String,
-  ) -> Result[Bytes, String] noraise
+  async fn compile_to_wasm(Self, source : String, cache_key : String) -> Result[
+    Bytes,
+    String,
+  ] noraise
 }
 
 ///|
@@ -160,14 +161,14 @@ pub(open) trait CompilerPort {
 /// `GuestKind` without requiring a local `moon` installation.
 pub struct MultiEngineRouter {
   engines : Map[String, &GuestEngine]
-  compiler : (&CompilerPort)?
+  compiler : &CompilerPort?
 }
 
 ///|
 pub fn MultiEngineRouter::new(
-  compiler? : (&CompilerPort)? = None,
+  compiler~ : &CompilerPort? = None,
 ) -> MultiEngineRouter {
-  { engines: Map::new(), compiler }
+  { engines: Map::new(), compiler, }
 }
 
 ///|

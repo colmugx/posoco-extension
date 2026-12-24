@@ -4,9 +4,7 @@ priv struct FakeMoeJsPort {
 }
 
 ///|
-impl JsEnginePort for FakeMoeJsPort with fn runtime_name(
-  _self : FakeMoeJsPort,
-) -> String {
+impl JsEnginePort for FakeMoeJsPort with fn runtime_name(_self : FakeMoeJsPort) -> String {
   "moejs"
 }
 
@@ -70,7 +68,7 @@ impl GuestHostBridge for FakeHostBridge with fn log(
 
 ///|
 async test "MultiEngineRouter dispatches JS (moejs) without moon toolchain and fails closed on missing Lua" {
-  let moejs : FakeMoeJsPort = { calls: [] }
+  let moejs : FakeMoeJsPort = { calls: [], }
   let router = MultiEngineRouter::new()
   router.register(JsGuestEngine::new(moejs))
 
@@ -78,7 +76,7 @@ async test "MultiEngineRouter dispatches JS (moejs) without moon toolchain and f
   assert_false(router.supports(Lua))
   assert_false(router.has_compiler())
 
-  let bridge : FakeHostBridge = { tools: [], stages: [], logs: [] }
+  let bridge : FakeHostBridge = { tools: [], stages: [], logs: [], }
   let req : GuestExecutionRequest = {
     invocation_id: "inv-js-1",
     kind: Js,
@@ -95,7 +93,7 @@ async test "MultiEngineRouter dispatches JS (moejs) without moon toolchain and f
   assert_eq(bridge.tools, ["read_file"])
   assert_eq(bridge.stages.length(), 2)
 
-  let lua_req : GuestExecutionRequest = { ..req, kind: Lua }
+  let lua_req : GuestExecutionRequest = { ..req, kind: Lua, }
   let lua_res = router.dispatch(lua_req, bridge)
   assert_false(lua_res.ok)
 }
@@ -130,7 +128,9 @@ test "decode_plugin_manifest parses Elyra-compatible wasm tool and moejs channel
                     "allow",
                     Json::array([
                       Json::object(
-                        Map::from_array([("host", Json::string("api.github.com"))]),
+                        Map::from_array([
+                          ("host", Json::string("api.github.com")),
+                        ]),
                       ),
                     ]),
                   ),
@@ -184,7 +184,10 @@ test "decode_plugin_manifest parses Elyra-compatible wasm tool and moejs channel
               "channel",
               Json::object(
                 Map::from_array([
-                  ("allowed_paths", Json::array([Json::string("/discord/events")])),
+                  (
+                    "allowed_paths",
+                    Json::array([Json::string("/discord/events")]),
+                  ),
                   ("allow_polling", Json::boolean(true)),
                 ]),
               ),

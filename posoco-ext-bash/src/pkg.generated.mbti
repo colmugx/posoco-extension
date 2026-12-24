@@ -21,6 +21,8 @@ pub const BASH_SESSION_STARTED : String = "bash.session.started"
 
 pub fn bash_extension() -> ShellTools
 
+pub fn resolve_wrapped_shell_command(ShellCommandSpec, &ShellCommandWrapper?) -> Result[ShellCommandSpec, String]
+
 // Errors
 
 // Types and methods
@@ -31,7 +33,20 @@ pub(all) struct BashSessionNoticePayload {
 }
 pub fn BashSessionNoticePayload::to_repr(Self) -> @debug.Repr
 
+pub struct PassthroughCommandWrapper {
+}
+pub fn PassthroughCommandWrapper::new() -> Self
+pub impl ShellCommandWrapper for PassthroughCommandWrapper
+
 type ShellChildHandle
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShellCommandSpec {
+  program : String
+  args : Array[String]
+  cwd : String?
+}
+pub fn ShellCommandSpec::for_sh(String, cwd? : String?) -> Self
 
 pub struct ShellSession {
   id : String
@@ -81,3 +96,7 @@ pub(all) extenum @events.Event += {
 // Type aliases
 
 // Traits
+pub(open) trait ShellCommandWrapper {
+  fn wrapper_name(Self) -> String
+  fn wrap_command(Self, ShellCommandSpec) -> Result[ShellCommandSpec, String]
+}

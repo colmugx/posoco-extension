@@ -49,5 +49,7 @@ test "resolve_wrapped_shell_command wraps sh -c or fails closed" {
     helper: "/usr/local/bin/fuwabox-helper",
     fail_closed: true,
   }
-  assert_true(resolve_wrapped_shell_command(raw, Some(closed_wrapper)) is Err(_))
+  assert_true(
+    resolve_wrapped_shell_command(raw, Some(closed_wrapper)) is Err(_),
+  )
 }

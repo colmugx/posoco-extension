@@ -6,18 +6,19 @@
 /// `shell_child_settle`) completely intact.
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct ShellCommandSpec {
   program : String
   args : Array[String]
   cwd : String?
-} derive(Show, Eq)
+}
 
 ///|
 pub fn ShellCommandSpec::for_sh(
   command : String,
-  cwd? : String? = None,
+  cwd~ : String? = None,
 ) -> ShellCommandSpec {
-  { program: "/bin/sh", args: ["-c", command], cwd }
+  { program: "/bin/sh", args: ["-c", command], cwd, }
 }
 
 ///|
@@ -26,10 +27,10 @@ pub fn ShellCommandSpec::for_sh(
 /// Returning `Err(reason)` aborts execution fail-closed before spawning.
 pub(open) trait ShellCommandWrapper {
   fn wrapper_name(Self) -> String
-  fn wrap_command(
-    Self,
-    spec : ShellCommandSpec,
-  ) -> Result[ShellCommandSpec, String]
+  fn wrap_command(Self, spec : ShellCommandSpec) -> Result[
+    ShellCommandSpec,
+    String,
+  ]
 }
 
 ///|
@@ -38,7 +39,7 @@ pub struct PassthroughCommandWrapper {}
 
 ///|
 pub fn PassthroughCommandWrapper::new() -> PassthroughCommandWrapper {
-  PassthroughCommandWrapper::{  }
+  PassthroughCommandWrapper::{ }
 }
 
 ///|
@@ -60,7 +61,7 @@ pub impl ShellCommandWrapper for PassthroughCommandWrapper with fn wrap_command(
 /// Helper that applies an optional `ShellCommandWrapper` fail-closed.
 pub fn resolve_wrapped_shell_command(
   spec : ShellCommandSpec,
-  wrapper : (&ShellCommandWrapper)?,
+  wrapper : &ShellCommandWrapper?,
 ) -> Result[ShellCommandSpec, String] {
   match wrapper {
     None => Ok(spec)

@@ -4,12 +4,14 @@
 /// or Scena share one declarative manifest across Wasm, JS (`moejs`), and Lua.
 
 ///|
+#derive(Show, Eq)
 pub(all) enum PluginKind {
   Tool
   Channel
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Show, Eq)
 pub(all) struct PluginPermissions {
   workspace_read_roots : Array[String]
   workspace_write_roots : Array[String]
@@ -18,7 +20,7 @@ pub(all) struct PluginPermissions {
   channel_allowed_paths : Array[String]
   channel_allow_polling : Bool
   allowed_host_tools : Array[String]
-} derive(Show, Eq)
+}
 
 ///|
 pub fn PluginPermissions::none() -> PluginPermissions {
@@ -39,6 +41,7 @@ pub fn PluginPermissions::is_high_risk(self : PluginPermissions) -> Bool {
 }
 
 ///|
+#derive(Show, Eq)
 pub(all) struct PluginManifest {
   plugin_id : String
   version : String
@@ -49,7 +52,7 @@ pub(all) struct PluginManifest {
   export_name : String
   wit_world : String?
   permissions : PluginPermissions
-} derive(Show, Eq)
+}
 
 ///|
 fn pm_str(fields : Map[String, Json], key : String) -> String {
@@ -66,7 +69,8 @@ fn pm_str_array(fields : Map[String, Json], key : String) -> Array[String] {
     Some(Json::Array(items)) =>
       for item in items {
         match item {
-          Json::String(s) if !s.trim().is_empty() => out.push(s.trim().to_string())
+          Json::String(s) if !s.trim().is_empty() =>
+            out.push(s.trim().to_string())
           _ => ()
         }
       }
@@ -160,9 +164,7 @@ fn decode_permissions(perm_json : Json) -> PluginPermissions {
 ///|
 /// Decode a plugin capability manifest JSON (compatible with `colmugx/elyra`'s
 /// `capability.json` for `tool` and `channel` plugins, plus JS/Lua entries).
-pub fn decode_plugin_manifest(
-  json : Json,
-) -> Result[PluginManifest, String] {
+pub fn decode_plugin_manifest(json : Json) -> Result[PluginManifest, String] {
   let root = match json {
     Json::Object(f) => f
     _ => return Err("plugin manifest must be a JSON object")
@@ -170,36 +172,56 @@ pub fn decode_plugin_manifest(
   let kind = match pm_str(root, "type") {
     "tool" | "" => PluginKind::Tool
     "channel" => PluginKind::Channel
-    other => return Err("plugin manifest type must be 'tool' or 'channel', got: " + other)
+    other =>
+      return Err(
+        "plugin manifest type must be 'tool' or 'channel', got: " + other,
+      )
   }
   let plugin_id = {
     let pid = pm_str(root, "plugin_id")
-    if !pid.is_empty() { pid } else { pm_str(root, "tool_id") }
+    if !pid.is_empty() {
+      pid
+    } else {
+      pm_str(root, "tool_id")
+    }
   }
   if plugin_id.is_empty() {
     return Err("plugin manifest requires non-empty plugin_id or tool_id")
   }
   let version = {
     let v = pm_str(root, "version")
-    if v.is_empty() { "0.1.0" } else { v }
+    if v.is_empty() {
+      "0.1.0"
+    } else {
+      v
+    }
   }
   let description = pm_str(root, "description")
   let permissions = match root.get("permissions") {
     Some(p) => decode_permissions(p)
     None => PluginPermissions::none()
   }
-  let (guest_kind, entry_ref, export_name, wit_world) = match root.get("entry") {
+  let (guest_kind, entry_ref, export_name, wit_world) = match
+    root.get("entry") {
     Some(Json::Object(entry)) =>
       match entry.get("wasm") {
         Some(Json::Object(w)) => {
           let cref = pm_str(w, "component_ref")
           let ename = {
             let e = pm_str(w, "export_name")
-            if e.is_empty() { "execute" } else { e }
+            if e.is_empty() {
+              "execute"
+            } else {
+              e
+            }
           }
           let world = {
             let ww = pm_str(w, "wit_world")
-            if ww.is_empty() { None } else { Some(ww) }
+            if ww.is_empty() {
+              None
+            } else {
+              Some(ww)
+            }
           }
           (GuestKind::Wasm, cref, ename, world)
         }
@@ -209,7 +231,11 @@ pub fn decode_plugin_manifest(
               let script_ref = pm_str(j, "script_ref")
               let ename = {
                 let e = pm_str(j, "export_name")
-                if e.is_empty() { "execute" } else { e }
+                if e.is_empty() {
+                  "execute"
+                } else {
+                  e
+                }
               }
               (GuestKind::Js, script_ref, ename, None)
             }
@@ -219,11 +245,18 @@ pub fn decode_plugin_manifest(
                   let script_ref = pm_str(l, "script_ref")
                   let ename = {
                     let e = pm_str(l, "export_name")
-                    if e.is_empty() { "execute" } else { e }
+                    if e.is_empty() {
+                      "execute"
+                    } else {
+                      e
+                    }
                   }
                   (GuestKind::Lua, script_ref, ename, None)
                 }
-                _ => return Err("plugin manifest entry must declare wasm, js, or lua")
+                _ =>
+                  return Err(
+                    "plugin manifest entry must declare wasm, js, or lua",
+                  )
               }
           }
       }
