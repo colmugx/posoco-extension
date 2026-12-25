@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn discover_sibling_fuwabox_helper() -> String?
+
 pub fn parse_helper_probe(String) -> Result[HelperProbeState, String]
 
 pub fn parse_sandbox_mode(String?) -> FuwaboxSandboxMode

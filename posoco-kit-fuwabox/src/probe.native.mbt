@@ -67,3 +67,31 @@ pub async fn probe_fuwabox_helper(
       }
   }
 }
+
+///|
+/// Locate a bundled `fuwabox-helper` sitting beside the current executable
+/// (Codex-CLI style), returning `None` if argv[0] has no directory component.
+pub fn discover_sibling_fuwabox_helper() -> String? {
+  let args = @env.args()
+  if args.is_empty() {
+    return None
+  }
+  let argv0 = args[0]
+  let mut last_slash : Int = -1
+  let mut i : Int = 0
+  for ch in argv0 {
+    if ch == '/' || ch == '\\' {
+      last_slash = i
+    }
+    i += 1
+  }
+  if last_slash < 0 {
+    return None
+  }
+  let dir = argv0[:last_slash].to_owned()
+  if dir.is_empty() {
+    None
+  } else {
+    Some(dir + "/fuwabox-helper")
+  }
+}

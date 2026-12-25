@@ -44,3 +44,45 @@ pub async fn probe_fuwabox_helper(
     Err("unexpected probe result from fuwabox-helper")
   }
 }
+
+///|
+#module("node:fs")
+extern "js" fn js_fs_exists_sync(path : String) -> Bool = "existsSync"
+
+///|
+#module("node:path")
+extern "js" fn js_path_dirname(path : String) -> String = "dirname"
+
+///|
+#module("node:path")
+extern "js" fn js_path_join(a : String, b : String) -> String = "join"
+
+///|
+extern "js" fn js_discover_sibling_helper(
+  exists_fn : (String) -> Bool,
+  dirname_fn : (String) -> String,
+  join_fn : (String, String) -> String,
+) -> String =
+  #| (existsFn, dirnameFn, joinFn) => {
+  #|   const name = process.platform === "win32" ? "fuwabox-helper.exe" : "fuwabox-helper";
+  #|   const dirs = [];
+  #|   if (process.execPath) dirs.push(dirnameFn(process.execPath));
+  #|   if (process.argv && process.argv[1]) dirs.push(dirnameFn(process.argv[1]));
+  #|   for (const dir of dirs) {
+  #|     const candidate = joinFn(dir, name);
+  #|     if (existsFn(candidate)) return candidate;
+  #|   }
+  #|   return "";
+  #| }
+
+///|
+pub fn discover_sibling_fuwabox_helper() -> String? {
+  let found = js_discover_sibling_helper(
+    js_fs_exists_sync, js_path_dirname, js_path_join,
+  )
+  if found.is_empty() {
+    None
+  } else {
+    Some(found)
+  }
+}

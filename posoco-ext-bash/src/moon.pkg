@@ -36,11 +36,13 @@ import {
 supported_targets = "+native +js +wasm"
 
 options(
+  "native-stub": [ "process_tree_stub.c" ],
   targets: {
     "posoco_ext_bash.js.mbt": [ "js" ],
     "posoco_ext_bash.native.mbt": [ "native", "wasm" ],
     "shell_cancel_wbtest.mbt": [ "native" ],
     "bash_native_path_wbtest.mbt": [ "native" ],
+    "process_tree_wbtest.mbt": [ "native" ],
   },
   "allow-experimental-packages": [
     "moonbitlang/core/async",
