@@ -43,6 +43,27 @@ fn clean_abs_root(path : String) -> Result[String, String] {
 }
 
 ///|
+fn resolve_cwd_within_root(
+  root : String,
+  cwd : String?,
+) -> Result[String, String] {
+  match cwd {
+    None => Ok(root)
+    Some(raw) => {
+      let clean = match clean_abs_root(raw) {
+        Ok(c) => c
+        Err(e) => return Err(e)
+      }
+      if clean == root || clean.has_prefix(root + "/") {
+        Ok(clean)
+      } else {
+        Err("fail-closed: cwd escapes workspace root: " + clean)
+      }
+    }
+  }
+}
+
+///|
 /// Build a hardened Fuwabox shell plan from a Posoco `WorkspacePolicy`.
 /// Defaults:
 /// - Baseline `/` ReadOnly
@@ -56,6 +77,7 @@ pub fn plan_from_workspace_policy(
   program : String,
   args : Array[String],
   backend~ : String = "linux_bwrap",
+  cwd~ : String? = None,
   tmp_dir~ : String = "/tmp",
   network_allow_all~ : Bool = false,
   env~ : Array[(String, String)] = [("PATH", "/usr/local/bin:/usr/bin:/bin")],
@@ -64,6 +86,10 @@ pub fn plan_from_workspace_policy(
 ) -> Result[FuwaboxShellPlan, String] {
   let root = match clean_abs_root(ws.root) {
     Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  let resolved_cwd = match resolve_cwd_within_root(root, cwd) {
+    Ok(c) => c
     Err(e) => return Err(e)
   }
   let clean_prog = program.trim().to_owned()
@@ -86,7 +112,7 @@ pub fn plan_from_workspace_policy(
     backend,
     program: clean_prog,
     args,
-    cwd: root,
+    cwd: resolved_cwd,
     network_allow_all,
     rules,
     env,

@@ -1,6 +1,43 @@
 import {
+  "colmugx/posoco-ext-bash" @bash,
   "colmugx/posoco-ext-workspace" @workspace,
   "colmugx/posoco-kit-keychain" @keychain,
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
   "moonbitlang/core/json",
 }
+
+#cfg(not(target = "js"))
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+}
+
+#cfg(target = "js")
+import {
+  "moonbitlang/core/async/js_async",
+}
+
+#cfg(target = "native")
+import {
+  "colmugx/posoco",
+  "colmugx/posoco/kernel",
+  "posoco/devkit",
+  "moonbitlang/core/async/fs",
+} for "wbtest"
+
+supported_targets = "+native +js +wasm"
+
+options(
+  targets: {
+    "probe.js.mbt": [ "js" ],
+    "probe.native.mbt": [ "native", "wasm" ],
+    "live_sandbox_wbtest.mbt": [ "native" ],
+  },
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/process",
+    "moonbitlang/core/async/js_async",
+    "moonbitlang/core/async/fs",
+  ],
+)
