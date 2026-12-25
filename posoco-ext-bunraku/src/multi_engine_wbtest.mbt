@@ -4,9 +4,7 @@ priv struct FakeMoeJsPort {
 }
 
 ///|
-impl JsEnginePort for FakeMoeJsPort with fn runtime_name(
-  _self : FakeMoeJsPort,
-) -> String {
+impl JsEnginePort for FakeMoeJsPort with fn runtime_name(_self : FakeMoeJsPort) -> String {
   "moejs"
 }
 
@@ -25,10 +23,7 @@ impl JsEnginePort for FakeMoeJsPort with fn eval_sandboxed(
   bridge.emit_stage("js-1", "Running in moejs", true)
   GuestExecutionOutcome::success(
     Json::object(
-      Map::from_array([
-        ("engine", Json::string("moejs")),
-        ("input", input),
-      ]),
+      Map::from_array([("engine", Json::string("moejs")), ("input", input)]),
     ),
   )
 }
