@@ -1,7 +1,6 @@
 import {
   "colmugx/posoco-ext-workspace" @workspace,
   "colmugx/posoco-kit-keychain" @keychain,
-  "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }

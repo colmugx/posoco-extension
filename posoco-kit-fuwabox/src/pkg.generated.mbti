@@ -1,0 +1,67 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-kit-fuwabox"
+
+import {
+  "colmugx/posoco-ext-workspace",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse_helper_probe(String) -> Result[HelperProbeState, String]
+
+pub fn plan_from_workspace_policy(@posoco-ext-workspace.WorkspacePolicy, String, Array[String], backend? : String, tmp_dir? : String, network_allow_all? : Bool, env? : Array[(String, String)], extra_hidden_paths? : Array[String], broker_socket? : String?) -> Result[FuwaboxShellPlan, String]
+
+pub fn wrap_for_fuwabox_helper(String, HelperProbeState, FuwaboxShellPlan, allow_experimental? : Bool) -> Result[(String, Array[String]), String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum FuwaboxPathAccess {
+  ReadOnly
+  ReadWrite
+  Hidden
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FuwaboxPathRule {
+  path : String
+  access : FuwaboxPathAccess
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FuwaboxShellPlan {
+  backend : String
+  program : String
+  args : Array[String]
+  cwd : String
+  network_allow_all : Bool
+  rules : Array[FuwaboxPathRule]
+  env : Array[(String, String)]
+  broker_socket : String?
+}
+pub fn FuwaboxShellPlan::to_plan_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HelperProbeState {
+  backend : String
+  substrate_detected : Bool
+  run_enabled : Bool
+  reason : String
+}
+
+pub struct KeychainSecretResolver {
+  service : String
+}
+pub fn KeychainSecretResolver::is_supported(Self) -> Bool
+pub fn KeychainSecretResolver::new(service? : String) -> Self
+pub fn KeychainSecretResolver::resolve_secret(Self, String) -> Result[String, String]
+pub impl HostSecretResolver for KeychainSecretResolver
+
+// Type aliases
+
+// Traits
+pub(open) trait HostSecretResolver {
+  fn resolve_secret(Self, String) -> Result[String, String]
+}
