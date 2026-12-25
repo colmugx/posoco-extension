@@ -19,19 +19,20 @@ extern "js" fn cp_spawn(
 ) -> ShellProc = "spawn"
 
 ///|
-/// Spawn `sh -c <cmd>` with piped stdout+stderr; empty `cwd` inherits the process
+/// Spawn `program` with `args` and piped stdout+stderr; empty `cwd` inherits the process
 /// working directory. Exit and drain promises attach at spawn time: node streams
 /// never re-fire `end` for late listeners, and the flow reads output after awaiting exit.
 extern "js" fn node_spawn_shell(
   spawn : (String, FixedArray[String], NodeSpawnOptions) -> ShellProc,
-  cmd : String,
+  program : String,
+  args : FixedArray[String],
   cwd : String,
   timeout_ms : Int32,
   on_chunk : (String) -> Unit,
 ) -> ShellProc =
-  #| (spawn, cmd, cwd, timeoutMs, onChunk) => {
+  #| (spawn, program, args, cwd, timeoutMs, onChunk) => {
   #|   const grouped = process.platform !== "win32";
-  #|   const proc = spawn("sh", ["-c", cmd], { detached: grouped, stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
+  #|   const proc = spawn(program, args, { detached: grouped, stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
   #|   const kill = (signal) => {
   #|     if (!proc.pid) return;
   #|     try { if (grouped) process.kill(-proc.pid, signal); else proc.kill(signal); } catch {}
@@ -204,8 +205,25 @@ async fn ShellTools::bash_foreground(
   // Register the cancellable facet before spawning so an abort racing the
   // spawn still routes to this provider.
   (ctx.register_cancel)(self as &@posoco.ToolCancellable)
-  let cwd = match self.anchor {
-    Some(anchor) => anchor.root
+  let raw_cwd : String? = match self.anchor {
+    Some(anchor) => Some(anchor.root)
+    None => None
+  }
+  let raw_spec : ShellCommandSpec = {
+    program: "sh",
+    args: ["-c", cmd],
+    cwd: raw_cwd,
+  }
+  let wrapped = match resolve_wrapped_shell_command(raw_spec, self.wrapper) {
+    Ok(spec) => spec
+    Err(reason) =>
+      return @posoco.ToolOutcome::ToolReportedError(
+        content="bash: command wrapper rejected execution: " + reason,
+        structured=None,
+      )
+  }
+  let cwd = match wrapped.cwd {
+    Some(dir) => dir
     None => ""
   }
   let timeout_ms = bash_timeout_ms(ctx.arguments)
@@ -213,7 +231,14 @@ async fn ShellTools::bash_foreground(
     Some(active) => fn(chunk) { active.append(chunk) }
     None => fn(_) { () }
   }
-  let proc = node_spawn_shell(cp_spawn, cmd, cwd, timeout_ms, on_chunk)
+  let proc = node_spawn_shell(
+    cp_spawn,
+    wrapped.program,
+    FixedArray::from_array(wrapped.args),
+    cwd,
+    timeout_ms,
+    on_chunk,
+  )
   let handle : ShellChildHandle = { proc, exited: false, }
   let key = ctx.effect_id.to_int()
   self.in_flight[key] = handle

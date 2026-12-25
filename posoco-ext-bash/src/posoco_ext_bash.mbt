@@ -15,6 +15,7 @@
 /// (signal → grace window → hard kill).
 pub struct ShellTools {
   anchor : @devkit.WorkspaceAnchor?
+  wrapper : &ShellCommandWrapper?
   /// Live shell children keyed by effect id. Entries whose execute path
   /// already completed are dropped; unwind-only cleanup may leave a stale
   /// exited entry, pruned by the next cancel.
@@ -30,9 +31,11 @@ pub struct ShellTools {
 /// Canonical constructor. Use this everywhere.
 pub fn ShellTools::ShellTools(
   anchor~ : @devkit.WorkspaceAnchor? = None,
+  wrapper~ : &ShellCommandWrapper? = None,
 ) -> ShellTools {
   ShellTools::{
     anchor,
+    wrapper,
     in_flight: Map::from_array([]),
     host_group: None,
     sessions: Map::from_array([]),
