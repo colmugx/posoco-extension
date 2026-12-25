@@ -57,6 +57,12 @@ pub fn wrap_for_fuwabox_helper(
       "fail-closed: fuwabox-helper execution disabled (" + probe.reason + ")",
     )
   }
-  let flag = if probe.run_enabled { "--run" } else { "--experimental-linux-run" }
+  let flag = if probe.run_enabled {
+    "--run"
+  } else if probe.backend == "macos_seatbelt" {
+    "--experimental-macos-run"
+  } else {
+    "--experimental-linux-run"
+  }
   Ok((exe, [flag, "--plan-json", plan.to_plan_json().stringify()]))
 }
