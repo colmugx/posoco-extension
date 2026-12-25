@@ -66,13 +66,14 @@ pub struct ShellSession {
 
 pub struct ShellTools {
   anchor : @devkit.WorkspaceAnchor?
+  wrapper : &ShellCommandWrapper?
   in_flight : Map[Int32, ShellChildHandle]
   mut host_group : @async.TaskGroup?
   sessions : Map[String, ShellSession]
   mut next_session : Int32
   mut closed : Bool
 }
-pub fn ShellTools::ShellTools(anchor? : @devkit.WorkspaceAnchor?) -> Self
+pub fn ShellTools::ShellTools(anchor? : @devkit.WorkspaceAnchor?, wrapper? : &ShellCommandWrapper?) -> Self
 pub fn ShellTools::attach(Self, @async.TaskGroup) -> Unit
 pub async fn ShellTools::cancel(Self, run_id~ : @kernel.RunId, @kernel.EffectId, @kernel.CancelReason) -> @kernel.CancelDisposition
 pub async fn ShellTools::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError

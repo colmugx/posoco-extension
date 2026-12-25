@@ -69,8 +69,25 @@ async fn ShellTools::bash_foreground(
   (ctx.register_cancel)(self as &@posoco.ToolCancellable)
   // cwd is passed explicitly (never inherited) when an anchor is set, so the
   // child cannot drift from the workspace root the model was told about.
-  let cwd : StringView? = match self.anchor {
+  let raw_cwd : String? = match self.anchor {
     Some(anchor) => Some(anchor.root)
+    None => None
+  }
+  let raw_spec : ShellCommandSpec = {
+    program: "sh",
+    args: ["-c", cmd],
+    cwd: raw_cwd,
+  }
+  let wrapped = match resolve_wrapped_shell_command(raw_spec, self.wrapper) {
+    Ok(spec) => spec
+    Err(reason) =>
+      return @posoco.ToolOutcome::ToolReportedError(
+        content="bash: command wrapper rejected execution: " + reason,
+        structured=None,
+      )
+  }
+  let cwd : StringView? = match wrapped.cwd {
+    Some(dir) => Some(dir)
     None => None
   }
   let pipes = @process.read_from_process() catch {
@@ -85,8 +102,8 @@ async fn ShellTools::bash_foreground(
         defer reader.close()
         let proc = @process.spawn(
           group,
-          "sh",
-          ["-c", cmd],
+          wrapped.program,
+          wrapped.args,
           // Both streams share one sink: the process package's write end is
           // already a `&ProcessOutput`, and ordering between stdout and stderr
           // is what the model needs for interleaved shell output.
