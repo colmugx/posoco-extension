@@ -94,7 +94,15 @@ extern "js" fn node_spawn_shell(
   #|   watchdog.unref?.();
   #|   const exited = exitCode.then(async code => {
   #|     // Reap the direct child even if descendants retain inherited output pipes.
-  #|     await Promise.race([Promise.all([out.closed, err.closed]), new Promise(resolve => setTimeout(resolve, 1000))]);
+  #|     let drainTimedOut = false;
+  #|     await Promise.race([
+  #|       Promise.all([out.closed, err.closed]),
+  #|       new Promise(resolve => setTimeout(() => { drainTimedOut = true; resolve(); }, 1000)),
+  #|     ]);
+  #|     if (drainTimedOut || timedOut) {
+  #|       kill("SIGKILL");
+  #|       children.delete(kill);
+  #|     }
   #|     return { code, timedOut, stdout: out.text(), stderr: err.text() };
   #|   });
   #|   const requestStop = () => {

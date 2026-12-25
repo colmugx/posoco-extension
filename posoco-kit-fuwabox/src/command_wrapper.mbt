@@ -158,7 +158,8 @@ pub fn parse_sandbox_mode(raw : String?) -> FuwaboxSandboxMode {
 ///|
 /// Resolve a `@bash.ShellCommandWrapper` for a host (`cetas`, `scena`) from
 /// `WorkspacePolicy`, sandbox mode, and optional `helper_exe` path (falling
-/// back to `FUWABOX_HELPER` env var and then `"fuwabox-helper"`).
+/// back to `FUWABOX_HELPER` env var, a bundled sibling `fuwabox-helper`, and
+/// finally `"fuwabox-helper"` on PATH).
 pub async fn resolve_fuwabox_wrapper(
   workspace~ : @workspace.WorkspacePolicy,
   mode~ : FuwaboxSandboxMode = Auto,
@@ -173,15 +174,33 @@ pub async fn resolve_fuwabox_wrapper(
   if mode == Disabled {
     return None
   }
-  let resolved_exe = match helper_exe {
-    Some(p) if !p.trim().is_empty() => p.trim().to_owned()
+  let candidates : Array[String] = []
+  match helper_exe {
+    Some(p) if !p.trim().is_empty() => candidates.push(p.trim().to_owned())
     _ =>
       match @env.get_env_vars().get("FUWABOX_HELPER") {
-        Some(p) if !p.trim().is_empty() => p.trim().to_owned()
-        _ => "fuwabox-helper"
+        Some(p) if !p.trim().is_empty() => candidates.push(p.trim().to_owned())
+        _ => {
+          match discover_sibling_fuwabox_helper() {
+            Some(sibling) => candidates.push(sibling)
+            None => ()
+          }
+          candidates.push("fuwabox-helper")
+        }
       }
   }
-  match probe_fuwabox_helper(resolved_exe) {
+  let mut resolved_exe = candidates[candidates.length() - 1]
+  let mut probe_result : Result[HelperProbeState, String] = Err(
+    "fuwabox-helper not found",
+  )
+  for candidate in candidates {
+    resolved_exe = candidate
+    probe_result = probe_fuwabox_helper(candidate)
+    if probe_result is Ok(_) {
+      break
+    }
+  }
+  match probe_result {
     Ok(probe) =>
       if probe.run_enabled || allow_experimental {
         Some(

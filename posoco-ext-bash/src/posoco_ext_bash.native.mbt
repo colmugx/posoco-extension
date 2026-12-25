@@ -1,4 +1,28 @@
 ///|
+#cfg(target = "native")
+extern "C" fn posoco_bash_kill_tree(pid : Int32, sig : Int32) -> Int32 = "posoco_bash_kill_tree"
+
+///|
+#cfg(not(target = "native"))
+fn posoco_bash_kill_tree(_pid : Int32, _sig : Int32) -> Int32 {
+  0
+}
+
+///|
+fn kill_process_tree_sigterm(pid : Int32) -> Unit {
+  if pid > 1 {
+    ignore(posoco_bash_kill_tree(pid, 15))
+  }
+}
+
+///|
+fn kill_process_tree_sigkill(pid : Int32) -> Unit {
+  if pid > 1 {
+    ignore(posoco_bash_kill_tree(pid, 9))
+  }
+}
+
+///|
 /// Descendants may hold inherited pipe handles after the direct child exits.
 const BASH_DRAIN_GRACE_MS = 1_000
 
@@ -14,6 +38,9 @@ struct ShellChildHandle {
 
 ///|
 fn shell_child_interrupt(handle : ShellChildHandle) -> Unit {
+  // Signal descendants first so grandchildren spawned inside a shell or
+  // macOS sandbox-exec (which has no PID namespace) do not outlive the parent.
+  kill_process_tree_sigterm(handle.proc.pid)
   handle.proc.cancel()
 }
 
@@ -49,6 +76,7 @@ async fn shell_child_settle(
   if shell_child_await_exit(handle, wait_ms) {
     true
   } else {
+    kill_process_tree_sigkill(handle.proc.pid)
     shell_child_await_exit(handle, confirm_ms)
   }
 }
@@ -96,10 +124,22 @@ async fn ShellTools::bash_foreground(
   let (reader, writer) = pipes
   let key = ctx.effect_id.to_int()
   let scoped_result : Ref[(Int32, String, Bool)?] = Ref(None)
+  let child_pid : Ref[Int32?] = Ref(None)
+  let completed_normally : Ref[Bool] = Ref(false)
+  let timed_out : Ref[Bool] = Ref(false)
+  let outer_timeout_ms = timeout_ms + shell_cancel_grace_ms + 500
   let attempted : Result[Bool?, Error] = Ok(
-    @async.with_timeout_opt(timeout_ms, async fn() {
+    @async.with_timeout_opt(outer_timeout_ms, async fn() {
       @async.with_task_group(async fn(group) {
-        defer reader.close()
+        defer {
+          if !completed_normally.val {
+            match child_pid.val {
+              Some(pid) => kill_process_tree_sigterm(pid)
+              None => ()
+            }
+          }
+          reader.close()
+        }
         let proc = @process.spawn(
           group,
           wrapped.program,
@@ -115,6 +155,21 @@ async fn ShellTools::bash_foreground(
         // The parent's copy of the pipe write end must go away: the child's
         // exit only delivers EOF once every writer is gone.
         writer.close()
+        child_pid.val = Some(proc.pid)
+        // Enforce the command deadline by terminating the full descendant tree
+        // BEFORE the direct child exits and reparents grandchildren to PID 1.
+        group.spawn_bg(no_wait=true, async fn() {
+          @async.sleep(timeout_ms)
+          if !completed_normally.val {
+            timed_out.val = true
+            kill_process_tree_sigterm(proc.pid)
+            @async.sleep(shell_cancel_grace_ms)
+            if !completed_normally.val {
+              kill_process_tree_sigkill(proc.pid)
+              proc.cancel()
+            }
+          }
+        })
         let handle : ShellChildHandle = { proc, exited: false, }
         self.in_flight[key] = handle
         let drain = group.spawn(async fn() {
@@ -135,10 +190,14 @@ async fn ShellTools::bash_foreground(
         let (content, decode_failed) = match drained {
           Some(data) => data
           None => {
+            // A detached grandchild is still holding the output pipe open;
+            // sweep the process tree so backgrounded commands cannot leak.
+            kill_process_tree_sigkill(proc.pid)
             reader.close()
             ("", false)
           }
         }
+        completed_normally.val = true
         scoped_result.val = Some((exit_code, content, decode_failed))
       })
       true
@@ -154,8 +213,24 @@ async fn ShellTools::bash_foreground(
       )
     }
     Ok(None) => {
-      // with_timeout_opt cancels the scoped task group; graceful_cancel
-      // escalates the child to SIGKILL after the grace period.
+      // with_timeout_opt cancels the scoped task group; also sweep any
+      // surviving descendants (e.g. grandchildren under macOS sandbox-exec
+      // or unsandboxed sh) with SIGKILL.
+      match child_pid.val {
+        Some(pid) => kill_process_tree_sigkill(pid)
+        None => ()
+      }
+      self.in_flight.remove(key)
+      @posoco.ToolOutcome::ToolReportedError(
+        content="bash: timed out after \{timeout_ms}ms",
+        structured=Some(bash_timeout_detail(timeout_ms)),
+      )
+    }
+    Ok(Some(_)) if timed_out.val => {
+      match child_pid.val {
+        Some(pid) => kill_process_tree_sigkill(pid)
+        None => ()
+      }
       self.in_flight.remove(key)
       @posoco.ToolOutcome::ToolReportedError(
         content="bash: timed out after \{timeout_ms}ms",
