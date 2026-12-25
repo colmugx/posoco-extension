@@ -1,0 +1,76 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-ext-fuwapod"
+
+import {
+  "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
+  "colmugx/posoco/port",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const EXTENSION_ID : String = "posoco_ext_fuwapod"
+
+pub fn pod_ui_resource_draft(PodSnapshot, session_id? : String) -> @port.UiResourceDraft
+
+// Errors
+
+// Types and methods
+pub struct FuwapodExtension {
+  backend : &FuwapodBackend
+  session_id : String
+}
+pub async fn FuwapodExtension::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
+pub fn FuwapodExtension::extension_id(Self) -> String
+pub fn FuwapodExtension::list_tools(Self) -> Array[@kernel.ToolDef]
+pub fn FuwapodExtension::manifest(Self) -> @port.ExtensionManifest
+pub fn FuwapodExtension::new(&FuwapodBackend, session_id? : String) -> Self
+pub impl @port.Extension for FuwapodExtension
+pub impl @port.ToolProvider for FuwapodExtension
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PodDisplayDescriptor {
+  kind : String
+  target_id : String
+  width : Int32
+  height : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PodExecOutput {
+  exit_code : Int32
+  stdout : String
+  stderr : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PodLifecycleState {
+  Provisioning
+  Running
+  NeedsHuman(kind~ : String, detail~ : String)
+  Suspended
+  Stopped
+  Failed(String)
+}
+pub fn PodLifecycleState::status_word(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PodSnapshot {
+  node_uri : String
+  trust_domain : String
+  state : PodLifecycleState
+  enforce_fuwabox : Bool
+  displays : Array[PodDisplayDescriptor]
+  cdp_endpoint : String?
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait FuwapodBackend {
+  async fn snapshot(Self) -> Result[PodSnapshot, String] noraise
+  async fn exec(Self, String, Array[String], String?) -> Result[PodExecOutput, String] noraise
+  async fn read_file(Self, String) -> Result[String, String] noraise
+  async fn write_file(Self, String, String) -> Result[Unit, String] noraise
+  async fn request_takeover(Self, String, String) -> Result[PodSnapshot, String] noraise
+}
