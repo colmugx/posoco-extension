@@ -10,16 +10,10 @@ async test "live ShellTools executes inside real fuwabox-helper when FUWABOX_HEL
   let ws_dir = @fs.realpath(raw_ws)
   @fs.mkdir(ws_dir + "/.git", permission=0o755)
   @async.with_task_group(async fn(group) {
-    let setup = @process.spawn(
-      group,
-      "sh",
-      [
-        "-c",
-        "printf 'ref: refs/heads/main\\n' > \"$1/.git/HEAD\" && printf 'SECRET_TOKEN=top_secret_123\\n' > \"$1/.env\"",
-        "sh",
-        ws_dir,
-      ],
-    )
+    let setup = @process.spawn(group, "sh", [
+      "-c", "printf 'ref: refs/heads/main\\n' > \"$1/.git/HEAD\" && printf 'SECRET_TOKEN=top_secret_123\\n' > \"$1/.env\"",
+      "sh", ws_dir,
+    ])
     assert_eq(setup.wait(), 0)
   })
 
@@ -51,7 +45,9 @@ async test "live ShellTools executes inside real fuwabox-helper when FUWABOX_HEL
     @posoco.ToolOutcome::Success(content~, ..) =>
       assert_eq(content.trim().to_owned(), "fuwabox-live-ok")
     other =>
-      fail("expected sandboxed workspace write to succeed: " + other.to_string())
+      fail(
+        "expected sandboxed workspace write to succeed: " + other.to_string(),
+      )
   }
 
   // 2. `.env` is hidden inside sandbox
@@ -59,9 +55,7 @@ async test "live ShellTools executes inside real fuwabox-helper when FUWABOX_HEL
     effect_id=@kernel.EffectId::{ value: 102, },
     call_id=@posoco.CallId::unchecked("live_env"),
     name=@posoco.ToolName::unchecked("bash"),
-    arguments=Json::object(
-      Map::from_array([("cmd", Json::string("cat .env"))]),
-    ),
+    arguments=Json::object(Map::from_array([("cmd", Json::string("cat .env"))])),
     register_cancel=fn(_ : &@posoco.ToolCancellable) { () },
   )
   match shell.execute(ctx_env) {
@@ -86,8 +80,7 @@ async test "live ShellTools executes inside real fuwabox-helper when FUWABOX_HEL
     @posoco.ToolOutcome::ToolReportedError(..) => ()
     other =>
       fail(
-        "expected .git write to be blocked inside sandbox: " +
-        other.to_string(),
+        "expected .git write to be blocked inside sandbox: " + other.to_string(),
       )
   }
 

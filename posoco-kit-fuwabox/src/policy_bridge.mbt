@@ -97,14 +97,14 @@ pub fn plan_from_workspace_policy(
     return Err("fail-closed: command program must be non-empty")
   }
   let rules : Array[FuwaboxPathRule] = [
-    { path: root, access: ReadWrite },
-    { path: root + "/.git", access: ReadOnly },
-    { path: root + "/.env", access: Hidden },
-    { path: tmp_dir, access: ReadWrite },
+    { path: root, access: ReadWrite, },
+    { path: root + "/.git", access: ReadOnly, },
+    { path: root + "/.env", access: Hidden, },
+    { path: tmp_dir, access: ReadWrite, },
   ]
   for hidden in extra_hidden_paths {
     match clean_abs_root(hidden) {
-      Ok(h) => rules.push({ path: h, access: Hidden })
+      Ok(h) => rules.push({ path: h, access: Hidden, })
       Err(e) => return Err(e)
     }
   }

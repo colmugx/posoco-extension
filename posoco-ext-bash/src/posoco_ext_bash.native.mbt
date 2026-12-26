@@ -1,9 +1,9 @@
 ///|
-#cfg(target = "native")
+#cfg(target="native")
 extern "C" fn posoco_bash_kill_tree(pid : Int32, sig : Int32) -> Int32 = "posoco_bash_kill_tree"
 
 ///|
-#cfg(not(target = "native"))
+#cfg(not(target="native"))
 fn posoco_bash_kill_tree(_pid : Int32, _sig : Int32) -> Int32 {
   0
 }

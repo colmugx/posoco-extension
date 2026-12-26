@@ -18,10 +18,10 @@ test "plan_from_workspace_policy generates fail-closed RO/RW/Hidden rules" {
   assert_false(plan.network_allow_all)
   assert_eq(plan.cwd, "/workspace/app")
   assert_eq(plan.rules.length(), 5)
-  assert_eq(plan.rules[0], { path: "/workspace/app", access: ReadWrite })
-  assert_eq(plan.rules[1], { path: "/workspace/app/.git", access: ReadOnly })
-  assert_eq(plan.rules[2], { path: "/workspace/app/.env", access: Hidden })
-  assert_eq(plan.rules[4], { path: "/home/user/.ssh", access: Hidden })
+  assert_eq(plan.rules[0], { path: "/workspace/app", access: ReadWrite, })
+  assert_eq(plan.rules[1], { path: "/workspace/app/.git", access: ReadOnly, })
+  assert_eq(plan.rules[2], { path: "/workspace/app/.env", access: Hidden, })
+  assert_eq(plan.rules[4], { path: "/home/user/.ssh", access: Hidden, })
 
   let encoded = plan.to_plan_json().stringify()
   assert_true(encoded.contains("\"network\":\"deny\""))
@@ -40,7 +40,10 @@ test "wrap_for_fuwabox_helper enforces fail-closed run_enabled gate" {
   let ws = @workspace.WorkspacePolicy::checked(root="/workspace/app").unwrap()
   let plan = plan_from_workspace_policy(ws, "/bin/echo", ["hi"]).unwrap()
 
-  assert_true(wrap_for_fuwabox_helper("/usr/local/bin/fuwabox-helper", probe, plan) is Err(_))
+  assert_true(
+    wrap_for_fuwabox_helper("/usr/local/bin/fuwabox-helper", probe, plan)
+    is Err(_),
+  )
 
   let exp = wrap_for_fuwabox_helper(
     "/usr/local/bin/fuwabox-helper",

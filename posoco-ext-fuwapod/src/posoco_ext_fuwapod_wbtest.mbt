@@ -14,7 +14,12 @@ fn FakeFuwapodBackend::build_snapshot(
     state: self.state,
     enforce_fuwabox: true,
     displays: [
-      { kind: "remote_desktop", target_id: "webrtc:track-0", width: 1440, height: 900 },
+      {
+        kind: "remote_desktop",
+        target_id: "webrtc:track-0",
+        width: 1440,
+        height: 900,
+      },
     ],
     cdp_endpoint: Some("ws://127.0.0.1:9222/devtools/browser/1"),
   })
@@ -36,7 +41,8 @@ impl FuwapodBackend for FakeFuwapodBackend with fn exec(
 ) -> Result[PodExecOutput, String] noraise {
   match self.state {
     NeedsHuman(..) => Err("pod awaiting human takeover")
-    _ => Ok({ exit_code: 0, stdout: program + " " + args.join(" "), stderr: "" })
+    _ =>
+      Ok({ exit_code: 0, stdout: program + " " + args.join(" "), stderr: "", })
   }
 }
 
@@ -106,7 +112,7 @@ test "pod_ui_resource_draft projects running and needs_human takeover actions" {
 
 ///|
 test "FuwapodExtension advertises four tools under posoco_ext_fuwapod" {
-  let backend : FakeFuwapodBackend = { state: Running, files: Map([]) }
+  let backend : FakeFuwapodBackend = { state: Running, files: Map([]), }
   let ext = FuwapodExtension::new(backend, session_id="sess-band")
   assert_eq(ext.extension_id(), EXTENSION_ID)
   let tools = ext.list_tools()

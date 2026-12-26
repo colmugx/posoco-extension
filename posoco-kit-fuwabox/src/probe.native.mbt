@@ -77,8 +77,8 @@ pub fn discover_sibling_fuwabox_helper() -> String? {
     return None
   }
   let argv0 = args[0]
-  let mut last_slash : Int = -1
-  let mut i : Int = 0
+  let mut last_slash : Int32 = -1
+  let mut i : Int32 = 0
   for ch in argv0 {
     if ch == '/' || ch == '\\' {
       last_slash = i

@@ -11,7 +11,9 @@ pub(all) struct HelperProbeState {
 }
 
 ///|
-pub fn parse_helper_probe(raw_json : String) -> Result[HelperProbeState, String] {
+pub fn parse_helper_probe(
+  raw_json : String,
+) -> Result[HelperProbeState, String] {
   let parsed = @json.parse(raw_json) catch {
     err => return Err("invalid fuwabox-helper probe JSON: " + err.to_string())
   }
@@ -35,7 +37,7 @@ pub fn parse_helper_probe(raw_json : String) -> Result[HelperProbeState, String]
     Some(Json::String(s)) => s
     _ => ""
   }
-  Ok({ backend, substrate_detected, run_enabled, reason })
+  Ok({ backend, substrate_detected, run_enabled, reason, })
 }
 
 ///|

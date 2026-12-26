@@ -109,14 +109,13 @@ async test "ShellTools executes wrapped command spec" {
     effect_id=@kernel.EffectId::{ value: 92, },
     call_id=@posoco.CallId::unchecked("tc_wrap_ok"),
     name=@posoco.ToolName::unchecked("bash"),
-    arguments=Json::object(
-      Map::from_array([("cmd", Json::string("echo raw"))]),
-    ),
+    arguments=Json::object(Map::from_array([("cmd", Json::string("echo raw"))])),
     register_cancel=fn(_ : &@posoco.ToolCancellable) { () },
   )
   match shell.execute(ctx) {
     @posoco.ToolOutcome::Success(content~, ..) =>
       assert_eq(content, "wrapped:sh")
-    other => fail("expected Success from wrapped shell command: " + other.to_string())
+    other =>
+      fail("expected Success from wrapped shell command: " + other.to_string())
   }
 }

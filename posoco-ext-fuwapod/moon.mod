@@ -8,7 +8,14 @@ import {
 
 license = "Apache-2.0"
 
-keywords = [ "posoco", "fuwapod", "fuwabox", "sandbox", "compute-node", "agent" ]
+keywords = [
+  "posoco",
+  "fuwapod",
+  "fuwabox",
+  "sandbox",
+  "compute-node",
+  "agent",
+]
 
 description = "Location-agnostic persistent compute node (Fuwapod) extension for Posoco hosts (Cetas and Scena)"
 

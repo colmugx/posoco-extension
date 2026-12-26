@@ -46,7 +46,9 @@ pub impl HostSecretResolver for KeychainSecretResolver with fn resolve_secret(
     @keychain.KeychainError::InvalidArgument(detail~) =>
       return Err("keychain invalid key: " + detail)
     @keychain.KeychainError::KeychainFailure(op~, status~) =>
-      return Err("keychain " + op + " failed (status=" + status.to_string() + ")")
+      return Err(
+        "keychain " + op + " failed (status=" + status.to_string() + ")",
+      )
   }
   match raw {
     None => Err("secret not found in keychain: " + clean_id)

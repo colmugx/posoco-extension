@@ -63,23 +63,19 @@ pub(all) struct PodExecOutput {
 /// (`PodDaemon`, `PodRegistry`, or Scena's Go `pod_host/`).
 pub(open) trait FuwapodBackend {
   async fn snapshot(Self) -> Result[PodSnapshot, String] noraise
-  async fn exec(
-    Self,
-    program : String,
-    args : Array[String],
-    cwd : String?,
-  ) -> Result[PodExecOutput, String] noraise
+  async fn exec(Self, program : String, args : Array[String], cwd : String?) -> Result[
+    PodExecOutput,
+    String,
+  ] noraise
   async fn read_file(Self, path : String) -> Result[String, String] noraise
-  async fn write_file(
-    Self,
-    path : String,
-    content : String,
-  ) -> Result[Unit, String] noraise
-  async fn request_takeover(
-    Self,
-    kind : String,
-    detail : String,
-  ) -> Result[PodSnapshot, String] noraise
+  async fn write_file(Self, path : String, content : String) -> Result[
+    Unit,
+    String,
+  ] noraise
+  async fn request_takeover(Self, kind : String, detail : String) -> Result[
+    PodSnapshot,
+    String,
+  ] noraise
 }
 
 ///|
@@ -93,7 +89,7 @@ pub fn FuwapodExtension::new(
   backend : &FuwapodBackend,
   session_id~ : String = "",
 ) -> FuwapodExtension {
-  { backend, session_id }
+  { backend, session_id, }
 }
 
 ///|
@@ -234,7 +230,10 @@ fn pod_tool_defs() -> Array[@posoco.ToolDef] {
               Json::object(
                 Map::from_array([
                   ("type", Json::string("string")),
-                  ("description", Json::string("Executable to run inside the Pod.")),
+                  (
+                    "description",
+                    Json::string("Executable to run inside the Pod."),
+                  ),
                 ]),
               ),
             ),
@@ -245,7 +244,9 @@ fn pod_tool_defs() -> Array[@posoco.ToolDef] {
                   ("type", Json::string("array")),
                   (
                     "items",
-                    Json::object(Map::from_array([("type", Json::string("string"))])),
+                    Json::object(
+                      Map::from_array([("type", Json::string("string"))]),
+                    ),
                   ),
                 ]),
               ),
@@ -255,7 +256,10 @@ fn pod_tool_defs() -> Array[@posoco.ToolDef] {
               Json::object(
                 Map::from_array([
                   ("type", Json::string("string")),
-                  ("description", Json::string("Optional working directory inside the Pod.")),
+                  (
+                    "description",
+                    Json::string("Optional working directory inside the Pod."),
+                  ),
                 ]),
               ),
             ),
@@ -286,7 +290,10 @@ fn pod_tool_defs() -> Array[@posoco.ToolDef] {
               Json::object(
                 Map::from_array([
                   ("type", Json::string("string")),
-                  ("description", Json::string("Absolute path inside the Pod workspace.")),
+                  (
+                    "description",
+                    Json::string("Absolute path inside the Pod workspace."),
+                  ),
                 ]),
               ),
             ),
@@ -295,7 +302,10 @@ fn pod_tool_defs() -> Array[@posoco.ToolDef] {
               Json::object(
                 Map::from_array([
                   ("type", Json::string("string")),
-                  ("description", Json::string("File content when op is 'write'.")),
+                  (
+                    "description",
+                    Json::string("File content when op is 'write'."),
+                  ),
                 ]),
               ),
             ),
@@ -331,7 +341,12 @@ fn pod_tool_defs() -> Array[@posoco.ToolDef] {
               Json::object(
                 Map::from_array([
                   ("type", Json::string("string")),
-                  ("description", Json::string("Short human-facing explanation of what is needed.")),
+                  (
+                    "description",
+                    Json::string(
+                      "Short human-facing explanation of what is needed.",
+                    ),
+                  ),
                 ]),
               ),
             ),
@@ -463,7 +478,10 @@ pub impl @posoco.ToolProvider for FuwapodExtension with fn execute(
         "read" =>
           match self.backend.read_file(path) {
             Err(err) =>
-              @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+              @posoco.ToolOutcome::ToolReportedError(
+                content=err,
+                structured=None,
+              )
             Ok(text) =>
               @posoco.ToolOutcome::Success(content=text, structured=None)
           }
@@ -478,7 +496,10 @@ pub impl @posoco.ToolProvider for FuwapodExtension with fn execute(
           }
           match self.backend.write_file(path, content) {
             Err(err) =>
-              @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+              @posoco.ToolOutcome::ToolReportedError(
+                content=err,
+                structured=None,
+              )
             Ok(_) =>
               @posoco.ToolOutcome::Success(
                 content="Wrote \{content.length()} chars to \{path}.",

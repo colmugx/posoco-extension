@@ -99,7 +99,7 @@ async test "RemoteCompilerAdapter validates wasm magic and WasmGuestEngine cache
   let compiler = RemoteCompilerAdapter::new(ok_transport)
   assert_eq(compiler.compiler_name(), "remote:pod-build")
 
-  let rt : FakeWamrRuntime = { runs: [] }
+  let rt : FakeWamrRuntime = { runs: [], }
   let engine = WasmGuestEngine::new(rt, compiler=Some(compiler))
   let router = MultiEngineRouter::new(compiler=Some(compiler))
   router.register(engine)
@@ -128,7 +128,7 @@ async test "RemoteCompilerAdapter validates wasm magic and WasmGuestEngine cache
   assert_eq(bridge.tools, ["read_file"])
 
   // Second run with identical source hits in-memory compiled cache (zero recompile).
-  let second = router.dispatch({ ..req, invocation_id: "inv-wasm-2" }, bridge)
+  let second = router.dispatch({ ..req, invocation_id: "inv-wasm-2", }, bridge)
   assert_true(second.ok)
   assert_eq(ok_transport.build_count, 1)
   assert_eq(rt.runs.length(), 2)
@@ -136,11 +136,9 @@ async test "RemoteCompilerAdapter validates wasm magic and WasmGuestEngine cache
 
 ///|
 async test "WasmGuestEngine loads precompiled module without compiler and fails closed when unconfigured" {
-  let rt : FakeWamrRuntime = { runs: [] }
+  let rt : FakeWamrRuntime = { runs: [], }
   let loader : FakeWasmLoader = {
-    modules: Map::from_array([
-      ("plugins/echo.wasm", b"\x00asm\x01\x00\x00\x00"),
-    ]),
+    modules: Map::from_array([("plugins/echo.wasm", b"\x00asm\x01\x00\x00\x00")]),
   }
   let precompiled_engine = WasmGuestEngine::new(rt, loader=Some(loader))
   let bridge : FakeHostBridge = { tools: [], stages: [], logs: [], }

@@ -20,9 +20,14 @@ async test "bash timeout terminates grandchild process tree without leaving orph
   match tools.execute(ctx) {
     @posoco.ToolOutcome::ToolReportedError(content~, ..) =>
       assert_true(content.contains("timed out"))
-    other => fail("expected timeout ToolReportedError, got " + other.to_string())
+    other =>
+      fail("expected timeout ToolReportedError, got " + other.to_string())
   }
-  let res = @process.run("cat", [pid_file], stdout=@process.ProcessOutput::Collect)
+  let res = @process.run(
+    "cat",
+    [pid_file],
+    stdout=@process.ProcessOutput::Collect,
+  )
   let raw_pid = res.stdout_text().trim().to_owned()
   assert_true(!raw_pid.is_empty())
   @async.sleep(150)

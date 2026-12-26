@@ -82,7 +82,7 @@ pub impl @bash.ShellCommandWrapper for FuwaboxCommandWrapper with fn wrap_comman
   }
   // `fuwabox-helper` enters `plan.cwd` inside the sandbox itself; do not pass
   // an unvalidated host cwd to the outer spawner.
-  Ok({ program: exe, args: argv, cwd: None })
+  Ok({ program: exe, args: argv, cwd: None, })
 }
 
 ///|

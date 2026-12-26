@@ -70,7 +70,7 @@ pub fn RemoteCompilerAdapter::new(
   language~ : String = "moonbit",
   target~ : String = "wasm",
 ) -> RemoteCompilerAdapter {
-  { transport, language, target }
+  { transport, language, target, }
 }
 
 ///|
@@ -136,7 +136,7 @@ pub fn WasmGuestEngine::new(
   loader~ : &WasmModuleLoader? = None,
   compiler~ : &CompilerPort? = None,
 ) -> WasmGuestEngine {
-  { runtime, loader, compiler, compiled_cache: Map([]) }
+  { runtime, loader, compiler, compiled_cache: Map([]), }
 }
 
 ///|

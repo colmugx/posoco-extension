@@ -34,7 +34,10 @@ pub async fn probe_fuwabox_helper(
     return Err("fuwabox-helper path is empty")
   }
   let raw = js_probe_helper_promise(js_exec_file, exe).wait() catch {
-    err => return Err("failed to probe fuwabox-helper (" + exe + "): " + err.to_string())
+    err =>
+      return Err(
+        "failed to probe fuwabox-helper (" + exe + "): " + err.to_string(),
+      )
   }
   if raw.has_prefix("OK:") {
     parse_helper_probe(raw[3:].to_owned())
