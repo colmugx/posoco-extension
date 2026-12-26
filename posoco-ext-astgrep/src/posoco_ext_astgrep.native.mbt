@@ -43,14 +43,29 @@ impl AstGrepSpawn for NativeAstGrepSpawn with fn spawn(
   }
   let result = match self.cwd {
     Some(cwd) =>
-      @process.run(bin, argv, cwd~, stdout=Collect, stderr=Collect) catch {
+      @process.run(
+        bin,
+        argv,
+        cwd~,
+        stdin=Empty,
+        stdout=Collect,
+        stderr=Collect,
+        no_console_window=true,
+      ) catch {
         _ =>
           raise @posoco.RuntimeError::InvocationFailed(
             "astgrep: spawn failed: \{bin}",
           )
       }
     None =>
-      @process.run(bin, argv, stdout=Collect, stderr=Collect) catch {
+      @process.run(
+        bin,
+        argv,
+        stdin=Empty,
+        stdout=Collect,
+        stderr=Collect,
+        no_console_window=true,
+      ) catch {
         _ =>
           raise @posoco.RuntimeError::InvocationFailed(
             "astgrep: spawn failed: \{bin}",

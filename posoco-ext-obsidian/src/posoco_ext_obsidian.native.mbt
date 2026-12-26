@@ -10,7 +10,14 @@ impl CliIo for NativeCliIo with fn run(
   cli_path : String,
   args : Array[String],
 ) -> CliResult raise @posoco.RuntimeError {
-  let result = @process.run(cli_path, args, stdout=Collect, stderr=Collect) catch {
+  let result = @process.run(
+    cli_path,
+    args,
+    stdin=Empty,
+    stdout=Collect,
+    stderr=Collect,
+    no_console_window=true,
+  ) catch {
     _ =>
       raise @posoco.RuntimeError::InvocationFailed(
         "could not spawn the Obsidian CLI (\{cli_path}); install Obsidian 1.12+ and register its CLI",

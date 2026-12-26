@@ -425,6 +425,7 @@ async fn zcode_delegated(
     cmd.1,
     stdin=@process.ProcessInput::Shared(stdin_input),
     stdout=@process.ProcessOutput::Shared(stdout_output),
+    no_console_window=true,
     cancel_handler=@process.graceful_cancel(timeout=5000),
     no_wait=true,
   ) catch {

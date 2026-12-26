@@ -55,6 +55,7 @@ async fn[X] with_process(
       cwd?=cwd.map(path => path[:]),
       inherit_env~,
       extra_env~,
+      no_console_window=true,
       no_wait=true,
       cancel_handler=@process.graceful_cancel(timeout=1000),
     )

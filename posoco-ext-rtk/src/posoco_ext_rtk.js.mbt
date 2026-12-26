@@ -27,7 +27,7 @@ extern "js" fn node_rtk_rewrite(
 ) -> @js_async.Promise[String] =
   #| async (spawn, rtk_path, cmd) => {
   #|   try {
-  #|     const proc = spawn(rtk_path, ["rewrite", cmd], { stdio: ["ignore", "pipe", "pipe"] })
+  #|     const proc = spawn(rtk_path, ["rewrite", cmd], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
   #|     const drain = (stream) => stream
   #|       ? new Promise((resolve) => {
   #|           let text = ""

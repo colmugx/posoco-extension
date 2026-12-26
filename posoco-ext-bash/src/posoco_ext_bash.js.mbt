@@ -32,7 +32,7 @@ extern "js" fn node_spawn_shell(
 ) -> ShellProc =
   #| (spawn, program, args, cwd, timeoutMs, onChunk) => {
   #|   const grouped = process.platform !== "win32";
-  #|   const proc = spawn(program, args, { detached: grouped, stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
+  #|   const proc = spawn("sh", ["-c", cmd], { detached: grouped, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, ...(cwd ? { cwd } : {}) });
   #|   const kill = (signal) => {
   #|     if (!proc.pid) return;
   #|     try { if (grouped) process.kill(-proc.pid, signal); else proc.kill(signal); } catch {}

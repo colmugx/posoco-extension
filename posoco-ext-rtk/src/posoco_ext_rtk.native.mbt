@@ -8,8 +8,10 @@ async fn rtk_rewrite(rtk_path : String, cmd : String) -> String? noraise {
   let result = @process.run(
     rtk_path,
     ["rewrite", cmd],
+    stdin=Empty,
     stdout=Collect,
     stderr=Discard,
+    no_console_window=true,
   ) catch {
     _ => return None
   }

@@ -93,9 +93,11 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
         group,
         self.exe,
         args,
+        stdin=@process.ProcessInput::Empty,
         stdout=@process.ProcessOutput::Shared(writer),
         stderr=@process.ProcessOutput::Shared(writer),
         cwd?,
+        no_console_window=true,
         cancel_handler=@process.graceful_cancel(timeout=ps1_cancel_grace_ms),
       ) catch {
         error =>
@@ -107,9 +109,11 @@ pub impl @posoco.ToolProvider for PowerShellTools with fn execute(
               group,
               "powershell",
               args,
+              stdin=@process.ProcessInput::Empty,
               stdout=@process.ProcessOutput::Shared(writer),
               stderr=@process.ProcessOutput::Shared(writer),
               cwd?,
+              no_console_window=true,
               cancel_handler=@process.graceful_cancel(
                 timeout=ps1_cancel_grace_ms,
               ),

@@ -14,6 +14,8 @@
 pub(all) enum MagpieService {
   Route
   Quotas
+  Accounts
+  Plan
   Limit
   Usage
   UsageRequests
@@ -31,6 +33,8 @@ pub impl Show for MagpieService with fn to_string(self : MagpieService) -> Strin
   match self {
     Route => "route"
     Quotas => "quotas"
+    Accounts => "accounts"
+    Plan => "plan"
     Limit => "limit"
     Usage => "usage"
     UsageRequests => "usage/requests"
@@ -158,11 +162,18 @@ pub(all) struct MagpieQuotaCard {
   user : String?
   /// User-defined alias; unlike an email it is safe to use as a compact label.
   account_alias : String?
+  /// Key plan seat name when a card stands in for a key plan.
+  seat : String?
+  /// Stable account/key pin (`"<provider>/<id>"`), matching `/v1/magpie/accounts`.
+  pin : String?
   /// Gateway-wide last service, NOT attribution to the current session.
   last_served_at : String?
   last : Bool?
   /// Cached observations and deferrals must not be treated as live guarantees.
+  as_of : String?
   read_deferred : Bool?
+  read_when_asked : Bool?
+  read_error : String?
   from : String?
   balance : String?
   windows : Array[MagpieQuotaWindow]?
@@ -193,12 +204,22 @@ pub(all) struct MagpieQuotaWindow {
   remaining : Double?
   resets_at : String?
   reset_secs : Int32?
+  not_read_since : String?
   /// A vendor's pool may be shared across models or accounts.
   pool : String?
   unlimited : Bool?
   display : String?
+  text : Bool?
+  lane : String?
+  aside : Bool?
   amount : Double?
   limit : Double?
+  unit : String?
+  balance : Double?
+  balance_text : String?
+  runs_out_at : String?
+  runs_out : Double?
+  free : Bool?
 }
 
 ///|
@@ -366,5 +387,136 @@ pub extend MagpieConcurrencySnapshot with Eq::{not_equal, equal}
 
 ///|
 pub extend MagpieConcurrencySnapshot with @moonbitlang/core/debug.Debug::{
+  to_repr,
+}
+
+///|
+/// One account or key reported by `GET /v1/magpie/accounts`.
+#derive(Eq, Debug)
+pub(all) struct MagpieAccount {
+  provider : String
+  provider_name : String?
+  id : String
+  pin : String
+  kind : String
+  label : String?
+  user : String?
+  plan : String?
+  on : Bool
+  models : Array[String]?
+}
+
+///|
+pub extend MagpieAccount with Eq::{not_equal, equal}
+
+///|
+pub extend MagpieAccount with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// Snapshot of `GET /v1/magpie/accounts`.
+#derive(Eq, Debug)
+pub(all) struct MagpieAccountsSnapshot {
+  accounts : Array[MagpieAccount]
+}
+
+///|
+pub extend MagpieAccountsSnapshot with Eq::{not_equal, equal}
+
+///|
+pub extend MagpieAccountsSnapshot with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// One nested sub-group inside a routing group plan (`GET /v1/magpie/plan`).
+#derive(Eq, Debug)
+pub(all) struct MagpieGroupPlanSub {
+  id : String
+  name : String
+  routing : String
+  in_group : String
+}
+
+///|
+pub extend MagpieGroupPlanSub with Eq::{not_equal, equal}
+
+///|
+pub extend MagpieGroupPlanSub with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// One resolved routing member inside a group plan (`GET /v1/magpie/plan`).
+#derive(Eq, Debug)
+pub(all) struct MagpieGroupPlanMember {
+  provider : String
+  name : String
+  icon : String?
+  preset : String?
+  model : String
+  fixed : String?
+  kind : String
+  fallback : Bool
+  via : Array[String]
+  n : Int32
+  ready : Int32
+}
+
+///|
+pub extend MagpieGroupPlanMember with Eq::{not_equal, equal}
+
+///|
+pub extend MagpieGroupPlanMember with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// Routing plan for a Magpie routing group (`GET /v1/magpie/plan?model=...`).
+#derive(Eq, Debug)
+pub(all) struct MagpieGroupPlan {
+  id : String
+  ref_id : String
+  name : String
+  routing : String
+  subs : Array[MagpieGroupPlanSub]
+  members : Array[MagpieGroupPlanMember]
+}
+
+///|
+pub extend MagpieGroupPlan with Eq::{not_equal, equal}
+
+///|
+pub extend MagpieGroupPlan with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// One quota card resolved as backing a selected Magpie model or routing group.
+#derive(Eq, Debug)
+pub(all) struct MagpieResolvedQuotaCard {
+  card : MagpieQuotaCard
+  /// True when this card is only reached through fallback members of a group.
+  fallback : Bool
+  /// Matched member model specs in plan order (e.g. `"codex/gpt-5.5"`).
+  members : Array[String]
+}
+
+///|
+pub extend MagpieResolvedQuotaCard with Eq::{not_equal, equal}
+
+///|
+pub extend MagpieResolvedQuotaCard with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// Authoritative quota resolution for a selected Magpie model or routing group.
+#derive(Eq, Debug)
+pub(all) struct MagpieModelQuotaResolution {
+  model_id : String
+  is_group : Bool
+  group_name : String?
+  routing : String?
+  members : Array[MagpieGroupPlanMember]
+  cards : Array[MagpieResolvedQuotaCard]
+  kept : Bool
+  note : String?
+}
+
+///|
+pub extend MagpieModelQuotaResolution with Eq::{not_equal, equal}
+
+///|
+pub extend MagpieModelQuotaResolution with @moonbitlang/core/debug.Debug::{
   to_repr,
 }

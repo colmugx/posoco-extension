@@ -142,14 +142,16 @@ async fn ShellTools::bash_foreground(
         }
         let proc = @process.spawn(
           group,
-          wrapped.program,
-          wrapped.args,
+          "sh",
+          ["-c", cmd],
+          stdin=@process.ProcessInput::Empty,
           // Both streams share one sink: the process package's write end is
           // already a `&ProcessOutput`, and ordering between stdout and stderr
           // is what the model needs for interleaved shell output.
           stdout=@process.ProcessOutput::Shared(writer),
           stderr=@process.ProcessOutput::DuplicateStdout,
           cwd?,
+          no_console_window=true,
           cancel_handler=@process.graceful_cancel(timeout=shell_cancel_grace_ms),
         )
         // The parent's copy of the pipe write end must go away: the child's

@@ -53,7 +53,7 @@ extern "js" fn js_spawn_envelope(
   cmd : FixedArray[String],
 ) -> @js_async.Promise[String] =
   #| async (spawn, cmd) => {
-  #|   const proc = spawn(cmd[0], cmd.slice(1), { stdio: ["ignore", "pipe", "pipe"] })
+  #|   const proc = spawn(cmd[0], cmd.slice(1), { stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
   #|   const drain = (stream) => stream
   #|     ? new Promise((resolve) => {
   #|         let text = ""

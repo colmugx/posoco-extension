@@ -254,6 +254,7 @@ pub async fn AcpClient::spawn(
     stdin=@process.ProcessInput::Shared(child_stdin_end),
     stdout=@process.ProcessOutput::Shared(child_stdout_end),
     stderr=@process.ProcessOutput::Stderr,
+    no_console_window=true,
     no_wait=true,
   ) catch {
     err => {

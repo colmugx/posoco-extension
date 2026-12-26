@@ -433,14 +433,44 @@ fn intel_quota_card(item : Json) -> MagpieQuotaCard raise @posoco.ModelError {
           reset_secs: intel_int(window, "resetSecs", "quotas.window") catch {
             _ => raise intel_error("quotas.window.resetSecs", "wrong_type")
           },
+          not_read_since: intel_str(window, "notReadSince", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.notReadSince", "wrong_type")
+          },
           display: intel_str(window, "display", "quotas.window") catch {
             _ => raise intel_error("quotas.window.display", "wrong_type")
+          },
+          text: intel_bool(window, "text", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.text", "wrong_type")
+          },
+          lane: intel_str(window, "lane", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.lane", "wrong_type")
+          },
+          aside: intel_bool(window, "aside", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.aside", "wrong_type")
           },
           amount: intel_double(window, "amount", "quotas.window") catch {
             _ => raise intel_error("quotas.window.amount", "wrong_type")
           },
           limit: intel_double(window, "limit", "quotas.window") catch {
             _ => raise intel_error("quotas.window.limit", "wrong_type")
+          },
+          unit: intel_str(window, "unit", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.unit", "wrong_type")
+          },
+          balance: intel_double(window, "balance", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.balance", "wrong_type")
+          },
+          balance_text: intel_str(window, "balanceText", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.balanceText", "wrong_type")
+          },
+          runs_out_at: intel_str(window, "runsOutAt", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.runsOutAt", "wrong_type")
+          },
+          runs_out: intel_double(window, "runsOut", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.runsOut", "wrong_type")
+          },
+          free: intel_bool(window, "free", "quotas.window") catch {
+            _ => raise intel_error("quotas.window.free", "wrong_type")
           },
         })
       }
@@ -485,14 +515,29 @@ fn intel_quota_card(item : Json) -> MagpieQuotaCard raise @posoco.ModelError {
     account_alias: intel_str(fields, "alias", "quotas.card") catch {
       _ => raise intel_error("quotas.card.alias", "wrong_type")
     },
+    seat: intel_str(fields, "seat", "quotas.card") catch {
+      _ => raise intel_error("quotas.card.seat", "wrong_type")
+    },
+    pin: intel_str(fields, "pin", "quotas.card") catch {
+      _ => raise intel_error("quotas.card.pin", "wrong_type")
+    },
     last_served_at: intel_str(fields, "lastServedAt", "quotas.card") catch {
       _ => raise intel_error("quotas.card.lastServedAt", "wrong_type")
     },
     last: intel_bool(fields, "last", "quotas.card") catch {
       _ => raise intel_error("quotas.card.last", "wrong_type")
     },
+    as_of: intel_str(fields, "asOf", "quotas.card") catch {
+      _ => raise intel_error("quotas.card.asOf", "wrong_type")
+    },
     read_deferred: intel_bool(fields, "readDeferred", "quotas.card") catch {
       _ => raise intel_error("quotas.card.readDeferred", "wrong_type")
+    },
+    read_when_asked: intel_bool(fields, "readWhenAsked", "quotas.card") catch {
+      _ => raise intel_error("quotas.card.readWhenAsked", "wrong_type")
+    },
+    read_error: intel_str(fields, "readError", "quotas.card") catch {
+      _ => raise intel_error("quotas.card.readError", "wrong_type")
     },
     from: intel_str(fields, "from", "quotas.card") catch {
       _ => raise intel_error("quotas.card.from", "wrong_type")
@@ -868,4 +913,653 @@ pub fn MagpieUsageRequestRow::cache_economics(
     cache_creation_input_tokens: self.cache_write_tokens,
   }
   Some(@messages.analyze_messages_cache_economics(usage, creation, rates))
+}
+
+///|
+fn intel_string_array(
+  fields : Map[String, Json],
+  key : String,
+  stage : String,
+) -> Array[String]? raise @posoco.ModelError {
+  match fields.get(key) {
+    None => None
+    Some(Json::Null) => None
+    Some(Json::Array(items)) => {
+      let out : Array[String] = []
+      for item in items {
+        guard item is Json::String(text) else {
+          raise intel_error("\{stage}.\{key}", "wrong_type")
+        }
+        out.push(text)
+      }
+      Some(out)
+    }
+    Some(_) => raise intel_error("\{stage}.\{key}", "wrong_type")
+  }
+}
+
+///|
+/// Decodes one account/key row from `GET /v1/magpie/accounts`.
+fn intel_account(item : Json) -> MagpieAccount raise @posoco.ModelError {
+  guard item is Json::Object(fields) else {
+    raise intel_error("accounts.item", "not_object")
+  }
+  let provider = match fields.get("provider") {
+    Some(Json::String(v)) => v
+    _ => raise intel_error("accounts.item.provider", "missing_or_wrong_type")
+  }
+  let id = match fields.get("id") {
+    Some(Json::String(v)) => v
+    _ => raise intel_error("accounts.item.id", "missing_or_wrong_type")
+  }
+  let pin = match fields.get("pin") {
+    Some(Json::String(v)) => v
+    _ => raise intel_error("accounts.item.pin", "missing_or_wrong_type")
+  }
+  let kind = match fields.get("kind") {
+    Some(Json::String(v)) => v
+    _ => raise intel_error("accounts.item.kind", "missing_or_wrong_type")
+  }
+  let on = match
+    (intel_bool(fields, "on", "accounts.item") catch {
+      _ => raise intel_error("accounts.item.on", "wrong_type")
+    }) {
+    Some(flag) => flag
+    None => raise intel_error("accounts.item.on", "missing")
+  }
+  let models : Array[String]? = match fields.get("models") {
+    None | Some(Json::Null) => None
+    Some(Json::Array(items)) => {
+      let ids : Array[String] = []
+      for m in items {
+        match m {
+          Json::String(s) => ids.push(s)
+          Json::Object(obj) =>
+            match obj.get("id") {
+              Some(Json::String(s)) => ids.push(s)
+              _ => raise intel_error("accounts.item.models", "wrong_type")
+            }
+          _ => raise intel_error("accounts.item.models", "wrong_type")
+        }
+      }
+      Some(ids)
+    }
+    Some(_) => raise intel_error("accounts.item.models", "wrong_type")
+  }
+  {
+    provider,
+    provider_name: intel_str(fields, "providerName", "accounts.item") catch {
+      _ => raise intel_error("accounts.item.providerName", "wrong_type")
+    },
+    id,
+    pin,
+    kind,
+    label: intel_str(fields, "label", "accounts.item") catch {
+      _ => raise intel_error("accounts.item.label", "wrong_type")
+    },
+    user: intel_str(fields, "user", "accounts.item") catch {
+      _ => raise intel_error("accounts.item.user", "wrong_type")
+    },
+    plan: intel_str(fields, "plan", "accounts.item") catch {
+      _ => raise intel_error("accounts.item.plan", "wrong_type")
+    },
+    on,
+    models,
+  }
+}
+
+///|
+/// Accounts and keys configured in Magpie (`GET /v1/magpie/accounts`), with
+/// optional `?models=1` so clients can map a model to its serving account pins.
+pub async fn MagpieGatewayIntelligence::accounts_snapshot(
+  self : MagpieGatewayIntelligence,
+  with_models~ : Bool = true,
+  provider~ : String? = None,
+) -> MagpieAccountsSnapshot raise @posoco.ModelError {
+  let pairs : Array[(String, String)] = []
+  if with_models {
+    pairs.push(("models", "1"))
+  }
+  match provider {
+    Some(p) if !p.trim().is_empty() =>
+      pairs.push(("provider", p.trim().to_owned()))
+    _ => ()
+  }
+  let body = self.fetch(
+    service=Accounts,
+    path=build_query("/v1/magpie/accounts", pairs),
+  )
+  let fields = intel_object(body, "accounts")
+  guard fields.get("data") is Some(Json::Array(items)) else {
+    raise intel_error("accounts.data", "missing_or_wrong_type")
+  }
+  let accounts : Array[MagpieAccount] = []
+  for item in items {
+    accounts.push(intel_account(item))
+  }
+  { accounts, }
+}
+
+///|
+/// Routing plan for one routing group (`GET /v1/magpie/plan?model=<group>`).
+/// Returns the group's flattened members in routing order, with `fallback`,
+/// `via`, total (`n`), and currently ready (`ready`) counts.
+pub async fn MagpieGatewayIntelligence::group_plan(
+  self : MagpieGatewayIntelligence,
+  model~ : String,
+) -> MagpieGroupPlan raise @posoco.ModelError {
+  let trimmed = model.trim().to_owned()
+  if trimmed.is_empty() {
+    raise @posoco.ModelError::RequestBuild(
+      "magpie intelligence request build failure (stage=plan): model must be non-empty",
+    )
+  }
+  let body = self.fetch(
+    service=Plan,
+    path=build_query("/v1/magpie/plan", [("model", trimmed)]),
+  )
+  let fields = intel_object(body, "plan")
+  let id = match fields.get("id") {
+    Some(Json::String(v)) => v
+    _ => raise intel_error("plan.id", "missing_or_wrong_type")
+  }
+  let name = match fields.get("name") {
+    Some(Json::String(v)) => v
+    _ => raise intel_error("plan.name", "missing_or_wrong_type")
+  }
+  let routing = match fields.get("routing") {
+    Some(Json::String(v)) => v
+    _ => ""
+  }
+  let ref_id = match fields.get("ref") {
+    Some(Json::String(v)) if !v.is_empty() => v
+    _ => "group/" + id
+  }
+  let subs : Array[MagpieGroupPlanSub] = match fields.get("subs") {
+    None | Some(Json::Null) => []
+    Some(Json::Array(items)) => {
+      let out : Array[MagpieGroupPlanSub] = []
+      for item in items {
+        guard item is Json::Object(sf) else {
+          raise intel_error("plan.subs", "not_object")
+        }
+        out.push({
+          id: intel_str(sf, "id", "plan.subs").unwrap_or(""),
+          name: intel_str(sf, "name", "plan.subs").unwrap_or(""),
+          routing: intel_str(sf, "routing", "plan.subs").unwrap_or(""),
+          in_group: intel_str(sf, "in", "plan.subs").unwrap_or(""),
+        })
+      }
+      out
+    }
+    Some(_) => raise intel_error("plan.subs", "wrong_type")
+  }
+  guard fields.get("members") is Some(Json::Array(member_items)) else {
+    raise intel_error("plan.members", "missing_or_wrong_type")
+  }
+  let members : Array[MagpieGroupPlanMember] = []
+  for item in member_items {
+    guard item is Json::Object(mf) else {
+      raise intel_error("plan.members", "not_object")
+    }
+    let m_provider = match mf.get("provider") {
+      Some(Json::String(v)) => v
+      _ => raise intel_error("plan.members.provider", "missing_or_wrong_type")
+    }
+    let m_model = match mf.get("model") {
+      Some(Json::String(v)) => v
+      _ => raise intel_error("plan.members.model", "missing_or_wrong_type")
+    }
+    members.push({
+      provider: m_provider,
+      name: intel_str(mf, "name", "plan.members").unwrap_or(m_provider),
+      icon: intel_str(mf, "icon", "plan.members"),
+      preset: intel_str(mf, "preset", "plan.members"),
+      model: m_model,
+      fixed: intel_str(mf, "fixed", "plan.members"),
+      kind: intel_str(mf, "kind", "plan.members").unwrap_or("provider"),
+      fallback: intel_bool(mf, "fallback", "plan.members").unwrap_or(false),
+      via: intel_string_array(mf, "via", "plan.members").unwrap_or([]),
+      n: intel_int(mf, "n", "plan.members").unwrap_or(0),
+      ready: intel_int(mf, "ready", "plan.members").unwrap_or(0),
+    })
+  }
+  { id, ref_id, name, routing, subs, members, }
+}
+
+///|
+/// Windows on `card` that actually stop the account when exhausted, following
+/// Magpie's `stopping()` semantics: ignore `text: true` rows and `aside: true`
+/// sub-windows (unless the window names a shared `pool`) whenever at least one
+/// stopping window reports a share or limit; fall back to all non-text windows
+/// otherwise.
+pub fn stopping_windows(card : MagpieQuotaCard) -> Array[MagpieQuotaWindow] {
+  let raw = match card.windows {
+    Some(ws) => ws
+    None => return []
+  }
+  let non_text : Array[MagpieQuotaWindow] = []
+  let stopping : Array[MagpieQuotaWindow] = []
+  let mut has_stopping_measure = false
+  for w in raw {
+    if w.text == Some(true) {
+      continue
+    }
+    non_text.push(w)
+    let is_aside = w.aside == Some(true) && w.pool is None
+    if !is_aside {
+      stopping.push(w)
+      if w.unlimited != Some(true) &&
+        (
+          w.used is Some(_) ||
+          w.remaining is Some(_) ||
+          (match w.limit {
+            Some(lim) => lim > 0.0
+            None => false
+          })
+        ) {
+        has_stopping_measure = true
+      }
+    }
+  }
+  if has_stopping_measure || !stopping.is_empty() {
+    stopping
+  } else {
+    non_text
+  }
+}
+
+///|
+fn split_first_slash(id : String) -> (String, String)? {
+  match id.find("/") {
+    Some(idx) if idx > 0 && idx + 1 < id.length() =>
+      Some((id[:idx].to_owned(), id[idx + 1:].to_owned()))
+    _ => None
+  }
+}
+
+///|
+fn strip_last_slash(path : String) -> String? {
+  let mut last : Int32 = -1
+  let mut i = 0
+  for ch in path {
+    if ch == '/' {
+      last = i
+    }
+    i += 1
+  }
+  if last <= 0 {
+    None
+  } else {
+    Some(path[:last].to_owned())
+  }
+}
+
+///|
+/// Matches a quota card's `provider` field against a `(provider, model)`
+/// target, handling both local providers (`"codex"` == `"codex"`) and remote
+/// Magpie card paths (`"office/codex"` for member `provider="office"`,
+/// `model="codex/gpt-5.5"`).
+fn card_matches_provider_path(
+  card_provider : String,
+  target_provider : String,
+  target_model : String,
+) -> Bool {
+  let cp = card_provider.trim().to_owned().to_lower()
+  let tp = target_provider.trim().to_owned().to_lower()
+  if cp.is_empty() || tp.is_empty() {
+    return false
+  }
+  if cp == tp {
+    return true
+  }
+  // Remote Magpie member: model is "<remote_provider>/.../<leaf>" while card
+  // provider is "<target_provider>/<remote_provider>..." or a parent prefix.
+  match strip_last_slash(target_model.trim().to_owned().to_lower()) {
+    Some(sub_path) => {
+      let mut candidate = tp + "/" + sub_path
+      while true {
+        if cp == candidate {
+          return true
+        }
+        match strip_last_slash(candidate) {
+          Some(parent) if parent != tp => candidate = parent
+          _ => break
+        }
+      }
+      false
+    }
+    None => false
+  }
+}
+
+///|
+fn account_serves_model(
+  account : MagpieAccount,
+  provider : String,
+  model : String,
+) -> Bool {
+  if !account.on {
+    return false
+  }
+  if account.provider.trim().to_owned().to_lower() !=
+    provider.trim().to_owned().to_lower() {
+    return false
+  }
+  let target = model.trim().to_owned()
+  if target.is_empty() {
+    return true
+  }
+  match account.models {
+    None => true
+    Some(models) => {
+      let target_lower = target.to_lower()
+      let full_lower = (provider.trim().to_owned() + "/" + target).to_lower()
+      for m in models {
+        let ml = m.to_lower()
+        if ml == target_lower || ml == full_lower {
+          return true
+        }
+      }
+      false
+    }
+  }
+}
+
+///|
+/// Finds indices into `quotas.cards` that serve `(provider, model)` using
+/// Magpie's documented `pin` join when `/v1/magpie/accounts` is available,
+/// falling back to unpinned provider/remote-path matching when a card carries
+/// no `pin` (e.g. remote Magpie cards or older gateways).
+fn match_card_indices(
+  provider : String,
+  model : String,
+  quotas : MagpieQuotaSnapshot,
+  accounts : MagpieAccountsSnapshot?,
+) -> Array[Int32] {
+  let matched : Array[Int32] = []
+  let seen : Map[Int32, Bool] = Map::from_array([])
+  match accounts {
+    Some(accts) => {
+      let pins : Map[String, Bool] = Map::from_array([])
+      let mut matched_any_account = false
+      for acct in accts.accounts {
+        if account_serves_model(acct, provider, model) {
+          matched_any_account = true
+          if !acct.pin.is_empty() {
+            pins[acct.pin.to_lower()] = true
+          }
+        }
+      }
+      if !pins.is_empty() {
+        for i, card in quotas.cards {
+          match card.pin {
+            Some(pin) if !pin.is_empty() && pins.contains(pin.to_lower()) =>
+              if !seen.contains(i) {
+                seen[i] = true
+                matched.push(i)
+              }
+            _ => ()
+          }
+        }
+      }
+      // Cards without a `pin` (remote magpie cards or older gateway builds)
+      // still match by provider/remote path when the provider has an active
+      // serving account (or for remote card paths when `provider` is a remote).
+      if matched.is_empty() {
+        for i, card in quotas.cards {
+          if card.pin is None &&
+            card_matches_provider_path(card.provider, provider, model) {
+            if matched_any_account || card.provider.contains("/") {
+              if !seen.contains(i) {
+                seen[i] = true
+                matched.push(i)
+              }
+            }
+          }
+        }
+      }
+    }
+    None =>
+      for i, card in quotas.cards {
+        if card_matches_provider_path(card.provider, provider, model) {
+          if !seen.contains(i) {
+            seen[i] = true
+            matched.push(i)
+          }
+        }
+      }
+  }
+  matched
+}
+
+///|
+/// Pure quota resolver for a selected Magpie model or routing group over
+/// already-fetched gateway snapshots. Never invents readings or mixes
+/// unrelated accounts into a group.
+pub fn resolve_model_quotas_from_snapshots(
+  model_id~ : String,
+  is_group~ : Bool,
+  quotas~ : MagpieQuotaSnapshot,
+  accounts~ : MagpieAccountsSnapshot? = None,
+  plan~ : MagpieGroupPlan? = None,
+  route~ : MagpieRouteSnapshot? = None,
+) -> MagpieModelQuotaResolution {
+  let trimmed = model_id.trim().to_owned()
+  match plan {
+    Some(group_plan) => {
+      // Preserve plan order: primary members first, fallbacks after.
+      let order : Array[Int32] = []
+      let card_fallback : Map[Int32, Bool] = Map::from_array([])
+      let card_members : Map[Int32, Array[String]] = Map::from_array([])
+      fn record_member(m : MagpieGroupPlanMember) -> Unit {
+        let spec = if m.model.is_empty() {
+          m.provider
+        } else {
+          m.provider + "/" + m.model
+        }
+        let idxs = match_card_indices(m.provider, m.model, quotas, accounts)
+        for idx in idxs {
+          match card_members.get(idx) {
+            Some(list) => {
+              if !list.contains(spec) {
+                list.push(spec)
+              }
+              if !m.fallback {
+                card_fallback[idx] = false
+              }
+            }
+            None => {
+              order.push(idx)
+              card_fallback[idx] = m.fallback
+              card_members[idx] = [spec]
+            }
+          }
+        }
+      }
+      for m in group_plan.members {
+        if !m.fallback {
+          record_member(m)
+        }
+      }
+      for m in group_plan.members {
+        if m.fallback {
+          record_member(m)
+        }
+      }
+      let resolved : Array[MagpieResolvedQuotaCard] = []
+      for idx in order {
+        resolved.push({
+          card: quotas.cards[idx],
+          fallback: card_fallback.get(idx).unwrap_or(false),
+          members: card_members.get(idx).unwrap_or([]),
+        })
+      }
+      {
+        model_id: trimmed,
+        is_group: true,
+        group_name: Some(group_plan.name),
+        routing: if group_plan.routing.is_empty() {
+          None
+        } else {
+          Some(group_plan.routing)
+        },
+        members: group_plan.members,
+        cards: resolved,
+        kept: quotas.kept,
+        note: None,
+      }
+    }
+    None =>
+      if is_group || trimmed.has_prefix("group/") || trimmed.has_prefix("auto/") {
+        // Fallback when /v1/magpie/plan is unavailable (e.g. held/read-only key
+        // or older Magpie): only attribute to the session's observed routed
+        // provider if known; never dump unrelated cards.
+        let routed_model : String? = match route {
+          Some(snap) =>
+            match snap.route {
+              Some(dec) =>
+                match dec.served {
+                  Some(s) if !s.is_empty() => Some(s)
+                  _ =>
+                    match dec.model {
+                      Some(m) if !m.is_empty() => Some(m)
+                      _ => None
+                    }
+                }
+              None => None
+            }
+          None => None
+        }
+        match routed_model.bind(split_first_slash) {
+          Some((prov, rest)) => {
+            let idxs = match_card_indices(prov, rest, quotas, accounts)
+            let resolved = idxs.map(fn(idx) {
+              MagpieResolvedQuotaCard::{
+                card: quotas.cards[idx],
+                fallback: false,
+                members: [prov + "/" + rest],
+              }
+            })
+            {
+              model_id: trimmed,
+              is_group: true,
+              group_name: None,
+              routing: None,
+              members: [],
+              cards: resolved,
+              kept: quotas.kept,
+              note: Some("group plan unavailable; showing last routed provider"),
+            }
+          }
+          None =>
+            {
+              model_id: trimmed,
+              is_group: true,
+              group_name: None,
+              routing: None,
+              members: [],
+              cards: [],
+              kept: quotas.kept,
+              note: Some("group plan unavailable"),
+            }
+        }
+      } else {
+        match split_first_slash(trimmed) {
+          Some((prov, rest)) => {
+            let idxs = match_card_indices(prov, rest, quotas, accounts)
+            let resolved = idxs.map(fn(idx) {
+              MagpieResolvedQuotaCard::{
+                card: quotas.cards[idx],
+                fallback: false,
+                members: [trimmed],
+              }
+            })
+            {
+              model_id: trimmed,
+              is_group: false,
+              group_name: None,
+              routing: None,
+              members: [],
+              cards: resolved,
+              kept: quotas.kept,
+              note: None,
+            }
+          }
+          None =>
+            {
+              model_id: trimmed,
+              is_group: false,
+              group_name: None,
+              routing: None,
+              members: [],
+              cards: [],
+              kept: quotas.kept,
+              note: None,
+            }
+        }
+      }
+  }
+}
+
+///|
+/// Resolves the authoritative quota cards backing `model_id` (whether a
+/// routing group `group/...`/`auto/...` or a direct `<provider>/<model>`).
+/// Reuses `quotas` when supplied so callers like observability snapshots avoid
+/// duplicate `/v1/magpie/quotas` requests. Degrades cleanly when `/v1/magpie/accounts`
+/// or `/v1/magpie/plan` is forbidden or unsupported on older gateways.
+pub async fn MagpieGatewayIntelligence::model_quota_resolution(
+  self : MagpieGatewayIntelligence,
+  model_id~ : String,
+  is_group~ : Bool = false,
+  kept~ : Bool = true,
+  quotas~ : MagpieQuotaSnapshot? = None,
+  session_id~ : String? = None,
+) -> MagpieModelQuotaResolution raise @posoco.ModelError {
+  let trimmed = model_id.trim().to_owned()
+  let quota_snap = match quotas {
+    Some(q) => q
+    None => self.quota_snapshot(kept~)
+  }
+  let accounts : MagpieAccountsSnapshot? = Some(
+    self.accounts_snapshot(with_models=true),
+  ) catch {
+    _ => None
+  }
+  let looks_like_group = is_group ||
+    trimmed.has_prefix("group/") ||
+    trimmed.has_prefix("auto/") ||
+    (!trimmed.is_empty() && !trimmed.contains("/"))
+  let plan : MagpieGroupPlan? = if looks_like_group && !trimmed.is_empty() {
+    Some(self.group_plan(model=trimmed)) catch {
+      _ => None
+    }
+  } else {
+    None
+  }
+  let route : MagpieRouteSnapshot? = if looks_like_group && plan is None {
+    match session_id {
+      Some(sid) if !sid.trim().is_empty() =>
+        Some(
+          self.route_snapshot(query={
+            session: sid.trim().to_owned(),
+            after: None,
+            wait: None,
+          }),
+        ) catch {
+          _ => None
+        }
+      _ => None
+    }
+  } else {
+    None
+  }
+  resolve_model_quotas_from_snapshots(
+    model_id=trimmed,
+    is_group=looks_like_group,
+    quotas=quota_snap,
+    accounts~,
+    plan~,
+    route~,
+  )
 }

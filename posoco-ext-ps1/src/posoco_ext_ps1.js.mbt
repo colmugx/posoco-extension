@@ -38,7 +38,7 @@ extern "js" fn node_spawn_powershell(
   cwd : String,
 ) -> ShellProc =
   #| (spawn, exe, cmd, cwd) => {
-  #|   const proc = spawn(exe, ["-NoProfile", "-NonInteractive", "-Command", cmd], { stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) })
+  #|   const proc = spawn(exe, ["-NoProfile", "-NonInteractive", "-Command", cmd], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, ...(cwd ? { cwd } : {}) })
   #|   const kill = (signal) => { try { if (proc.pid) proc.kill(signal) } catch {} }
   #|   const key = Symbol.for("posoco.ps1.activeChildren")
   #|   let children = globalThis[key]

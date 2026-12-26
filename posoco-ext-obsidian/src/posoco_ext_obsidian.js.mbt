@@ -23,7 +23,7 @@ extern "js" fn node_spawn_obsidian(
   args_json : String,
 ) -> CliProc =
   #| (spawn, cli_path, args_json) => {
-  #|   const proc = spawn(cli_path, [...JSON.parse(args_json)], { stdio: ["ignore", "pipe", "pipe"] })
+  #|   const proc = spawn(cli_path, [...JSON.parse(args_json)], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
   #|   const drain = (stream) => stream
   #|     ? new Promise((resolve) => {
   #|         let text = ""

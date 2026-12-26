@@ -20,7 +20,7 @@ extern "js" fn open_node_process(
   extra_env_json : String,
 ) -> NodeProcess =
   #| (spawn, command, args, cwd, inherit, extra_env_json) => {
-  #|   const p = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: {...(inherit ? process.env : {PATH: process.env.PATH ?? ''}), ...JSON.parse(extra_env_json)}, ...(cwd ? {cwd} : {}) });
+  #|   const p = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: {...(inherit ? process.env : {PATH: process.env.PATH ?? ''}), ...JSON.parse(extra_env_json)}, ...(cwd ? {cwd} : {}) });
   #|   const attach = stream => {
   #|     const s = {stream, q: [], bytes: 0, ended: false, error: '', waiter: null};
   #|     const wake = () => { const w = s.waiter; s.waiter = null; if (w) w(); };

@@ -322,7 +322,16 @@ fn MagpieRuntime::status_feedback(self : MagpieRuntime) -> String {
     None => ""
   }
   let catalog = "\{self.manager.list_models().length()} models"
-  let services = [Route, Quotas, Limit, Usage, UsageRequests, Concurrency]
+  let services = [
+      Route,
+      Quotas,
+      Accounts,
+      Plan,
+      Limit,
+      Usage,
+      UsageRequests,
+      Concurrency,
+    ]
     .map(fn(service) {
       "\{service}=\{self.intelligence.service_availability(service~)}"
     })
@@ -338,6 +347,8 @@ fn MagpieRuntime::status_json(self : MagpieRuntime) -> Json {
   let services : Array[Json] = [
     Route,
     Quotas,
+    Accounts,
+    Plan,
     Limit,
     Usage,
     UsageRequests,
@@ -475,6 +486,25 @@ pub impl @posoco.CommandPort for MagpieRuntime with fn commands(
           choices: None,
           positional: false,
         },
+        text_param(
+          name="model",
+          label="Model",
+          description="Optional model or routing-group id to resolve backing quotas for",
+          required=false,
+        ),
+      ],
+    ),
+    magpie_command(
+      id="magpie_plan",
+      label="Magpie Group Plan",
+      description="Resolved routing members for a Magpie routing group",
+      params=[
+        text_param(
+          name="model",
+          label="Model",
+          description="Routing group id (e.g. group/auto)",
+          required=true,
+        ),
       ],
     ),
     magpie_command(
@@ -650,13 +680,70 @@ pub impl @posoco.CommandPort for MagpieRuntime with fn invoke(
         ui_hint=None,
       )
     }
+    "magpie_plan" => {
+      let model = match runtime_arg_str(args, "model") {
+        Some(m) if !m.trim().is_empty() => m.trim().to_owned()
+        _ =>
+          raise @posoco.CommandError::InvalidArgs(
+            reason="magpie_plan needs a routing group model id",
+          )
+      }
+      let plan = self.intelligence.group_plan(model~) catch {
+        error =>
+          return @posoco.CommandOutcome::Failure(reason=error.to_string())
+      }
+      let members_json = plan.members.map(fn(m) {
+        Json::object({
+          "provider": Json::string(m.provider),
+          "name": Json::string(m.name),
+          "model": Json::string(m.model),
+          "kind": Json::string(m.kind),
+          "fallback": Json::boolean(m.fallback),
+          "n": Json::number(m.n.to_double()),
+          "ready": Json::number(m.ready.to_double()),
+        })
+      })
+      @posoco.CommandOutcome::Success(
+        feedback="\{plan.name} (\{plan.routing}): \{plan.members.length()} members",
+        structured=Some(
+          Json::object({
+            "id": Json::string(plan.id),
+            "ref": Json::string(plan.ref_id),
+            "name": Json::string(plan.name),
+            "routing": Json::string(plan.routing),
+            "members": Json::array(members_json),
+          }),
+        ),
+        ui_hint=None,
+      )
+    }
     "magpie_quotas" => {
       let kept = runtime_arg_bool(args, "kept").unwrap_or(true)
+      let filter_model = runtime_arg_str(args, "model")
       let snapshot = self.intelligence.quota_snapshot(kept~) catch {
         error =>
           return @posoco.CommandOutcome::Failure(reason=error.to_string())
       }
-      let lines = snapshot.cards.map(fn(card) {
+      let display_cards : Array[MagpieQuotaCard] = match filter_model {
+        Some(mid) if !mid.trim().is_empty() => {
+          let is_group = match self.manager.catalog_entry(mid) {
+            Some(entry) => entry.meta.is_routing_group
+            None => mid.has_prefix("group/") || mid.has_prefix("auto/")
+          }
+          let res = self.intelligence.model_quota_resolution(
+            model_id=mid,
+            is_group~,
+            kept~,
+            quotas=Some(snapshot),
+          ) catch {
+            error =>
+              return @posoco.CommandOutcome::Failure(reason=error.to_string())
+          }
+          res.cards.map(fn(rc) { rc.card })
+        }
+        _ => snapshot.cards
+      }
+      let lines = display_cards.map(fn(card) {
         // Each card is one account, plan or key. Never pool unrelated quota
         // percentages, and never claim the gateway-wide "last" is this session.
         let label = match card.account_alias {
@@ -699,7 +786,7 @@ pub impl @posoco.CommandPort for MagpieRuntime with fn invoke(
         }
         "\{label}: \{window_text}\{state}\{observed}"
       })
-      let cards = snapshot.cards.map(fn(card) {
+      let cards = display_cards.map(fn(card) {
         Json::object({
           "provider": Json::string(card.provider),
           "kind": match card.kind {

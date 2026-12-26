@@ -71,10 +71,12 @@ extern "js" fn zcode_js_session(
   #|     proc = shim
   #|       ? spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", req.cmd, ...req.args], {
   #|           stdio: ["pipe", "pipe", "inherit"],
+  #|           windowsHide: true,
   #|           ...(req.cwd ? { cwd: req.cwd } : {}),
   #|         })
   #|       : spawn(req.cmd, req.args, {
   #|           stdio: ["pipe", "pipe", "inherit"],
+  #|           windowsHide: true,
   #|           ...(req.cwd ? { cwd: req.cwd } : {}),
   #|         });
   #|     proc.on("error", (e) => { spawnError = e; });

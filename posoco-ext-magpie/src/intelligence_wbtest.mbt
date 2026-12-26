@@ -673,3 +673,262 @@ async test "unknown cache-write TTL distribution cannot claim cost savings" {
   inspect(economics.effective_input_cost is None, content="true")
   inspect(economics.net_savings is None, content="true")
 }
+
+///|
+fn accounts_body() -> String {
+  Json::object({
+    "object": Json::string("list"),
+    "data": Json::array([
+      Json::object({
+        "provider": Json::string("codex"),
+        "providerName": Json::string("Codex"),
+        "id": Json::string("acct-work"),
+        "pin": Json::string("codex/acct-work"),
+        "kind": Json::string("account"),
+        "label": Json::string("Work"),
+        "user": Json::string("work@example.com"),
+        "plan": Json::string("plus"),
+        "on": Json::boolean(true),
+        "models": Json::array([
+          Json::string("gpt-6-luna"),
+          Json::string("gpt-5.5"),
+        ]),
+      }),
+      Json::object({
+        "provider": Json::string("codex"),
+        "providerName": Json::string("Codex"),
+        "id": Json::string("acct-other"),
+        "pin": Json::string("codex/acct-other"),
+        "kind": Json::string("account"),
+        "label": Json::string("Other"),
+        "user": Json::string("other@example.com"),
+        "plan": Json::string("plus"),
+        "on": Json::boolean(true),
+        "models": Json::array([Json::string("gpt-5.5")]),
+      }),
+      Json::object({
+        "provider": Json::string("anthropic"),
+        "providerName": Json::string("Claude"),
+        "id": Json::string("acct-claude"),
+        "pin": Json::string("anthropic/acct-claude"),
+        "kind": Json::string("account"),
+        "label": Json::string("Claude Pro"),
+        "user": Json::string("c@example.com"),
+        "plan": Json::string("max"),
+        "on": Json::boolean(true),
+        "models": Json::array([Json::string("claude-sonnet-4")]),
+      }),
+      Json::object({
+        "provider": Json::string("office"),
+        "providerName": Json::string("Office"),
+        "id": Json::string("key-office"),
+        "pin": Json::string("office/key-office"),
+        "kind": Json::string("key"),
+        "label": Json::string("Office Magpie"),
+        "on": Json::boolean(true),
+        "models": Json::array([Json::string("kiro/claude-x")]),
+      }),
+    ]),
+  }).stringify()
+}
+
+///|
+fn group_plan_body() -> String {
+  Json::object({
+    "id": Json::string("coding-fast"),
+    "ref": Json::string("group/coding-fast"),
+    "name": Json::string("Coding Fast"),
+    "routing": Json::string("ordered"),
+    "subs": Json::array([
+      Json::object({
+        "id": Json::string("fallback-pool"),
+        "name": Json::string("Fallback Pool"),
+        "routing": Json::string("rotate"),
+        "in": Json::string("coding-fast"),
+      }),
+    ]),
+    "members": Json::array([
+      Json::object({
+        "provider": Json::string("codex"),
+        "name": Json::string("Codex"),
+        "model": Json::string("gpt-6-luna"),
+        "kind": Json::string("account"),
+        "fallback": Json::boolean(false),
+        "n": Json::number(1),
+        "ready": Json::number(1),
+      }),
+      Json::object({
+        "provider": Json::string("office"),
+        "name": Json::string("Office"),
+        "model": Json::string("kiro/claude-x"),
+        "kind": Json::string("provider"),
+        "fallback": Json::boolean(false),
+        "n": Json::number(1),
+        "ready": Json::number(1),
+      }),
+      Json::object({
+        "provider": Json::string("anthropic"),
+        "name": Json::string("Claude"),
+        "model": Json::string("claude-sonnet-4"),
+        "kind": Json::string("account"),
+        "fallback": Json::boolean(true),
+        "via": Json::array([Json::string("fallback-pool")]),
+        "n": Json::number(1),
+        "ready": Json::number(1),
+      }),
+    ]),
+  }).stringify()
+}
+
+///|
+fn pinned_quotas_body() -> String {
+  Json::object({
+    "object": Json::string("list"),
+    "data": Json::array([
+      Json::object({
+        "provider": Json::string("codex"),
+        "name": Json::string("Codex"),
+        "kind": Json::string("subscription"),
+        "plan": Json::string("plus"),
+        "user": Json::string("work@example.com"),
+        "alias": Json::string("Work"),
+        "pin": Json::string("codex/acct-work"),
+        "windows": Json::array([
+          Json::object({
+            "name": Json::string("5 hours"),
+            "used": Json::number(30),
+            "remaining": Json::number(70),
+          }),
+        ]),
+      }),
+      Json::object({
+        "provider": Json::string("codex"),
+        "name": Json::string("Codex"),
+        "kind": Json::string("subscription"),
+        "plan": Json::string("plus"),
+        "user": Json::string("other@example.com"),
+        "alias": Json::string("Other"),
+        "pin": Json::string("codex/acct-other"),
+        "windows": Json::array([
+          Json::object({
+            "name": Json::string("5 hours"),
+            "used": Json::number(90),
+            "remaining": Json::number(10),
+          }),
+        ]),
+      }),
+      Json::object({
+        "provider": Json::string("anthropic"),
+        "name": Json::string("Claude"),
+        "kind": Json::string("subscription"),
+        "plan": Json::string("max"),
+        "user": Json::string("c@example.com"),
+        "pin": Json::string("anthropic/acct-claude"),
+        "windows": Json::array([
+          Json::object({
+            "name": Json::string("5 hours"),
+            "used": Json::number(20),
+            "remaining": Json::number(80),
+          }),
+        ]),
+      }),
+      Json::object({
+        "provider": Json::string("office/kiro"),
+        "name": Json::string("Kiro · Office"),
+        "kind": Json::string("subscription"),
+        "from": Json::string("Office"),
+        "windows": Json::array([
+          Json::object({
+            "name": Json::string("Credits"),
+            "used": Json::number(100),
+            "remaining": Json::number(0),
+            "aside": Json::boolean(true),
+          }),
+          Json::object({
+            "name": Json::string("Total credits"),
+            "used": Json::number(25),
+            "remaining": Json::number(75),
+            "amount": Json::number(250),
+            "limit": Json::number(1000),
+            "unit": Json::string("credits"),
+          }),
+        ]),
+      }),
+    ]),
+  }).stringify()
+}
+
+///|
+async test "group plan + accounts pin resolves routing group backing quotas" {
+  let transport = intel_transport(gets=[
+    Respond(code=200, body=pinned_quotas_body()),
+    Respond(code=200, body=accounts_body()),
+    Respond(code=200, body=group_plan_body()),
+  ])
+  let client = intel_client(transport~)
+  let res = client.model_quota_resolution(
+    model_id="group/coding-fast",
+    is_group=true,
+    kept=true,
+  )
+  inspect(res.is_group, content="true")
+  inspect(res.group_name == Some("Coding Fast"), content="true")
+  inspect(res.routing == Some("ordered"), content="true")
+  inspect(res.members.length(), content="3")
+  // Primary codex/acct-work (NOT acct-other which does not serve gpt-6-luna),
+  // primary remote office/kiro, and fallback anthropic/acct-claude.
+  inspect(res.cards.length(), content="3")
+  inspect(res.cards[0].card.pin == Some("codex/acct-work"), content="true")
+  inspect(res.cards[0].fallback, content="false")
+  inspect(res.cards[1].card.provider, content="office/kiro")
+  inspect(res.cards[1].fallback, content="false")
+  inspect(
+    res.cards[2].card.pin == Some("anthropic/acct-claude"),
+    content="true",
+  )
+  inspect(res.cards[2].fallback, content="true")
+  inspect(client.service_availability(service=Accounts), content="Accessible")
+  inspect(client.service_availability(service=Plan), content="Accessible")
+  // stopping_windows excludes aside sub-windows when a stopping window exists.
+  let stop = stopping_windows(res.cards[1].card)
+  inspect(stop.length(), content="1")
+  inspect(stop[0].name, content="Total credits")
+}
+
+///|
+async test "direct magpie model resolves only serving pinned accounts" {
+  let transport = intel_transport(gets=[
+    Respond(code=200, body=pinned_quotas_body()),
+    Respond(code=200, body=accounts_body()),
+  ])
+  let client = intel_client(transport~)
+  let res = client.model_quota_resolution(
+    model_id="codex/gpt-6-luna",
+    is_group=false,
+    kept=true,
+  )
+  inspect(res.is_group, content="false")
+  inspect(res.cards.length(), content="1")
+  inspect(res.cards[0].card.pin == Some("codex/acct-work"), content="true")
+}
+
+///|
+async test "group quota resolution falls back to session route when plan is forbidden" {
+  let transport = intel_transport(gets=[
+    Respond(code=200, body=pinned_quotas_body()),
+    Respond(code=200, body=accounts_body()),
+    Respond(code=403, body="{\"error\":{\"code\":\"gateway_key_held\"}}"),
+    Respond(code=200, body=route_body(Some(route_decided()))),
+  ])
+  let client = intel_client(transport~)
+  let res = client.model_quota_resolution(
+    model_id="group/auto",
+    is_group=true,
+    kept=true,
+    session_id=Some("sess-intel"),
+  )
+  inspect(client.service_availability(service=Plan), content="Forbidden")
+  inspect(res.cards.length(), content="1")
+  inspect(res.cards[0].card.pin == Some("codex/acct-work"), content="true")
+  inspect(res.note is Some(_), content="true")
+}

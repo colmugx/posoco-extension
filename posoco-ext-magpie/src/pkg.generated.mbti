@@ -51,6 +51,10 @@ pub fn parse_native_endpoint(String) -> MagpieNativeEndpoint
 
 pub fn plan_protocol(MagpieCatalogEntry, requirements~ : MagpieRequirements, preference? : MagpiePreference, policy? : MagpieTranslationPolicy) -> MagpiePlanOutcome
 
+pub fn resolve_model_quotas_from_snapshots(model_id~ : String, is_group~ : Bool, quotas~ : MagpieQuotaSnapshot, accounts? : MagpieAccountsSnapshot?, plan? : MagpieGroupPlan?, route? : MagpieRouteSnapshot?) -> MagpieModelQuotaResolution
+
+pub fn stopping_windows(MagpieQuotaCard) -> Array[MagpieQuotaWindow]
+
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror MagpieGatewayError {
@@ -70,6 +74,31 @@ pub impl Show for MagpieGatewayError
 // Types and methods
 type HttpMagpieTransport
 pub fn HttpMagpieTransport::HttpMagpieTransport(timeout_ms? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MagpieAccount {
+  provider : String
+  provider_name : String?
+  id : String
+  pin : String
+  kind : String
+  label : String?
+  user : String?
+  plan : String?
+  on : Bool
+  models : Array[String]?
+}
+pub fn MagpieAccount::equal(Self, Self) -> Bool
+pub fn MagpieAccount::not_equal(Self, Self) -> Bool
+pub fn MagpieAccount::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MagpieAccountsSnapshot {
+  accounts : Array[MagpieAccount]
+}
+pub fn MagpieAccountsSnapshot::equal(Self, Self) -> Bool
+pub fn MagpieAccountsSnapshot::not_equal(Self, Self) -> Bool
+pub fn MagpieAccountsSnapshot::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MagpieCapability {
@@ -226,9 +255,12 @@ pub impl Show for MagpieFeature
 
 type MagpieGatewayIntelligence
 pub fn MagpieGatewayIntelligence::MagpieGatewayIntelligence(config~ : MagpieConfig, transport? : &MagpieTransport) -> Self
+pub async fn MagpieGatewayIntelligence::accounts_snapshot(Self, with_models? : Bool, provider? : String?) -> MagpieAccountsSnapshot raise @error.ModelError
 pub async fn MagpieGatewayIntelligence::concurrency_snapshot(Self) -> MagpieConcurrencySnapshot raise @error.ModelError
 pub fn MagpieGatewayIntelligence::for_manager(MagpieManager) -> Self
+pub async fn MagpieGatewayIntelligence::group_plan(Self, model~ : String) -> MagpieGroupPlan raise @error.ModelError
 pub async fn MagpieGatewayIntelligence::key_limit(Self) -> MagpieKeyLimit raise @error.ModelError
+pub async fn MagpieGatewayIntelligence::model_quota_resolution(Self, model_id~ : String, is_group? : Bool, kept? : Bool, quotas? : MagpieQuotaSnapshot?, session_id? : String?) -> MagpieModelQuotaResolution raise @error.ModelError
 pub async fn MagpieGatewayIntelligence::quota_snapshot(Self, kept? : Bool) -> MagpieQuotaSnapshot raise @error.ModelError
 pub async fn MagpieGatewayIntelligence::refresh_quota_cards(Self) -> MagpieQuotaSnapshot raise @error.ModelError
 pub async fn MagpieGatewayIntelligence::route_snapshot(Self, query~ : MagpieRouteQuery) -> MagpieRouteSnapshot raise @error.ModelError
@@ -241,6 +273,48 @@ pub(all) struct MagpieGeneratedImage {
   b64_data : String
   revised_prompt : String?
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MagpieGroupPlan {
+  id : String
+  ref_id : String
+  name : String
+  routing : String
+  subs : Array[MagpieGroupPlanSub]
+  members : Array[MagpieGroupPlanMember]
+}
+pub fn MagpieGroupPlan::equal(Self, Self) -> Bool
+pub fn MagpieGroupPlan::not_equal(Self, Self) -> Bool
+pub fn MagpieGroupPlan::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MagpieGroupPlanMember {
+  provider : String
+  name : String
+  icon : String?
+  preset : String?
+  model : String
+  fixed : String?
+  kind : String
+  fallback : Bool
+  via : Array[String]
+  n : Int32
+  ready : Int32
+}
+pub fn MagpieGroupPlanMember::equal(Self, Self) -> Bool
+pub fn MagpieGroupPlanMember::not_equal(Self, Self) -> Bool
+pub fn MagpieGroupPlanMember::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MagpieGroupPlanSub {
+  id : String
+  name : String
+  routing : String
+  in_group : String
+}
+pub fn MagpieGroupPlanSub::equal(Self, Self) -> Bool
+pub fn MagpieGroupPlanSub::not_equal(Self, Self) -> Bool
+pub fn MagpieGroupPlanSub::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MagpieIdentity {
@@ -323,6 +397,21 @@ pub async fn MagpieModelPort::chat(Self, @kernel.InvocationScope, ArrayView[@ker
 pub async fn MagpieModelPort::compact(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @kernel.CompactTrigger) -> @kernel.CompactResult raise @error.ModelError
 pub fn MagpieModelPort::provider_config(Self) -> @port.ProviderConfig
 pub impl @port.ModelPort for MagpieModelPort
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MagpieModelQuotaResolution {
+  model_id : String
+  is_group : Bool
+  group_name : String?
+  routing : String?
+  members : Array[MagpieGroupPlanMember]
+  cards : Array[MagpieResolvedQuotaCard]
+  kept : Bool
+  note : String?
+}
+pub fn MagpieModelQuotaResolution::equal(Self, Self) -> Bool
+pub fn MagpieModelQuotaResolution::not_equal(Self, Self) -> Bool
+pub fn MagpieModelQuotaResolution::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MagpieNativeEndpoint {
@@ -424,9 +513,14 @@ pub(all) struct MagpieQuotaCard {
   plan : String?
   user : String?
   account_alias : String?
+  seat : String?
+  pin : String?
   last_served_at : String?
   last : Bool?
+  as_of : String?
   read_deferred : Bool?
+  read_when_asked : Bool?
+  read_error : String?
   from : String?
   balance : String?
   windows : Array[MagpieQuotaWindow]?
@@ -458,11 +552,21 @@ pub(all) struct MagpieQuotaWindow {
   remaining : Double?
   resets_at : String?
   reset_secs : Int32?
+  not_read_since : String?
   pool : String?
   unlimited : Bool?
   display : String?
+  text : Bool?
+  lane : String?
+  aside : Bool?
   amount : Double?
   limit : Double?
+  unit : String?
+  balance : Double?
+  balance_text : String?
+  runs_out_at : String?
+  runs_out : Double?
+  free : Bool?
 }
 pub fn MagpieQuotaWindow::equal(Self, Self) -> Bool
 pub fn MagpieQuotaWindow::not_equal(Self, Self) -> Bool
@@ -495,6 +599,16 @@ pub fn MagpieRequirements::MagpieRequirements(tools? : Bool, streaming? : Bool, 
 pub fn MagpieRequirements::equal(Self, Self) -> Bool
 pub fn MagpieRequirements::not_equal(Self, Self) -> Bool
 pub fn MagpieRequirements::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MagpieResolvedQuotaCard {
+  card : MagpieQuotaCard
+  fallback : Bool
+  members : Array[String]
+}
+pub fn MagpieResolvedQuotaCard::equal(Self, Self) -> Bool
+pub fn MagpieResolvedQuotaCard::not_equal(Self, Self) -> Bool
+pub fn MagpieResolvedQuotaCard::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MagpieRouteDecision {
@@ -582,6 +696,8 @@ pub fn MagpieRuntimeSettings::to_repr(Self) -> @debug.Repr
 pub(all) enum MagpieService {
   Route
   Quotas
+  Accounts
+  Plan
   Limit
   Usage
   UsageRequests
