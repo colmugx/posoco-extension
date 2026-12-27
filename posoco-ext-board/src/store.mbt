@@ -522,11 +522,85 @@ pub fn BoardService::delete_task(
 }
 
 ///|
+fn normalize_ws_path(raw : String) -> String {
+  let trimmed = raw.trim().to_owned()
+  let unified = trimmed.replace_all(old="\\", new="/")
+  unified.trim_end(chars="/").to_owned().to_lower()
+}
+
+///|
+fn path_basename(raw : String) -> String {
+  let norm = normalize_ws_path(raw)
+  let mut last_slash = -1
+  let len = norm.length()
+  for i in 0..<len {
+    if norm.code_unit_at(i).to_int() == '/'.to_int() {
+      last_slash = i
+    }
+  }
+  if last_slash >= 0 && last_slash + 1 < len {
+    norm[last_slash + 1:len].to_owned()
+  } else {
+    norm
+  }
+}
+
+///|
+fn workspace_matches_filter(task_ws : String?, filter : String) -> Bool {
+  let norm_filter = normalize_ws_path(filter)
+  if norm_filter.is_empty() {
+    return true
+  }
+  let ws = match task_ws {
+    Some(w) => normalize_ws_path(w)
+    None => return false
+  }
+  if ws.is_empty() {
+    return false
+  }
+  if ws == norm_filter {
+    return true
+  }
+  if !norm_filter.contains("/") {
+    return path_basename(ws) == norm_filter
+  }
+  false
+}
+
+///|
+fn task_matches_query(task : BoardTask, raw_query : String) -> Bool {
+  let q = raw_query.trim().to_owned().to_lower()
+  if q.is_empty() {
+    return true
+  }
+  if task.id.to_lower().contains(q) ||
+    task.title.to_lower().contains(q) ||
+    task.description.to_lower().contains(q) {
+    return true
+  }
+  match task.workspace {
+    Some(w) if w.to_lower().contains(q) => return true
+    _ => ()
+  }
+  match task.assignee_id {
+    Some(a) if a.to_lower().contains(q) => return true
+    _ => ()
+  }
+  match task.result_summary {
+    Some(r) if r.to_lower().contains(q) => return true
+    _ => ()
+  }
+  false
+}
+
+///|
 pub fn BoardService::list_tasks(
   self : BoardService,
   status? : TaskStatus,
   workspace? : String,
   assignee_id? : String,
+  priority? : TaskPriority,
+  query? : String,
 ) -> Array[BoardTask] {
   let out : Array[BoardTask] = []
   for task in self.state.tasks {
@@ -534,12 +608,22 @@ pub fn BoardService::list_tasks(
       Some(s) if task.status != s => continue
       _ => ()
     }
+    match priority {
+      Some(p) if task.priority != p => continue
+      _ => ()
+    }
     match workspace {
-      Some(w) if !w.is_empty() && task.workspace != Some(w) => continue
+      Some(w) if !w.trim().is_empty() &&
+        !workspace_matches_filter(task.workspace, w) => continue
       _ => ()
     }
     match assignee_id {
       Some(a) if !a.is_empty() && task.assignee_id != Some(a) => continue
+      _ => ()
+    }
+    match query {
+      Some(q) if !q.trim().is_empty() && !task_matches_query(task, q) =>
+        continue
       _ => ()
     }
     out.push(task.copy_detached())

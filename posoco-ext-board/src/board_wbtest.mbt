@@ -91,3 +91,50 @@ async test "board extension publishes UiResource and handles bidirectional UiAct
   let after = host.snapshot().unwrap()
   assert_true(after.resources[0].revision > baseline.resources[0].revision)
 }
+
+///|
+async test "board_list searches by query, priority, full workspace path, and project basename" {
+  let svc = BoardService::new()
+  let board = BoardExtension::BoardExtension(service=svc)
+  ignore(
+    svc.create_task(
+      CreateTaskInput::new(
+        title="Fix OpenUI table wrapping",
+        description="Support multi-line Chinese tables",
+        priority=TaskPriority::High,
+        workspace="/Users/dev/scena",
+        assignee_id="cetas",
+      ),
+    ),
+  )
+  ignore(
+    svc.create_task(
+      CreateTaskInput::new(
+        title="Audit grain pricing sheet",
+        priority=TaskPriority::Low,
+        workspace="/Users/dev/grainy",
+      ),
+    ),
+  )
+  assert_eq(svc.list_tasks(workspace="scena").length(), 1)
+  assert_eq(svc.list_tasks(workspace="/Users/dev/scena/").length(), 1)
+  assert_eq(svc.list_tasks(query="openui").length(), 1)
+  assert_eq(svc.list_tasks(query="chinese").length(), 1)
+  assert_eq(svc.list_tasks(priority=TaskPriority::Low).length(), 1)
+  assert_eq(svc.list_tasks(workspace="grainy", query="openui").length(), 0)
+
+  let call = @tk.tk_tool_call_ctx(
+    name="board_list",
+    arguments=Json::object(
+      Map::from_array([
+        ("project", Json::string("scena")),
+        ("query", Json::string("wrapping")),
+      ]),
+    ),
+  )
+  match board.execute(call) {
+    @posoco.ToolOutcome::Success(content~, ..) =>
+      assert_true(content.contains("Fix OpenUI table wrapping"))
+    other => fail("expected Success, got \{repr(other)}")
+  }
+}

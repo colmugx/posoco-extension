@@ -80,14 +80,8 @@ pub impl @posoco.Lifecycle for TeamExtension with fn on_compose(
         res.set_action_handler(handler=invocation => {
           match
             self.service.apply_ui_action(invocation.action, invocation.payload) {
-            Ok(Some(withdrawn_key)) => {
-              match self.proposal_refs.get(withdrawn_key) {
-                Some(r) => {
-                  ignore(res.remove(resource=r))
-                  self.proposal_refs.remove(withdrawn_key)
-                }
-                None => ()
-              }
+            Ok(Some(updated_proposal)) => {
+              self.publish_proposal(updated_proposal)
               Ok(())
             }
             Ok(None) => Ok(())

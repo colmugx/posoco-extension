@@ -41,7 +41,7 @@ type BoardService
 pub fn BoardService::apply_ui_action(Self, String, @json.Json?) -> Result[Unit, String]
 pub fn BoardService::create_task(Self, CreateTaskInput) -> Result[BoardTask, String]
 pub fn BoardService::delete_task(Self, String) -> Result[Unit, String]
-pub fn BoardService::list_tasks(Self, status? : TaskStatus, workspace? : String, assignee_id? : String) -> Array[BoardTask]
+pub fn BoardService::list_tasks(Self, status? : TaskStatus, workspace? : String, assignee_id? : String, priority? : TaskPriority, query? : String) -> Array[BoardTask]
 pub fn BoardService::new(store? : &BoardStore, now_ms? : () -> Int64) -> Self
 pub fn BoardService::snapshot(Self) -> BoardSnapshot
 pub fn BoardService::subscribe(Self, (BoardSnapshot) -> Unit) -> Int32

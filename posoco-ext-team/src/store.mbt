@@ -391,6 +391,7 @@ pub fn TeamService::propose_recruit(
     headline: headline.trim().to_owned(),
     reason: reason.trim().to_owned(),
     candidate: preview,
+    status: "pending",
   }
   self.proposals[proposal_id] = proposal
   Ok(proposal)
@@ -405,6 +406,11 @@ pub fn TeamService::accept_proposal(
   let proposal = match self.proposals.get(proposal_id) {
     Some(p) => p
     None => return Err("recruit proposal '\{proposal_id}' not found")
+  }
+  if proposal.status != "pending" {
+    return Err(
+      "recruit proposal '\{proposal_id}' is already \{proposal.status}",
+    )
   }
   let c = proposal.candidate
   let input = match overrides {
@@ -469,7 +475,7 @@ pub fn TeamService::accept_proposal(
   }
   match self.recruit_member(input) {
     Ok(recruited) => {
-      self.proposals.remove(proposal_id)
+      self.proposals[proposal_id] = { ..proposal, status: "accepted", }
       Ok(recruited)
     }
     Err(err) => Err(err)
@@ -481,12 +487,21 @@ pub fn TeamService::dismiss_proposal(
   self : TeamService,
   proposal_id : String,
 ) -> Bool {
-  if self.proposals.contains(proposal_id) {
-    self.proposals.remove(proposal_id)
-    true
-  } else {
-    false
+  match self.proposals.get(proposal_id) {
+    Some(proposal) if proposal.status == "pending" => {
+      self.proposals[proposal_id] = { ..proposal, status: "dismissed", }
+      true
+    }
+    _ => false
   }
+}
+
+///|
+pub fn TeamService::get_proposal(
+  self : TeamService,
+  proposal_id : String,
+) -> RecruitProposal? {
+  self.proposals.get(proposal_id)
 }
 
 ///|
@@ -510,6 +525,14 @@ pub fn TeamService::roster_ui_draft(
 
 ///|
 pub fn proposal_ui_draft(proposal : RecruitProposal) -> @posoco.UiResourceDraft {
+  let actions : Array[@posoco.UiActionSpec] = if proposal.status == "pending" {
+    [
+      { id: "proposal.accept", label: "Recruit", payload: JsonPayload, },
+      { id: "proposal.dismiss", label: "Dismiss", payload: JsonPayload, },
+    ]
+  } else {
+    []
+  }
   @posoco.UiResourceDraft::new(
     key=TEAM_PROPOSAL_KEY_PREFIX + proposal.proposal_id,
     kind=team_recruit_proposal_kind(),
@@ -517,10 +540,7 @@ pub fn proposal_ui_draft(proposal : RecruitProposal) -> @posoco.UiResourceDraft 
     lifetime=@posoco.UiResourceLifetime::OwnerBound,
     title=proposal.headline,
     body=@posoco.UiResourceBody::Custom(proposal.to_card_body_json()),
-    actions=[
-      { id: "proposal.accept", label: "Recruit", payload: JsonPayload, },
-      { id: "proposal.dismiss", label: "Dismiss", payload: JsonPayload, },
-    ],
+    actions~,
   )
 }
 
@@ -529,7 +549,7 @@ pub fn TeamService::apply_ui_action(
   self : TeamService,
   action : String,
   payload : Json?,
-) -> Result[String?, String] {
+) -> Result[RecruitProposal?, String] {
   let fields = match payload {
     Some(Json::Object(f)) => f
     _ => Map::from_array([])
@@ -585,7 +605,7 @@ pub fn TeamService::apply_ui_action(
         None => return Err("proposal.accept requires 'proposal_id'")
       }
       match self.accept_proposal(proposal_id, overrides=Some(fields)) {
-        Ok(_) => Ok(Some(TEAM_PROPOSAL_KEY_PREFIX + proposal_id))
+        Ok(_) => Ok(self.get_proposal(proposal_id))
         Err(err) => Err(err)
       }
     }
@@ -594,8 +614,13 @@ pub fn TeamService::apply_ui_action(
         Some(v) => v
         None => return Err("proposal.dismiss requires 'proposal_id'")
       }
-      ignore(self.dismiss_proposal(proposal_id))
-      Ok(Some(TEAM_PROPOSAL_KEY_PREFIX + proposal_id))
+      match self.get_proposal(proposal_id) {
+        Some(_) => {
+          ignore(self.dismiss_proposal(proposal_id))
+          Ok(self.get_proposal(proposal_id))
+        }
+        None => Err("recruit proposal '\{proposal_id}' not found")
+      }
     }
     other => Err("unknown team action '\{other}'")
   }

@@ -48,7 +48,7 @@ async test "team extension supports manual recruit and auto-recruit Transcript C
   }
   let card = card_snap.unwrap()
 
-  // User accepts the Transcript Card -> member recruited & card withdrawn!
+  // User accepts the Transcript Card -> member recruited & card stays settled!
   let accept_req : @posoco.UiActionRequest = {
     resource: card.resource,
     action: "proposal.accept",
@@ -64,5 +64,18 @@ async test "team extension supports manual recruit and auto-recruit Transcript C
   assert_eq(svc.snapshot().members.length(), 1)
   assert_eq(svc.snapshot().members[0].name, "Yuzu")
   let after = host.snapshot().unwrap()
-  assert_eq(after.resources.length(), 1)
+  assert_eq(after.resources.length(), 2)
+  let mut settled_card : @posoco.UiResourceSnapshot? = None
+  for r in after.resources {
+    if r.resource.key == "recruit:proposal-1" {
+      settled_card = Some(r)
+    }
+  }
+  let settled = settled_card.unwrap()
+  assert_eq(settled.actions.length(), 0)
+  match settled.body {
+    @posoco.UiResourceBody::Custom(Json::Object(fields)) =>
+      assert_eq(fields.get("status"), Some(Json::string("accepted")))
+    _ => fail("expected Custom JSON body with status=accepted")
+  }
 }

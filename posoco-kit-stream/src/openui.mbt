@@ -243,14 +243,17 @@ fn tokenize_openui(src : String) -> Array[Tok] {
       i += 1
       continue
     }
-    // Line comment `// ...` or `# ...`
+    // Line comment `// ...` or `# ...`: skip to end of line (not whole statement)
     if (
         ch == '/'.to_int() &&
         i + 1 < len &&
         src.code_unit_at(i + 1).to_int() == '/'.to_int()
       ) ||
       ch == '#'.to_int() {
-      break
+      while i < len && src.code_unit_at(i).to_int() != '\n'.to_int() {
+        i += 1
+      }
+      continue
     }
     if ch == '('.to_int() {
       toks.push(TLParen)
@@ -768,7 +771,80 @@ pub fn parse_openui_line(line : String) -> OpenUIStmt? {
 }
 
 ///|
-/// Incremental line-oriented parser for an active ```` ```openui ```` block.
+/// Split a buffered OpenUI source string into complete statements at `\n`
+/// boundaries where delimiter depth (`()`, `[]`, `{}`) is 0 outside quoted
+/// strings and line comments. Returns `(complete_stmts, remaining_buffer)`.
+fn split_openui_statements(buf : String) -> (Array[String], String) {
+  let out : Array[String] = []
+  let len = buf.length()
+  let mut start = 0
+  let mut i = 0
+  let mut depth = 0
+  let mut in_quote = 0
+  let mut in_comment = false
+  while i < len {
+    let ch = buf.code_unit_at(i).to_int()
+    if in_comment {
+      if ch == '\n'.to_int() {
+        in_comment = false
+        if depth == 0 {
+          let stmt = buf[start:i].to_owned()
+          if !stmt.trim().is_empty() {
+            out.push(stmt)
+          }
+          start = i + 1
+        }
+      }
+      i += 1
+      continue
+    }
+    if in_quote != 0 {
+      if ch == '\\'.to_int() && i + 1 < len {
+        i += 2
+        continue
+      }
+      if ch == in_quote {
+        in_quote = 0
+      }
+      i += 1
+      continue
+    }
+    if ch == '"'.to_int() || ch == '\''.to_int() {
+      in_quote = ch
+      i += 1
+      continue
+    }
+    if (
+        ch == '/'.to_int() &&
+        i + 1 < len &&
+        buf.code_unit_at(i + 1).to_int() == '/'.to_int()
+      ) ||
+      ch == '#'.to_int() {
+      in_comment = true
+      i += 1
+      continue
+    }
+    if ch == '('.to_int() || ch == '['.to_int() || ch == '{'.to_int() {
+      depth += 1
+    } else if ch == ')'.to_int() || ch == ']'.to_int() || ch == '}'.to_int() {
+      if depth > 0 {
+        depth -= 1
+      }
+    } else if ch == '\n'.to_int() && depth == 0 {
+      let stmt = buf[start:i].to_owned()
+      if !stmt.trim().is_empty() {
+        out.push(stmt)
+      }
+      start = i + 1
+    }
+    i += 1
+  }
+  let rem = if start < len { buf[start:len].to_owned() } else { "" }
+  (out, rem)
+}
+
+///|
+/// Incremental statement parser for an active ```` ```openui ```` block.
 struct OpenUIStreamParser {
   mut pending_line : String
   stmts : Array[OpenUIStmt]
@@ -780,8 +856,8 @@ pub fn OpenUIStreamParser::new() -> OpenUIStreamParser {
 }
 
 ///|
-/// Feed streamed characters; only newline-terminated lines are parsed and
-/// returned as newly committed statements.
+/// Feed streamed characters; statements commit atomically when a newline
+/// closes them at delimiter depth 0 (supporting multi-line calls/arrays).
 pub fn OpenUIStreamParser::push(
   self : OpenUIStreamParser,
   delta : String,
@@ -790,22 +866,11 @@ pub fn OpenUIStreamParser::push(
     return []
   }
   self.pending_line = self.pending_line + delta
+  let (raw_stmts, rem) = split_openui_statements(self.pending_line)
+  self.pending_line = rem
   let committed : Array[OpenUIStmt] = []
-  while true {
-    let mut nl = -1
-    let len = self.pending_line.length()
-    for i in 0..<len {
-      if self.pending_line.code_unit_at(i).to_int() == '\n'.to_int() {
-        nl = i
-        break
-      }
-    }
-    if nl < 0 {
-      break
-    }
-    let line = self.pending_line[0:nl].to_owned()
-    self.pending_line = self.pending_line[nl + 1:len].to_owned()
-    match parse_openui_line(line) {
+  for raw in raw_stmts {
+    match parse_openui_line(raw) {
       Some(stmt) => {
         self.stmts.push(stmt)
         committed.push(stmt)

@@ -221,3 +221,67 @@ test "block tracker keeps markdown table in one block across partial-line chunks
   )
   assert_eq(blocks[order[1]].to_string(), "Tail")
 }
+
+///|
+test "openui stream parser supports multi-line Table/Column, comments, and chunk splits" {
+  let parser = OpenUIStreamParser::new()
+  // Partial multi-line table: depth > 0 must NOT commit yet.
+  let c0 = parser.push(
+    "hdr = Header(\"验证\", \"测试\")\ntbl = Table([\"项\", \"结果\"], [\n",
+  )
+  assert_eq(c0.length(), 1)
+  match c0[0] {
+    NodeDef(id~, component~, ..) => {
+      assert_eq(id, "hdr")
+      assert_eq(component, "Header")
+    }
+    _ => fail("expected hdr NodeDef")
+  }
+
+  let c1 = parser.push(
+    "  // comment inside array\n  [\"多行 [括号]\", \"通过\"],\n  [\"第二行\", \"OK\"]\n",
+  )
+  assert_eq(c1.length(), 0)
+
+  let c2 = parser.push("])\nroot = Column([\n  hdr,\n  tbl\n])\n")
+  assert_eq(c2.length(), 2)
+  match c2[0] {
+    NodeDef(id~, component~, args~) => {
+      assert_eq(id, "tbl")
+      assert_eq(component, "Table")
+      assert_eq(args.length(), 2)
+      match args[1] {
+        EArray(rows) => assert_eq(rows.length(), 2)
+        _ => fail("expected 2 table rows")
+      }
+    }
+    _ => fail("expected tbl NodeDef")
+  }
+  match c2[1] {
+    NodeDef(id~, component~, ..) => {
+      assert_eq(id, "root")
+      assert_eq(component, "Column")
+    }
+    _ => fail("expected root NodeDef")
+  }
+}
+
+///|
+test "block tracker parses multi-line openui table fenced block" {
+  let bt = BlockTracker::new()
+  let d = bt.push(
+    "```openui\nroot = Column([hdr, tbl])\nhdr = Header(\"标题\")\ntbl = Table([\"A\", \"B\"], [\n  [\"1\", \"2\"],\n  [\"3\", \"4\"]\n])\n```\n",
+  )
+  let mut stmt_count = 0
+  let mut frozen = false
+  for delta in d {
+    if delta.kind == OpenUI {
+      stmt_count += delta.openui_stmts.length()
+      if delta.frozen {
+        frozen = true
+      }
+    }
+  }
+  assert_true(frozen)
+  assert_eq(stmt_count, 3)
+}

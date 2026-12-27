@@ -93,7 +93,7 @@ pub impl @posoco.SystemPromptContributor for BoardExtension with fn system_promp
 ) -> String {
   let snap = self.service.snapshot()
   let active = snap.active_count()
-  "You have access to the shared Work Board (currently \{active} active task(s), \{snap.tasks.length()} total). Use `board_list` to inspect tasks, `board_create` to record scheduled or delegated work, `board_update` to edit details/assignee/dependencies, `board_transition` to advance task status (`queued` | `running` | `blocked` | `done` | `cancelled`), and `board_delete` when removing obsolete tasks."
+  "You have access to the shared Work Board (currently \{active} active task(s), \{snap.tasks.length()} total). Use `board_list` (pass `workspace`/`project` when scoping to a project, or `query` for keyword search, plus optional `status`/`priority`/`assignee_id`) to inspect tasks, `board_create` to record scheduled or delegated work, `board_update` to edit details/assignee/dependencies, `board_transition` to advance task status (`queued` | `running` | `blocked` | `done` | `cancelled`), and `board_delete` when removing obsolete tasks."
 }
 
 ///|
@@ -166,13 +166,22 @@ pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
   [
     board_tool_def(
       "board_list",
-      "List tasks currently on the Work Board, optionally filtered by status, workspace, or assignee_id.",
+      "Search and list tasks on the Work Board, filtered by workspace/project (exact path or folder basename), keyword query, status, priority, or assignee_id.",
       [
-        ("status", status_schema()),
+        (
+          "query",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
+        (
+          "project",
+          Json::object(Map::from_array([("type", Json::string("string"))])),
+        ),
         (
           "workspace",
           Json::object(Map::from_array([("type", Json::string("string"))])),
         ),
+        ("status", status_schema()),
+        ("priority", priority_schema()),
         (
           "assignee_id",
           Json::object(Map::from_array([("type", Json::string("string"))])),
@@ -315,9 +324,23 @@ pub impl @posoco.ToolProvider for BoardExtension with fn execute(
         Some(s) => TaskStatus::parse(s)
         None => None
       }
-      let workspace = json_opt_string(fields, "workspace")
+      let priority = match json_opt_string(fields, "priority") {
+        Some(s) => TaskPriority::parse(s)
+        None => None
+      }
+      let workspace = match json_opt_string(fields, "workspace") {
+        Some(w) => Some(w)
+        None => json_opt_string(fields, "project")
+      }
+      let query = json_opt_string(fields, "query")
       let assignee_id = json_opt_string(fields, "assignee_id")
-      let tasks = self.service.list_tasks(status?, workspace?, assignee_id?)
+      let tasks = self.service.list_tasks(
+        status?,
+        workspace?,
+        assignee_id?,
+        priority?,
+        query?,
+      )
       let snap = self.service.snapshot()
       @posoco.ToolOutcome::Success(
         content=render_tasks_summary(tasks, snap.revision),

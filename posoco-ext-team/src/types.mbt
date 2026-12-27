@@ -265,13 +265,16 @@ pub fn TeamMember::from_json(raw : Json) -> Result[TeamMember, String] {
 }
 
 ///|
-/// Pending auto-recruit suggestion surfaced as a Transcript Card.
+/// Auto-recruit suggestion surfaced as a persistent Transcript Card.
+/// `status` transitions `"pending"` -> `"accepted"` | `"dismissed"` so the card
+/// stays visible in the transcript with a settled status line.
 #derive(Eq, Debug)
 pub(all) struct RecruitProposal {
   proposal_id : String
   headline : String
   reason : String
   candidate : TeamMember
+  status : String
 }
 
 ///|
@@ -288,6 +291,7 @@ pub fn RecruitProposal::to_card_body_json(self : RecruitProposal) -> Json {
       ("proposal_id", Json::string(self.proposal_id)),
       ("headline", Json::string(self.headline)),
       ("reason", Json::string(self.reason)),
+      ("status", Json::string(self.status)),
       ("candidate", self.candidate.to_json()),
     ]),
   )

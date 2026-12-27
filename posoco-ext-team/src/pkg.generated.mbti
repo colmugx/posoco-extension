@@ -61,6 +61,7 @@ pub(all) struct RecruitProposal {
   headline : String
   reason : String
   candidate : TeamMember
+  status : String
 }
 pub fn RecruitProposal::equal(Self, Self) -> Bool
 pub fn RecruitProposal::not_equal(Self, Self) -> Bool
@@ -119,8 +120,9 @@ pub fn TeamMember::to_repr(Self) -> @debug.Repr
 
 type TeamService
 pub fn TeamService::accept_proposal(Self, String, overrides? : Map[String, @json.Json]?) -> Result[TeamMember, String]
-pub fn TeamService::apply_ui_action(Self, String, @json.Json?) -> Result[String?, String]
+pub fn TeamService::apply_ui_action(Self, String, @json.Json?) -> Result[RecruitProposal?, String]
 pub fn TeamService::dismiss_proposal(Self, String) -> Bool
+pub fn TeamService::get_proposal(Self, String) -> RecruitProposal?
 pub fn TeamService::new(store? : &TeamStore, now_ms? : () -> Int64) -> Self
 pub fn TeamService::propose_recruit(Self, headline~ : String, reason~ : String, candidate~ : RecruitMemberInput) -> Result[RecruitProposal, String]
 pub fn TeamService::recruit_member(Self, RecruitMemberInput) -> Result[TeamMember, String]
