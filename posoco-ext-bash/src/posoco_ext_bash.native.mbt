@@ -142,8 +142,8 @@ async fn ShellTools::bash_foreground(
         }
         let proc = @process.spawn(
           group,
-          "sh",
-          ["-c", cmd],
+          wrapped.program,
+          wrapped.args,
           stdin=@process.ProcessInput::Empty,
           // Both streams share one sink: the process package's write end is
           // already a `&ProcessOutput`, and ordering between stdout and stderr
