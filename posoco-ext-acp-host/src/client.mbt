@@ -38,6 +38,8 @@ pub struct AcpClient {
   priv pending : Map[Int64, @fuwaroid.OneShot[Result[Json, String]]]
   priv mut closed : Bool
   priv mut reader_started : Bool
+  priv mut reader_task : @async.Task[Unit]?
+  priv on_reader_exit : () -> Unit
   priv mut initialized : Bool
   priv mut supports_load_session : Bool
   priv mut capabilities : AcpSessionCapabilities
@@ -45,10 +47,11 @@ pub struct AcpClient {
 }
 
 ///|
-pub fn AcpClient::from_transport(
+fn AcpClient::from_transport_with_cleanup(
   agent_id : String,
   transport : AcpTransport,
   callbacks~ : AcpClientCallbacks = AcpClientCallbacks::default(),
+  on_reader_exit~ : () -> Unit = fn() { () },
 ) -> AcpClient {
   {
     agent_id,
@@ -58,11 +61,22 @@ pub fn AcpClient::from_transport(
     pending: Map::from_array([]),
     closed: false,
     reader_started: false,
+    reader_task: None,
+    on_reader_exit,
     initialized: false,
     supports_load_session: false,
     capabilities: AcpSessionCapabilities::empty(),
     has_dynamic_config: false,
   }
+}
+
+///|
+pub fn AcpClient::from_transport(
+  agent_id : String,
+  transport : AcpTransport,
+  callbacks~ : AcpClientCallbacks = AcpClientCallbacks::default(),
+) -> AcpClient {
+  AcpClient::from_transport_with_cleanup(agent_id, transport, callbacks~)
 }
 
 ///|
@@ -255,6 +269,7 @@ pub async fn AcpClient::spawn(
     stdout=@process.ProcessOutput::Shared(child_stdout_end),
     stderr=@process.ProcessOutput::Stderr,
     no_console_window=true,
+    cancel_handler=@process.graceful_cancel(timeout=500),
     no_wait=true,
   ) catch {
     err => {
@@ -267,6 +282,23 @@ pub async fn AcpClient::spawn(
   // Buffer raw bytes until newline (`0x0A`) before UTF-8 decoding so
   // multi-byte UTF-8 sequences (e.g. CJK characters) split across 8KB pipe
   // reads never corrupt NDJSON frames.
+  let closing = Ref(false)
+  let stdin_writing = Ref(false)
+  let stdin_close_pending = Ref(false)
+  let stdin_closed = Ref(false)
+  let stdout_closed = Ref(false)
+  let close_stdin_now = fn() {
+    if !stdin_closed.val {
+      stdin_closed.val = true
+      child_stdin.close()
+    }
+  }
+  let close_stdout_now = fn() {
+    if !stdout_closed.val {
+      stdout_closed.val = true
+      child_stdout.close()
+    }
+  }
   let byte_buf : Array[Byte] = []
   let transport : AcpTransport = {
     read_line: async fn() -> String? noraise {
@@ -302,7 +334,7 @@ pub async fn AcpClient::spawn(
         let chunk = FixedArray::make(8192, b'\x00')
         let n = child_stdout.read_into(chunk.mut_view()) catch { _ => 0 }
         if n <= 0 {
-          if byte_buf.is_empty() {
+          if closing.val || byte_buf.is_empty() {
             return None
           }
           let rem_bytes = Bytes::makei(byte_buf.length(), fn(i) { byte_buf[i] })
@@ -317,6 +349,16 @@ pub async fn AcpClient::spawn(
       None
     },
     write_line: async fn(line : String) -> Result[Unit, String] noraise {
+      if closing.val || stdin_closed.val || stdin_close_pending.val {
+        return Err("acp_host: transport closed")
+      }
+      stdin_writing.val = true
+      defer {
+        stdin_writing.val = false
+        if stdin_close_pending.val {
+          close_stdin_now()
+        }
+      }
       let bytes = @utf8.encode(line + "\n")
       child_stdin.write(bytes) catch {
         _ => return Err("acp_host: write failed")
@@ -324,12 +366,21 @@ pub async fn AcpClient::spawn(
       Ok(())
     },
     close: fn() {
-      child_stdin.close()
-      child_stdout.close()
+      closing.val = true
+      if stdin_writing.val {
+        stdin_close_pending.val = true
+      } else {
+        close_stdin_now()
+      }
       proc.cancel()
     },
   }
-  let client = AcpClient::from_transport(cfg.id, transport, callbacks~)
+  let client = AcpClient::from_transport_with_cleanup(
+    cfg.id,
+    transport,
+    callbacks~,
+    on_reader_exit=close_stdout_now,
+  )
   client.start_reader(group)
   Ok(client)
 }
@@ -345,6 +396,10 @@ pub fn AcpClient::close(self : AcpClient) -> Unit {
     return
   }
   self.closed = true
+  match self.reader_task {
+    Some(task) => task.cancel()
+    None => ()
+  }
   (self.transport.close)()
   let waiters : Array[(Int64, @fuwaroid.OneShot[Result[Json, String]])] = []
   for id, gate in self.pending {
@@ -486,11 +541,18 @@ pub fn AcpClient::start_reader(
     return
   }
   self.reader_started = true
-  group.spawn_bg(no_wait=true, async fn() {
+  let task = group.spawn(no_wait=true, allow_failure=true, async fn() {
+    defer {
+      self.reader_task = None
+      (self.on_reader_exit)()
+    }
     while !self.closed {
       let line = match (self.transport.read_line)() {
         Some(l) => l
         None => break
+      }
+      if self.closed {
+        break
       }
       let msg = @json.parse(line) catch { _ => continue }
       let fields = match msg {
@@ -633,8 +695,13 @@ pub fn AcpClient::start_reader(
         }
       }
     }
+    self.reader_task = None
     self.close()
   })
+  self.reader_task = Some(task)
+  if self.closed {
+    task.cancel()
+  }
 }
 
 ///|

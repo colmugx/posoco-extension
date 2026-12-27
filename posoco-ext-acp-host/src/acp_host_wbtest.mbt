@@ -643,3 +643,50 @@ async test "acp_host_runner reuses warm connection, skips effort for Orchestrato
     runner.shutdown()
   })
 }
+
+///|
+async test "acp_host_client close cancels blocked reader before running cleanup" {
+  let events : Array[String] = []
+  let finished = @async.with_timeout_opt(2000, async fn() {
+    @async.with_task_group(async fn(group) {
+      let inbox : @async.Queue[String] = @async.Queue(kind=Unbounded)
+      let transport : AcpTransport = {
+        read_line: async fn() -> String? noraise {
+          events.push("read_line_enter")
+          defer events.push("read_line_exit")
+          let res : String? = Some(inbox.get()) catch { _ => None }
+          res
+        },
+        write_line: fn(_line : String) -> Result[Unit, String] noraise {
+          Ok(())
+        },
+        close: fn() { events.push("transport_close") },
+      }
+      let client = AcpClient::from_transport_with_cleanup(
+        "mock",
+        transport,
+        on_reader_exit=fn() { events.push("on_reader_exit") },
+      )
+      client.start_reader(group)
+      // Yield so the reader coroutine parks inside `inbox.get()`.
+      @async.pause()
+      client.close()
+    })
+  })
+  assert_true(finished is Some(_))
+  let enter_idx = events.search("read_line_enter")
+  let close_idx = events.search("transport_close")
+  let read_exit_idx = events.search("read_line_exit")
+  let cleanup_idx = events.search("on_reader_exit")
+  assert_true(enter_idx is Some(_))
+  assert_true(close_idx is Some(_))
+  assert_true(read_exit_idx is Some(_))
+  assert_true(cleanup_idx is Some(_))
+  match (close_idx, read_exit_idx, cleanup_idx) {
+    (Some(ci), Some(re), Some(ce)) => {
+      assert_true(ci < re)
+      assert_true(re < ce)
+    }
+    _ => fail("expected transport_close < read_line_exit < on_reader_exit")
+  }
+}

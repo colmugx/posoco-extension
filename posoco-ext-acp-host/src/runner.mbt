@@ -107,14 +107,25 @@ pub async fn AcpHostRunner::probe_models(
   }
   let done = Ref(false)
   let timed_out = Ref(false)
-  if timeout_ms > 0 {
-    group.spawn_bg(no_wait=true, async fn() {
-      @async.sleep(timeout_ms)
-      if !done.val {
-        timed_out.val = true
-        client.close()
-      }
-    })
+  let timeout_task : @async.Task[Unit]? = if timeout_ms > 0 {
+    Some(
+      group.spawn(no_wait=true, allow_failure=true, async fn() {
+        @async.sleep(timeout_ms)
+        if !done.val {
+          timed_out.val = true
+          client.close()
+        }
+      }),
+    )
+  } else {
+    None
+  }
+  defer {
+    done.val = true
+    match timeout_task {
+      Some(t) => t.cancel()
+      None => ()
+    }
   }
   match client.initialize() {
     Err(err) => {
