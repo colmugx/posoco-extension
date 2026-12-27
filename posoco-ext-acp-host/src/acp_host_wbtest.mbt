@@ -662,11 +662,9 @@ async test "acp_host_client close cancels blocked reader before running cleanup"
         },
         close: fn() { events.push("transport_close") },
       }
-      let client = AcpClient::from_transport_with_cleanup(
-        "mock",
-        transport,
-        on_reader_exit=fn() { events.push("on_reader_exit") },
-      )
+      let client = AcpClient::from_transport_with_cleanup("mock", transport, on_reader_exit=fn() {
+        events.push("on_reader_exit")
+      })
       client.start_reader(group)
       // Yield so the reader coroutine parks inside `inbox.get()`.
       @async.pause()
