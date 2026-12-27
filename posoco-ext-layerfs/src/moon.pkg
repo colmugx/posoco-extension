@@ -1,4 +1,15 @@
 import {
   "colmugx/posoco",
-  "moonbitlang/core/debug",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/json",
 }
+
+supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/process",
+  ],
+)

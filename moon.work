@@ -29,6 +29,7 @@ members = [
   "./posoco-ext-typesafe",
   "./posoco-ext-kind",
   "./posoco-ext-kimi",
+  "./posoco-ext-layerfs",
   "./posoco-ext-lazytools",
   "./posoco-ext-llm",
   "./posoco-ext-loop",

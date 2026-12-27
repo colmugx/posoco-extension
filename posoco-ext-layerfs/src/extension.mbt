@@ -1,9 +1,9 @@
 ///|
-/// `LayerFsExtension` — Posoco extension implementing `Extension`, `Lifecycle`,
-/// `ToolProvider`, `CommandPort`, and `SystemPromptContributor`, wired to:
-/// - `UiResource` (`@posoco.UiResources`) for workspace, Swarm graph, and call log
-/// - `UiHost` bidirectional `ui_resource_action` via `set_action_handler`
-/// - `UiPort` (`@posoco.UiPort`) fail-closed confirmation on destructive actions
+/// `LayerFsExtension` — universal Posoco extension for LayerFS v2 CoW
+/// workspace isolation, Swarm branch topology, and turn checkpoints.
+/// Exposes a single aggregated `layerfs` tool (zero resident bloat when mounted
+/// in `deferred`), zero-token `/layerfs` (`/lfs`) `CommandPort`, and three
+/// live `UiResource`s (`workspace`, `graph`, `call_log`).
 
 ///|
 pub struct LayerFsExtension {
@@ -12,7 +12,7 @@ pub struct LayerFsExtension {
   session_id : String
   mut ui_resources : @posoco.UiResources?
   mut ui : &@posoco.UiPort?
-  mut confirm_override : (async (String) -> Result[Bool, String])?
+  mut confirm_override : (async (String) -> Result[Bool, String] noraise)?
   branches : Map[String, SwarmBranchRecord]
   checkpoints : Array[TurnCheckpoint]
   leases : Array[LayerFsLease]
@@ -48,6 +48,14 @@ pub fn LayerFsExtension::new(
 }
 
 ///|
+pub fn LayerFsExtension::set_confirm_override(
+  self : LayerFsExtension,
+  handler : (async (String) -> Result[Bool, String] noraise)?,
+) -> Unit {
+  self.confirm_override = handler
+}
+
+///|
 pub fn LayerFsExtension::config(self : LayerFsExtension) -> LayerFsConfig {
   self.config
 }
@@ -64,7 +72,9 @@ pub fn LayerFsExtension::graph_snapshot(
   self : LayerFsExtension,
 ) -> LayerFsGraphSnapshot {
   let items : Array[SwarmBranchRecord] = []
-  self.branches.each(fn(_k, v) { items.push(v) })
+  for _, v in self.branches {
+    items.push(v)
+  }
   {
     project: self.config.project,
     base_branch: self.config.base_branch,
@@ -167,7 +177,7 @@ fn LayerFsExtension::track_lease(
       return
     }
   }
-  self.leases.push({ branch, workspace_path, caller })
+  self.leases.push({ branch, workspace_path, caller, })
 }
 
 ///|
@@ -186,9 +196,6 @@ fn LayerFsExtension::drop_lease(
 }
 
 ///|
-/// Fail-closed `UiPort` confirmation gate for destructive or host-mutating
-/// LayerFS operations (`branch.deliver`, `branch.discard`, `turn.rewind`,
-/// `orphans.cleanup`).
 async fn LayerFsExtension::confirm_destructive(
   self : LayerFsExtension,
   prompt : String,
@@ -267,13 +274,7 @@ async fn LayerFsExtension::refresh_state(
 ) -> Result[LayerFsWorkspaceSnapshot, String] noraise {
   match self.backend.workspace_snapshot(self.config) {
     Err(err) => {
-      self.record_call(
-        "workspace status",
-        self.config.caller,
-        1,
-        "error",
-        err,
-      )
+      self.record_call("workspace status", self.config.caller, 1, "error", err)
       self.publish_all_resources()
       Err(err)
     }
@@ -302,8 +303,7 @@ async fn LayerFsExtension::refresh_state(
 }
 
 ///|
-/// Handle bidirectional `UiHost` `ui_resource_action` invocations from Scena /
-/// Cetas UI cards and republish all affected `UiResourceDraft`s.
+/// Handle bidirectional `UiHost` `ui_resource_action` invocations.
 pub async fn LayerFsExtension::apply_ui_action(
   self : LayerFsExtension,
   action : String,
@@ -323,7 +323,7 @@ pub async fn LayerFsExtension::apply_ui_action(
         }
         Ok(doc) => {
           let prev = self.workspace_snapshot_cached()
-          self.last_workspace = Some({ ..prev, doctor: doc })
+          self.last_workspace = Some({ ..prev, doctor: doc, })
           self.record_call(
             "home doctor",
             self.config.caller,
@@ -345,7 +345,7 @@ pub async fn LayerFsExtension::apply_ui_action(
       let base_branch = opt_str(fields, "base_branch").unwrap_or(
         self.config.base_branch,
       )
-      self.config = { ..self.config, project, machine, store, base_branch }
+      self.config = { ..self.config, project, machine, store, base_branch, }
       match self.refresh_state() {
         Ok(_) => Ok(())
         Err(err) => Err(err)
@@ -356,44 +356,44 @@ pub async fn LayerFsExtension::apply_ui_action(
         Some(b) => b
         None => return Err("workspace.unmount requires 'branch'")
       }
-      match self.backend.unmount_workspace(self.config, branch, self.config.caller) {
-        Err(err) => {
-          self.record_call(
-            "workspace unmount " + branch,
-            self.config.caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
-          Err(err)
-        }
+      let caller = self.effective_caller(opt_str(fields, "agent_id"))
+      match self.backend.unmount_workspace(self.config, branch, caller) {
         Ok(_) => {
           self.drop_lease(branch)
-          self.record_call(
-            "workspace unmount " + branch,
-            self.config.caller,
-            0,
-            "ok",
-            "unmounted " + branch,
-          )
-          ignore(self.refresh_state())
+          self.record_call("workspace unmount", caller, 0, "ok", branch)
+          self.publish_all_resources()
           Ok(())
+        }
+        Err(err) => {
+          self.record_call("workspace unmount", caller, 1, "error", err)
+          self.publish_all_resources()
+          Err(err)
         }
       }
     }
     "orphans.cleanup" => {
       match
         self.confirm_destructive(
-          "Clean up orphan LayerFS leases owned by '\{self.config.caller}'?",
+          "Unmount orphaned LayerFS workspaces owned by caller prefix '\{self.config.caller}'?",
         ) {
         Err(err) => return Err(err)
         Ok(_) => ()
       }
       match self.backend.cleanup_orphans(self.config, self.config.caller) {
+        Ok(n) => {
+          self.record_call(
+            "orphans cleanup",
+            self.config.caller,
+            0,
+            "ok",
+            "cleaned=\{n}",
+          )
+          self.publish_all_resources()
+          Ok(())
+        }
         Err(err) => {
           self.record_call(
-            "workspace cleanup",
+            "orphans cleanup",
             self.config.caller,
             1,
             "error",
@@ -401,17 +401,6 @@ pub async fn LayerFsExtension::apply_ui_action(
           )
           self.publish_all_resources()
           Err(err)
-        }
-        Ok(removed) => {
-          self.record_call(
-            "workspace cleanup",
-            self.config.caller,
-            0,
-            "ok",
-            "cleaned \{removed} orphan lease(s)",
-          )
-          ignore(self.refresh_state())
-          Ok(())
         }
       }
     }
@@ -420,19 +409,10 @@ pub async fn LayerFsExtension::apply_ui_action(
         Some(b) => b
         None => return Err("branch.diff requires 'branch'")
       }
-      let base = opt_str(fields, "base_branch").unwrap_or(self.config.base_branch)
+      let base = opt_str(fields, "base_branch").unwrap_or(
+        self.config.base_branch,
+      )
       match self.backend.diff_branch(self.config, branch, base) {
-        Err(err) => {
-          self.record_call(
-            "branch diff " + branch,
-            self.config.caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
-          Err(err)
-        }
         Ok(diff) => {
           match self.branches.get(branch) {
             Some(rec) =>
@@ -446,14 +426,19 @@ pub async fn LayerFsExtension::apply_ui_action(
             None => ()
           }
           self.record_call(
-            "branch diff " + branch,
+            "branch diff",
             self.config.caller,
             0,
             "ok",
-            "\{diff.files_changed} files (+\{diff.insertions}/-\{diff.deletions})",
+            "\{branch}: \{diff.files_changed}f +\{diff.insertions}/-\{diff.deletions}",
           )
           self.publish_all_resources()
           Ok(())
+        }
+        Err(err) => {
+          self.record_call("branch diff", self.config.caller, 1, "error", err)
+          self.publish_all_resources()
+          Err(err)
         }
       }
     }
@@ -467,29 +452,13 @@ pub async fn LayerFsExtension::apply_ui_action(
       )
       match
         self.confirm_destructive(
-          "Deliver LayerFS branch '\{branch}' into target '\{target}'?",
+          "Deliver LayerFS branch '\{branch}' into '\{target}'?",
         ) {
         Err(err) => return Err(err)
         Ok(_) => ()
       }
-      match
-        self.backend.deliver_branch(
-          self.config,
-          branch,
-          target,
-          self.config.caller,
-        ) {
-        Err(err) => {
-          self.record_call(
-            "branch deliver " + branch,
-            self.config.caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
-          Err(err)
-        }
+      let caller = self.effective_caller(opt_str(fields, "agent_id"))
+      match self.backend.deliver_branch(self.config, branch, target, caller) {
         Ok(detail) => {
           match self.branches.get(branch) {
             Some(rec) =>
@@ -501,15 +470,14 @@ pub async fn LayerFsExtension::apply_ui_action(
             None => ()
           }
           self.drop_lease(branch)
-          self.record_call(
-            "branch deliver " + branch,
-            self.config.caller,
-            0,
-            "delivered",
-            detail,
-          )
+          self.record_call("branch publish", caller, 0, "ok", detail)
           self.publish_all_resources()
           Ok(())
+        }
+        Err(err) => {
+          self.record_call("branch publish", caller, 1, "error", err)
+          self.publish_all_resources()
+          Err(err)
         }
       }
     }
@@ -520,24 +488,13 @@ pub async fn LayerFsExtension::apply_ui_action(
       }
       match
         self.confirm_destructive(
-          "Discard LayerFS Swarm branch '\{branch}' and unmount its workspace?",
+          "Discard LayerFS branch '\{branch}' and unmount its workspace?",
         ) {
         Err(err) => return Err(err)
         Ok(_) => ()
       }
-      match
-        self.backend.discard_branch(self.config, branch, self.config.caller) {
-        Err(err) => {
-          self.record_call(
-            "branch discard " + branch,
-            self.config.caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
-          Err(err)
-        }
+      let caller = self.effective_caller(opt_str(fields, "agent_id"))
+      match self.backend.discard_branch(self.config, branch, caller) {
         Ok(_) => {
           match self.branches.get(branch) {
             Some(rec) =>
@@ -548,50 +505,33 @@ pub async fn LayerFsExtension::apply_ui_action(
             None => ()
           }
           self.drop_lease(branch)
-          self.record_call(
-            "branch discard " + branch,
-            self.config.caller,
-            0,
-            "discarded",
-            "discarded " + branch,
-          )
+          self.record_call("branch delete", caller, 0, "ok", branch)
           self.publish_all_resources()
           Ok(())
+        }
+        Err(err) => {
+          self.record_call("branch delete", caller, 1, "error", err)
+          self.publish_all_resources()
+          Err(err)
         }
       }
     }
     "checkpoint.create" => {
       let branch = opt_str(fields, "branch").unwrap_or(self.config.base_branch)
-      let message = opt_str(fields, "message").unwrap_or("Manual checkpoint")
+      let message = opt_str(fields, "message").unwrap_or("checkpoint")
+      let caller = self.effective_caller(opt_str(fields, "agent_id"))
       match
-        self.backend.commit_workspace(
-          self.config,
-          branch,
-          message,
-          self.config.caller,
-        ) {
-        Err(err) => {
-          self.record_call(
-            "workspace commit " + branch,
-            self.config.caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
-          Err(err)
-        }
+        self.backend.commit_workspace(self.config, branch, message, caller) {
         Ok(cp) => {
           self.checkpoints.push(cp)
-          self.record_call(
-            "workspace commit " + branch,
-            self.config.caller,
-            0,
-            "checkpoint",
-            cp.commit_id + ": " + cp.label,
-          )
+          self.record_call("workspace commit", caller, 0, "ok", cp.commit_id)
           self.publish_all_resources()
           Ok(())
+        }
+        Err(err) => {
+          self.record_call("workspace commit", caller, 1, "error", err)
+          self.publish_all_resources()
+          Err(err)
         }
       }
     }
@@ -603,39 +543,28 @@ pub async fn LayerFsExtension::apply_ui_action(
       }
       match
         self.confirm_destructive(
-          "Rewind LayerFS branch '\{branch}' back to checkpoint '\{commit_id}'?",
+          "Rewind LayerFS branch '\{branch}' to checkpoint '\{commit_id}'?",
         ) {
         Err(err) => return Err(err)
         Ok(_) => ()
       }
+      let caller = self.effective_caller(opt_str(fields, "agent_id"))
       match
         self.backend.rewind_to_checkpoint(
           self.config,
           branch,
           commit_id,
-          self.config.caller,
+          caller,
         ) {
-        Err(err) => {
-          self.record_call(
-            "branch rewind " + branch,
-            self.config.caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
-          Err(err)
-        }
         Ok(_) => {
-          self.record_call(
-            "branch rewind " + branch,
-            self.config.caller,
-            0,
-            "rewound",
-            "rewound \{branch} -> \{commit_id}",
-          )
+          self.record_call("branch rewind", caller, 0, "ok", commit_id)
           self.publish_all_resources()
           Ok(())
+        }
+        Err(err) => {
+          self.record_call("branch rewind", caller, 1, "error", err)
+          self.publish_all_resources()
+          Err(err)
         }
       }
     }
@@ -649,168 +578,58 @@ pub async fn LayerFsExtension::apply_ui_action(
 }
 
 ///|
-fn str_prop(description : String) -> Json {
-  Json::object(
-    Map::from_array([
-      ("type", Json::string("string")),
-      ("description", Json::string(description)),
-    ]),
-  )
-}
-
-///|
-fn schema_obj(
-  props : Array[(String, Json)],
-  required : Array[String],
-) -> Json {
-  let req_json = required.map(fn(r) { Json::string(r) })
-  Json::object(
-    Map::from_array([
-      ("type", Json::string("object")),
-      ("properties", Json::object(Map::from_array(props))),
-      ("required", Json::array(req_json)),
-    ]),
-  )
-}
-
-///|
-fn layerfs_tool_def(
-  name : String,
-  description : String,
-  input_schema : Json,
-  policy : @posoco.ExecutionPolicy,
-) -> @posoco.ToolDef {
-  @posoco.ToolDef(
-    name=@posoco.ToolName::unchecked(name),
-    description~,
-    input_schema~,
-    owner=@posoco.OwnerId::unchecked(EXTENSION_ID),
-    policy~,
-    provenance=Some(EXTENSION_ID),
-  )
-}
-
-///|
-fn layerfs_tool_defs() -> Array[@posoco.ToolDef] {
-  let args_prop = Json::object(
-    Map::from_array([
-      ("type", Json::string("array")),
-      ("items", Json::object(Map::from_array([("type", Json::string("string"))]))),
-      (
-        "description",
-        Json::string("Command arguments (flags '--force' / '-f' are blocked)."),
-      ),
-    ]),
-  )
-  [
-    layerfs_tool_def(
-      "layerfs_status",
-      "Inspect bound LayerFS project, machine/store doctor status, mounted workspaces, and active Swarm branch count.",
-      schema_obj([], []),
-      @posoco.ExecutionPolicy::Parallel,
-    ),
-    layerfs_tool_def(
-      "layerfs_branch_fork",
-      "Fork an isolated LayerFS Swarm branch and mount a dedicated workspace for a subagent or parallel worker.",
-      schema_obj(
-        [
-          ("branch", str_prop("New LayerFS branch name (e.g. swarm/worker-1).")),
-          (
-            "parent_branch",
-            str_prop("Optional parent branch (defaults to configured base_branch)."),
-          ),
-          ("agent_id", str_prop("Subagent or worker identifier.")),
-          ("role", str_prop("Short role label for this Swarm worker.")),
-        ],
-        ["branch"],
-      ),
-      @posoco.ExecutionPolicy::Sequential,
-    ),
-    layerfs_tool_def(
-      "layerfs_branch_list",
-      "List all LayerFS Swarm branches tracked for the bound project along with their workspace paths and status.",
-      schema_obj([], []),
-      @posoco.ExecutionPolicy::Parallel,
-    ),
-    layerfs_tool_def(
-      "layerfs_workspace_commit",
-      "Create a LayerFS Turn checkpoint commit inside a workspace branch for safe rollback.",
-      schema_obj(
-        [
-          ("branch", str_prop("Target LayerFS branch name.")),
-          ("message", str_prop("Checkpoint commit message.")),
-        ],
-        ["message"],
-      ),
-      @posoco.ExecutionPolicy::Sequential,
-    ),
-    layerfs_tool_def(
-      "layerfs_branch_diff",
-      "Inspect file-level diff summary and stats between a LayerFS Swarm branch and its base branch.",
-      schema_obj(
-        [
-          ("branch", str_prop("LayerFS branch to diff.")),
-          ("base_branch", str_prop("Optional base branch to diff against.")),
-        ],
-        ["branch"],
-      ),
-      @posoco.ExecutionPolicy::Parallel,
-    ),
-    layerfs_tool_def(
-      "layerfs_workspace_exec",
-      "Execute a command inside an isolated LayerFS workspace. Blocks '--force'/'-f' and flags Exit Code 3 for state reconciliation.",
-      schema_obj(
-        [
-          ("branch", str_prop("LayerFS branch whose mounted workspace to run in.")),
-          ("program", str_prop("Executable to run inside the workspace.")),
-          ("args", args_prop),
-          ("agent_id", str_prop("Optional worker/agent id for caller attribution.")),
-        ],
-        ["branch", "program"],
-      ),
-      @posoco.ExecutionPolicy::Sequential,
-    ),
-    layerfs_tool_def(
-      "layerfs_deliver",
-      "Deliver a reviewed LayerFS Swarm branch back into the target branch (requires UiPort confirmation when enabled).",
-      schema_obj(
-        [
-          ("branch", str_prop("Reviewed LayerFS branch to deliver.")),
-          (
-            "target_branch",
-            str_prop("Target branch (defaults to configured base_branch)."),
-          ),
-        ],
-        ["branch"],
-      ),
-      @posoco.ExecutionPolicy::Sequential,
-    ),
-    layerfs_tool_def(
-      "layerfs_discard",
-      "Discard a LayerFS Swarm branch and unmount its workspace (requires UiPort confirmation when enabled).",
-      schema_obj([("branch", str_prop("LayerFS branch to discard."))], ["branch"]),
-      @posoco.ExecutionPolicy::Sequential,
-    ),
-    layerfs_tool_def(
-      "layerfs_rewind",
-      "Rewind a LayerFS workspace branch to a prior Turn checkpoint commit (requires UiPort confirmation when enabled).",
-      schema_obj(
-        [
-          ("branch", str_prop("LayerFS branch to rewind.")),
-          ("commit_id", str_prop("Target checkpoint commit id.")),
-        ],
-        ["commit_id"],
-      ),
-      @posoco.ExecutionPolicy::Sequential,
-    ),
-  ]
+fn layerfs_tool_schema() -> Json {
+  Json::object({
+    "type": Json::string("object"),
+    "properties": Json::object({
+      "action": Json::object({
+        "type": Json::string("string"),
+        "enum": Json::array([
+          Json::string("status"),
+          Json::string("doctor"),
+          Json::string("fork"),
+          Json::string("list"),
+          Json::string("commit"),
+          Json::string("diff"),
+          Json::string("exec"),
+          Json::string("deliver"),
+          Json::string("discard"),
+          Json::string("rewind"),
+        ]),
+        "description": Json::string("LayerFS operation to invoke."),
+      }),
+      "branch": Json::object({ "type": Json::string("string") }),
+      "parent_branch": Json::object({ "type": Json::string("string") }),
+      "base_branch": Json::object({ "type": Json::string("string") }),
+      "target_branch": Json::object({ "type": Json::string("string") }),
+      "agent_id": Json::object({ "type": Json::string("string") }),
+      "role": Json::object({ "type": Json::string("string") }),
+      "message": Json::object({ "type": Json::string("string") }),
+      "commit_id": Json::object({ "type": Json::string("string") }),
+      "program": Json::object({ "type": Json::string("string") }),
+      "args": Json::object({
+        "type": Json::string("array"),
+        "items": Json::object({ "type": Json::string("string") }),
+      }),
+    }),
+    "required": Json::array([Json::string("action")]),
+  })
 }
 
 ///|
 pub impl @posoco.ToolProvider for LayerFsExtension with fn list_tools(
   _self : LayerFsExtension,
 ) -> Array[@posoco.ToolDef] {
-  layerfs_tool_defs()
+  [
+    @posoco.ToolDef(
+      name=@posoco.ToolName::unchecked("layerfs"),
+      description="Operate LayerFS v2 copy-on-write branches, workspaces, checkpoints, diffs, and safe delivery without duplicating the repository on disk.",
+      input_schema=layerfs_tool_schema(),
+      owner=@posoco.OwnerId::unchecked(EXTENSION_ID),
+      policy=@posoco.ExecutionPolicy::Sequential,
+      provenance=Some(EXTENSION_ID),
+    ),
+  ]
 }
 
 ///|
@@ -819,414 +638,200 @@ pub impl @posoco.ToolProvider for LayerFsExtension with fn execute(
   ctx : @posoco.ToolCallContext,
 ) -> @posoco.ToolOutcome raise @posoco.RuntimeError {
   let tool_name = ctx.name.to_string()
+  if tool_name != "layerfs" {
+    raise @posoco.RuntimeError::UnknownTool(tool_name)
+  }
   let fields = match ctx.arguments {
     Json::Object(f) => f
     _ => Map::from_array([])
   }
-  match tool_name {
-    "layerfs_status" =>
+  let action = opt_str(fields, "action").unwrap_or("status").to_lower()
+  match action {
+    "status" =>
       match self.refresh_state() {
+        Ok(snap) =>
+          @posoco.ToolOutcome::Success(
+            content="LayerFS project='\{snap.project}' store='\{snap.store}' workspaces=\{snap.workspaces.length()} orphans=\{snap.orphan_count}",
+            structured=None,
+          )
         Err(err) =>
           @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-        Ok(snap) => {
-          let meta = Json::object(
-            Map::from_array([
-              ("project", Json::string(snap.project)),
-              ("machine", Json::string(snap.machine)),
-              ("store", Json::string(snap.store)),
-              ("base_branch", Json::string(snap.base_branch)),
-              ("workspaces", Json::number(snap.workspaces.length().to_double())),
-              ("branches", Json::number(self.branches.length().to_double())),
-              ("orphan_count", Json::number(snap.orphan_count.to_double())),
-            ]),
-          )
+      }
+    "doctor" =>
+      match self.apply_ui_action("doctor.run", Some(ctx.arguments)) {
+        Ok(_) => {
+          let doc = self.workspace_snapshot_cached().doctor
           @posoco.ToolOutcome::Success(
-            content="LayerFS project '\{snap.project}' [machine=\{snap.machine}, store=\{snap.store}]: \{snap.workspaces.length()} workspace(s), \{self.branches.length()} tracked branch(es), \{snap.orphan_count} orphan(s).",
-            structured=Some(meta),
+            content="LayerFS installed=\{doc.installed} version='\{doc.version}' machine_ready=\{doc.machine_ready} store_ready=\{doc.store_ready}",
+            structured=None,
           )
         }
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
       }
-    "layerfs_branch_fork" => {
+    "fork" => {
       let branch = match opt_str(fields, "branch") {
         Some(b) => b
         None =>
           return @posoco.ToolOutcome::ToolReportedError(
-            content="layerfs_branch_fork requires a non-empty 'branch'",
+            content="layerfs action='fork' requires 'branch'",
             structured=None,
           )
       }
-      let parent_branch = opt_str(fields, "parent_branch").unwrap_or(
+      let parent = opt_str(fields, "parent_branch").unwrap_or(
         self.config.base_branch,
       )
-      let agent_id = opt_str(fields, "agent_id").unwrap_or("worker")
-      let role = opt_str(fields, "role").unwrap_or("swarm")
-      let caller = self.effective_caller(Some(agent_id))
+      let agent_id = opt_str(fields, "agent_id")
+      let role = opt_str(fields, "role").unwrap_or("worker")
+      let caller = self.effective_caller(agent_id)
       match
         self.backend.fork_branch(
           self.config,
           branch,
-          parent_branch,
-          agent_id,
+          parent,
+          agent_id.unwrap_or(""),
           role,
           caller,
         ) {
-        Err(err) => {
-          self.record_call("branch create " + branch, caller, 1, "error", err)
-          self.publish_all_resources()
-          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-        }
         Ok(rec) => {
           self.branches[rec.branch] = rec
-          self.track_lease(rec.branch, rec.workspace_path, rec.caller)
-          self.record_call(
-            "branch create " + rec.branch,
-            rec.caller,
-            0,
-            "ok",
-            "mounted at " + rec.workspace_path,
-          )
+          self.track_lease(rec.branch, rec.workspace_path, caller)
+          self.record_call("branch fork", caller, 0, "ok", rec.branch)
           self.publish_all_resources()
-          let meta = Json::object(
-            Map::from_array([
-              ("branch", Json::string(rec.branch)),
-              ("parent_branch", Json::string(rec.parent_branch)),
-              ("workspace_path", Json::string(rec.workspace_path)),
-              ("caller", Json::string(rec.caller)),
-              ("status", Json::string(rec.status.status_word())),
-            ]),
-          )
           @posoco.ToolOutcome::Success(
-            content="Forked LayerFS branch '\{rec.branch}' from '\{rec.parent_branch}' mounted at \{rec.workspace_path} (caller=\{rec.caller}).",
-            structured=Some(meta),
+            content="Forked '\{rec.branch}' from '\{parent}' at \{rec.workspace_path}",
+            structured=None,
           )
+        }
+        Err(err) => {
+          self.record_call("branch fork", caller, 1, "error", err)
+          self.publish_all_resources()
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
         }
       }
     }
-    "layerfs_branch_list" =>
+    "list" =>
       match self.backend.list_branches(self.config) {
-        Err(err) => {
-          self.record_call("branch list", self.config.caller, 1, "error", err)
-          self.publish_all_resources()
-          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-        }
         Ok(list) => {
           self.branches.clear()
-          for b in list {
-            self.branches[b.branch] = b
-          }
-          self.record_call(
-            "branch list",
-            self.config.caller,
-            0,
-            "ok",
-            "\{list.length()} branch(es)",
-          )
-          self.publish_all_resources()
           let lines : Array[String] = []
           for b in list {
+            self.branches[b.branch] = b
             lines.push(
-              "- \{b.branch} [\{b.status.status_word()}] agent=\{b.agent_id} ws=\{b.workspace_path} (+\{b.insertions}/-\{b.deletions})",
+              "- \{b.branch} [\{b.status.status_word()}] \{b.workspace_path}",
             )
           }
+          self.publish_all_resources()
           let body = if lines.is_empty() {
-            "No LayerFS Swarm branches."
+            "No LayerFS branches."
           } else {
             lines.join("\n")
           }
           @posoco.ToolOutcome::Success(content=body, structured=None)
         }
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
       }
-    "layerfs_workspace_commit" => {
-      let branch = opt_str(fields, "branch").unwrap_or(self.config.base_branch)
-      let message = match opt_str(fields, "message") {
-        Some(m) => m
-        None =>
-          return @posoco.ToolOutcome::ToolReportedError(
-            content="layerfs_workspace_commit requires 'message'",
+    "commit" =>
+      match self.apply_ui_action("checkpoint.create", Some(ctx.arguments)) {
+        Ok(_) =>
+          @posoco.ToolOutcome::Success(
+            content="LayerFS checkpoint created.",
             structured=None,
           )
-      }
-      match
-        self.backend.commit_workspace(
-          self.config,
-          branch,
-          message,
-          self.config.caller,
-        ) {
-        Err(err) => {
-          self.record_call(
-            "workspace commit " + branch,
-            self.config.caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
+        Err(err) =>
           @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-        }
-        Ok(cp) => {
-          self.checkpoints.push(cp)
-          self.record_call(
-            "workspace commit " + branch,
-            self.config.caller,
-            0,
-            "checkpoint",
-            cp.commit_id + ": " + cp.label,
-          )
-          self.publish_all_resources()
-          let meta = Json::object(
-            Map::from_array([
-              ("branch", Json::string(cp.branch)),
-              ("commit_id", Json::string(cp.commit_id)),
-              ("turn_index", Json::number(cp.turn_index.to_double())),
-              ("label", Json::string(cp.label)),
-            ]),
-          )
-          @posoco.ToolOutcome::Success(
-            content="Committed LayerFS checkpoint \{cp.commit_id} on '\{cp.branch}': \{cp.label}",
-            structured=Some(meta),
-          )
-        }
       }
-    }
-    "layerfs_branch_diff" => {
+    "diff" => {
       let branch = match opt_str(fields, "branch") {
         Some(b) => b
         None =>
           return @posoco.ToolOutcome::ToolReportedError(
-            content="layerfs_branch_diff requires 'branch'",
+            content="layerfs action='diff' requires 'branch'",
             structured=None,
           )
       }
-      let base = opt_str(fields, "base_branch").unwrap_or(self.config.base_branch)
+      let base = opt_str(fields, "base_branch").unwrap_or(
+        self.config.base_branch,
+      )
       match self.backend.diff_branch(self.config, branch, base) {
-        Err(err) => {
-          self.record_call(
-            "branch diff " + branch,
-            self.config.caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
-          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-        }
-        Ok(diff) => {
-          match self.branches.get(branch) {
-            Some(rec) =>
-              self.branches[branch] = {
-                ..rec,
-                files_changed: diff.files_changed,
-                insertions: diff.insertions,
-                deletions: diff.deletions,
-                summary: diff.patch_summary,
-              }
-            None => ()
-          }
-          self.record_call(
-            "branch diff " + branch,
-            self.config.caller,
-            0,
-            "ok",
-            "\{diff.files_changed} files (+\{diff.insertions}/-\{diff.deletions})",
-          )
-          self.publish_all_resources()
-          let meta = Json::object(
-            Map::from_array([
-              ("branch", Json::string(diff.branch)),
-              ("base_branch", Json::string(diff.base_branch)),
-              ("files_changed", Json::number(diff.files_changed.to_double())),
-              ("insertions", Json::number(diff.insertions.to_double())),
-              ("deletions", Json::number(diff.deletions.to_double())),
-              ("patch_summary", Json::string(diff.patch_summary)),
-            ]),
-          )
+        Ok(diff) =>
           @posoco.ToolOutcome::Success(
-            content="Diff \{diff.branch} vs \{diff.base_branch}: \{diff.files_changed} file(s), +\{diff.insertions}/-\{diff.deletions}. \{diff.patch_summary}",
-            structured=Some(meta),
-          )
-        }
-      }
-    }
-    "layerfs_workspace_exec" => {
-      let branch = match opt_str(fields, "branch") {
-        Some(b) => b
-        None =>
-          return @posoco.ToolOutcome::ToolReportedError(
-            content="layerfs_workspace_exec requires 'branch'",
+            content="\{diff.branch} vs \{diff.base_branch}: \{diff.files_changed}f +\{diff.insertions}/-\{diff.deletions}\n\{diff.patch_summary}",
             structured=None,
           )
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
       }
+    }
+    "exec" => {
+      let branch = opt_str(fields, "branch").unwrap_or(self.config.base_branch)
       let program = match opt_str(fields, "program") {
         Some(p) => p
         None =>
           return @posoco.ToolOutcome::ToolReportedError(
-            content="layerfs_workspace_exec requires 'program'",
+            content="layerfs action='exec' requires 'program'",
             structured=None,
           )
       }
       let args = str_array(fields, "args")
-      if program == "layerfs" && is_force_flag_blocked(args) {
-        return @posoco.ToolOutcome::ToolReportedError(
-          content="Blocked '--force'/'-f' in layerfs_workspace_exec per LayerFS safety rules.",
-          structured=None,
-        )
-      }
       let caller = self.effective_caller(opt_str(fields, "agent_id"))
       match
-        self.backend.exec_in_workspace(self.config, branch, program, args, caller) {
-        Err(err) => {
-          self.record_call(
-            "workspace exec " + branch + " " + program,
-            caller,
-            1,
-            "error",
-            err,
-          )
-          self.publish_all_resources()
-          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-        }
+        self.backend.exec_in_workspace(
+          self.config,
+          branch,
+          program,
+          args,
+          caller,
+        ) {
         Ok(out) => {
-          let outcome_word = if out.exit_code == EXIT_CODE_OUTCOME_UNKNOWN {
-            "outcome_unknown"
-          } else if out.exit_code == 0 {
-            "ok"
-          } else {
-            "failed"
-          }
-          if out.exit_code == EXIT_CODE_OUTCOME_UNKNOWN {
-            match self.branches.get(branch) {
-              Some(rec) =>
-                self.branches[branch] = {
-                  ..rec,
-                  status: SwarmBranchStatus::Uncertain,
-                }
-              None => ()
-            }
-          }
           self.record_call(
-            "workspace exec " + branch + " " + program,
+            "workspace exec",
             caller,
             out.exit_code,
-            outcome_word,
-            if out.stderr.is_empty() { out.stdout } else { out.stderr },
+            if out.exit_code == 0 {
+              "ok"
+            } else {
+              "error"
+            },
+            program,
             duration_ms=out.duration_ms,
           )
           self.publish_all_resources()
-          let meta = Json::object(
-            Map::from_array([
-              ("branch", Json::string(branch)),
-              ("exit_code", Json::number(out.exit_code.to_double())),
-              (
-                "outcome_unknown",
-                Json::boolean(out.exit_code == EXIT_CODE_OUTCOME_UNKNOWN),
-              ),
-              ("stdout", Json::string(out.stdout)),
-              ("stderr", Json::string(out.stderr)),
-            ]),
-          )
-          if out.exit_code == EXIT_CODE_OUTCOME_UNKNOWN {
-            @posoco.ToolOutcome::ToolReportedError(
-              content="Exit code 3 (outcome unknown) on branch '\{branch}'. Do NOT blindly retry — run `layerfs_status` or `layerfs_branch_list` to reconcile state first.\n\{out.stderr}",
-              structured=Some(meta),
-            )
+          if out.exit_code == 0 {
+            @posoco.ToolOutcome::Success(content=out.stdout, structured=None)
           } else {
-            @posoco.ToolOutcome::Success(
-              content="exit_code=\{out.exit_code}\n\{out.stdout}",
-              structured=Some(meta),
+            @posoco.ToolOutcome::ToolReportedError(
+              content=cli_error_detail(out, "exit=\{out.exit_code}"),
+              structured=None,
             )
           }
         }
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
       }
     }
-    "layerfs_deliver" => {
-      let branch = match opt_str(fields, "branch") {
-        Some(b) => b
-        None =>
-          return @posoco.ToolOutcome::ToolReportedError(
-            content="layerfs_deliver requires 'branch'",
+    "deliver" | "discard" | "rewind" => {
+      let ui_action = match action {
+        "deliver" => "branch.deliver"
+        "discard" => "branch.discard"
+        _ => "turn.rewind"
+      }
+      match self.apply_ui_action(ui_action, Some(ctx.arguments)) {
+        Ok(_) =>
+          @posoco.ToolOutcome::Success(
+            content="LayerFS action '\{action}' completed.",
             structured=None,
           )
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
       }
-      let target = opt_str(fields, "target_branch").unwrap_or(
-        self.config.base_branch,
+    }
+    other =>
+      @posoco.ToolOutcome::ToolReportedError(
+        content="unknown layerfs action '\{other}'",
+        structured=None,
       )
-      match
-        self.apply_ui_action(
-          "branch.deliver",
-          Some(
-            Json::object(
-              Map::from_array([
-                ("branch", Json::string(branch)),
-                ("target_branch", Json::string(target)),
-              ]),
-            ),
-          ),
-        ) {
-        Ok(_) =>
-          @posoco.ToolOutcome::Success(
-            content="Delivered LayerFS branch '\{branch}' into '\{target}'.",
-            structured=None,
-          )
-        Err(err) =>
-          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-      }
-    }
-    "layerfs_discard" => {
-      let branch = match opt_str(fields, "branch") {
-        Some(b) => b
-        None =>
-          return @posoco.ToolOutcome::ToolReportedError(
-            content="layerfs_discard requires 'branch'",
-            structured=None,
-          )
-      }
-      match
-        self.apply_ui_action(
-          "branch.discard",
-          Some(Json::object(Map::from_array([("branch", Json::string(branch))]))),
-        ) {
-        Ok(_) =>
-          @posoco.ToolOutcome::Success(
-            content="Discarded LayerFS branch '\{branch}'.",
-            structured=None,
-          )
-        Err(err) =>
-          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-      }
-    }
-    "layerfs_rewind" => {
-      let branch = opt_str(fields, "branch").unwrap_or(self.config.base_branch)
-      let commit_id = match opt_str(fields, "commit_id") {
-        Some(c) => c
-        None =>
-          return @posoco.ToolOutcome::ToolReportedError(
-            content="layerfs_rewind requires 'commit_id'",
-            structured=None,
-          )
-      }
-      match
-        self.apply_ui_action(
-          "turn.rewind",
-          Some(
-            Json::object(
-              Map::from_array([
-                ("branch", Json::string(branch)),
-                ("commit_id", Json::string(commit_id)),
-              ]),
-            ),
-          ),
-        ) {
-        Ok(_) =>
-          @posoco.ToolOutcome::Success(
-            content="Rewound LayerFS branch '\{branch}' to checkpoint '\{commit_id}'.",
-            structured=None,
-          )
-        Err(err) =>
-          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-      }
-    }
-    _ => raise @posoco.RuntimeError::UnknownTool(tool_name)
   }
 }
 
@@ -1237,15 +842,15 @@ pub impl @posoco.CommandPort for LayerFsExtension with fn commands(
   [
     @posoco.CommandDef::{
       id: "layerfs",
-      label: "LayerFS Workspace VCS",
-      description: "Inspect or control LayerFS workspace bindings, doctor checks, Swarm branches, checkpoints, and rewind.",
+      label: "LayerFS",
+      description: "Manage LayerFS v2 CoW workspaces, branches, and checkpoints (status, bind, doctor, branch, checkpoint, rewind, deliver, discard).",
       category: "layerfs",
       ctype: @posoco.CommandType::Action,
       params: [
         @posoco.CommandParam::{
           name: "action",
           label: "Action",
-          description: "Subcommand: status, bind, doctor, branch, checkpoint, rewind, deliver, or discard.",
+          description: "status, bind, doctor, branch, checkpoint, rewind, deliver, or discard.",
           ptype: @posoco.ParamType::Str,
           required: false,
           default: Some(Json::string("status")),
@@ -1258,22 +863,12 @@ pub impl @posoco.CommandPort for LayerFsExtension with fn commands(
         @posoco.CommandParam::{
           name: "target",
           label: "Target",
-          description: "Project name (bind), branch name (branch/deliver/discard), or commit id (rewind).",
+          description: "Optional branch, project, or commit argument.",
           ptype: @posoco.ParamType::Str,
           required: false,
           default: None,
           choices: None,
           positional: true,
-        },
-        @posoco.CommandParam::{
-          name: "message",
-          label: "Message",
-          description: "Optional checkpoint message or target branch.",
-          ptype: @posoco.ParamType::Str,
-          required: false,
-          default: None,
-          choices: None,
-          positional: false,
         },
       ],
       aliases: ["lfs"],
@@ -1292,214 +887,99 @@ pub impl @posoco.CommandPort for LayerFsExtension with fn invoke(
   args : Json,
 ) -> @posoco.CommandOutcome raise @posoco.CommandError {
   if id != "layerfs" && id != "lfs" {
-    raise @posoco.CommandError::UnknownCommand(id)
+    raise @posoco.CommandError::NotFound(id)
   }
-  let fields = match args {
-    Json::Object(f) => f
-    _ => Map::from_array([])
+  let (action, target) = match args {
+    Json::Object(f) =>
+      (
+        opt_str(f, "action").unwrap_or("status").to_lower(),
+        opt_str(f, "target"),
+      )
+    Json::String(s) => {
+      let clean = s.trim().to_owned()
+      if clean.is_empty() {
+        ("status", None)
+      } else {
+        match clean.find(" ") {
+          Some(idx) =>
+            (
+              clean[:idx].to_owned().trim().to_owned().to_lower(),
+              Some(clean[idx + 1:].to_owned().trim().to_owned()),
+            )
+          None => (clean.to_lower(), None)
+        }
+      }
+    }
+    _ => ("status", None)
   }
-  let action = opt_str(fields, "action").unwrap_or("status")
-  let target = opt_str(fields, "target")
-  let message = opt_str(fields, "message")
-  match action {
+  let res = match action {
     "status" =>
       match self.refresh_state() {
         Ok(snap) =>
-          @posoco.CommandOutcome::Success(
-            feedback="LayerFS project='\{snap.project}' machine='\{snap.machine}' store='\{snap.store}' workspaces=\{snap.workspaces.length()} branches=\{self.branches.length()}",
+          return @posoco.CommandOutcome::Success(
+            feedback="LayerFS project='\{snap.project}' store='\{snap.store}' workspaces=\{snap.workspaces.length()}",
             structured=None,
             ui_hint=None,
           )
-        Err(err) => @posoco.CommandOutcome::Failure(reason=err)
+        Err(err) => Err(err)
       }
-    "doctor" =>
-      match self.apply_ui_action("doctor.run", None) {
-        Ok(_) => {
-          let doc = self.workspace_snapshot_cached().doctor
-          @posoco.CommandOutcome::Success(
-            feedback="LayerFS doctor: installed=\{doc.installed}, version=\{doc.version}, machine_ready=\{doc.machine_ready}, store_ready=\{doc.store_ready}",
-            structured=None,
-            ui_hint=None,
-          )
-        }
-        Err(err) => @posoco.CommandOutcome::Failure(reason=err)
-      }
-    "bind" => {
-      let project = match target {
-        Some(p) => p
-        None =>
-          return @posoco.CommandOutcome::Failure(
-            reason="/layerfs bind requires a project name",
-          )
-      }
-      match
-        self.apply_ui_action(
-          "project.bind",
-          Some(Json::object(Map::from_array([("project", Json::string(project))]))),
-        ) {
-        Ok(_) =>
-          @posoco.CommandOutcome::Success(
-            feedback="Bound LayerFS project to '\{project}'.",
-            structured=None,
-            ui_hint=None,
-          )
-        Err(err) => @posoco.CommandOutcome::Failure(reason=err)
-      }
-    }
-    "branch" => {
-      let branch = match target {
-        Some(b) => b
-        None =>
-          return @posoco.CommandOutcome::Failure(
-            reason="/layerfs branch requires a branch name",
-          )
-      }
-      match
-        self.backend.fork_branch(
-          self.config,
-          branch,
-          self.config.base_branch,
-          "manual",
-          "user",
-          self.config.caller,
-        ) {
-        Ok(rec) => {
-          self.branches[rec.branch] = rec
-          self.track_lease(rec.branch, rec.workspace_path, rec.caller)
-          self.publish_all_resources()
-          @posoco.CommandOutcome::Success(
-            feedback="Forked LayerFS branch '\{rec.branch}' at \{rec.workspace_path}.",
-            structured=None,
-            ui_hint=None,
-          )
-        }
-        Err(err) => @posoco.CommandOutcome::Failure(reason=err)
-      }
-    }
-    "checkpoint" => {
-      let branch = target.unwrap_or(self.config.base_branch)
-      let msg = message.unwrap_or("Slash command checkpoint")
-      match
-        self.apply_ui_action(
-          "checkpoint.create",
-          Some(
-            Json::object(
-              Map::from_array([
-                ("branch", Json::string(branch)),
-                ("message", Json::string(msg)),
-              ]),
-            ),
-          ),
-        ) {
-        Ok(_) =>
-          @posoco.CommandOutcome::Success(
-            feedback="Created LayerFS checkpoint on '\{branch}': \{msg}",
-            structured=None,
-            ui_hint=None,
-          )
-        Err(err) => @posoco.CommandOutcome::Failure(reason=err)
-      }
-    }
-    "rewind" => {
-      let commit_id = match target {
-        Some(c) => c
-        None =>
-          return @posoco.CommandOutcome::Failure(
-            reason="/layerfs rewind requires a checkpoint commit_id",
-          )
-      }
-      match
-        self.apply_ui_action(
-          "turn.rewind",
-          Some(
-            Json::object(
-              Map::from_array([
-                ("branch", Json::string(self.config.base_branch)),
-                ("commit_id", Json::string(commit_id)),
-              ]),
-            ),
-          ),
-        ) {
-        Ok(_) =>
-          @posoco.CommandOutcome::Success(
-            feedback="Rewound '\{self.config.base_branch}' to checkpoint '\{commit_id}'.",
-            structured=None,
-            ui_hint=None,
-          )
-        Err(err) => @posoco.CommandOutcome::Failure(reason=err)
-      }
-    }
-    "deliver" => {
-      let branch = match target {
-        Some(b) => b
-        None =>
-          return @posoco.CommandOutcome::Failure(
-            reason="/layerfs deliver requires a branch name",
-          )
-      }
-      match
-        self.apply_ui_action(
-          "branch.deliver",
-          Some(
-            Json::object(
-              Map::from_array([
-                ("branch", Json::string(branch)),
-                (
-                  "target_branch",
-                  Json::string(message.unwrap_or(self.config.base_branch)),
-                ),
-              ]),
-            ),
-          ),
-        ) {
-        Ok(_) =>
-          @posoco.CommandOutcome::Success(
-            feedback="Delivered LayerFS branch '\{branch}'.",
-            structured=None,
-            ui_hint=None,
-          )
-        Err(err) => @posoco.CommandOutcome::Failure(reason=err)
-      }
-    }
-    "discard" => {
-      let branch = match target {
-        Some(b) => b
-        None =>
-          return @posoco.CommandOutcome::Failure(
-            reason="/layerfs discard requires a branch name",
-          )
-      }
-      match
-        self.apply_ui_action(
-          "branch.discard",
-          Some(Json::object(Map::from_array([("branch", Json::string(branch))]))),
-        ) {
-        Ok(_) =>
-          @posoco.CommandOutcome::Success(
-            feedback="Discarded LayerFS branch '\{branch}'.",
-            structured=None,
-            ui_hint=None,
-          )
-        Err(err) => @posoco.CommandOutcome::Failure(reason=err)
-      }
-    }
-    other =>
-      @posoco.CommandOutcome::Failure(
-        reason="unknown /layerfs action '\{other}'",
+    "doctor" => self.apply_ui_action("doctor.run", None)
+    "bind" =>
+      self.apply_ui_action(
+        "project.bind",
+        Some(Json::object({ "project": Json::string(target.unwrap_or("")) })),
       )
+    "checkpoint" =>
+      self.apply_ui_action(
+        "checkpoint.create",
+        Some(
+          Json::object({
+            "message": Json::string(target.unwrap_or("checkpoint")),
+          }),
+        ),
+      )
+    "deliver" =>
+      self.apply_ui_action(
+        "branch.deliver",
+        Some(Json::object({ "branch": Json::string(target.unwrap_or("")) })),
+      )
+    "discard" =>
+      self.apply_ui_action(
+        "branch.discard",
+        Some(Json::object({ "branch": Json::string(target.unwrap_or("")) })),
+      )
+    "rewind" =>
+      self.apply_ui_action(
+        "turn.rewind",
+        Some(Json::object({ "commit_id": Json::string(target.unwrap_or("")) })),
+      )
+    "branch" =>
+      match self.backend.list_branches(self.config) {
+        Ok(list) => {
+          self.branches.clear()
+          for b in list {
+            self.branches[b.branch] = b
+          }
+          self.publish_all_resources()
+          return @posoco.CommandOutcome::Success(
+            feedback="LayerFS branches: \{list.length()}",
+            structured=None,
+            ui_hint=None,
+          )
+        }
+        Err(err) => Err(err)
+      }
+    other => Err("unknown /layerfs action '\{other}'")
   }
-}
-
-///|
-pub impl @posoco.SystemPromptContributor for LayerFsExtension with fn system_prompt(
-  self : LayerFsExtension,
-) -> String {
-  let proj = if self.config.project.trim().is_empty() {
-    "(unbound)"
-  } else {
-    self.config.project
+  match res {
+    Ok(_) =>
+      @posoco.CommandOutcome::Success(
+        feedback="LayerFS action '\{action}' completed.",
+        structured=None,
+        ui_hint=None,
+      )
+    Err(err) => @posoco.CommandOutcome::Failure(reason=err)
   }
-  "LayerFS Workspace VCS is available (project=\{proj}, base=\{self.config.base_branch}, tracked_branches=\{self.branches.length()}). Use `layerfs_branch_fork` to isolate parallel Swarm workers on separate mounted workspaces, `layerfs_workspace_commit` to record Turn checkpoints, and `layerfs_branch_diff` before `layerfs_deliver` or `layerfs_discard`. Never pass `--force` or `-f`; if a command exits with code 3 (outcome unknown), call `layerfs_status` or `layerfs_branch_list` to reconcile state before retrying."
 }
 
 ///|
@@ -1518,25 +998,26 @@ pub impl @posoco.Lifecycle for LayerFsExtension with fn on_compose(
       )
     None => ()
   }
-  self.publish_all_resources()
 }
 
 ///|
 pub impl @posoco.Lifecycle for LayerFsExtension with fn on_start(
   self : LayerFsExtension,
 ) -> Unit {
-  ignore(self.refresh_state())
+  self.publish_all_resources()
 }
 
 ///|
 pub impl @posoco.Lifecycle for LayerFsExtension with fn on_shutdown(
   self : LayerFsExtension,
 ) -> Unit {
-  let active = self.leases.copy()
-  for lease in active {
-    ignore(
-      self.backend.unmount_workspace(self.config, lease.branch, lease.caller),
-    )
+  let owned : Array[LayerFsLease] = self.leases.copy()
+  for lease in owned {
+    if lease.caller.has_prefix(self.config.caller) {
+      ignore(
+        self.backend.unmount_workspace(self.config, lease.branch, lease.caller),
+      )
+    }
   }
   self.leases.clear()
   self.ui_resources = None
@@ -1556,11 +1037,13 @@ pub impl @posoco.Extension for LayerFsExtension with fn manifest(
 ) -> @posoco.ExtensionManifest {
   @posoco.ExtensionManifest(
     id=EXTENSION_ID,
-    requires=[@posoco.Capability::Ui],
+    requires=[
+    // Keep `requires=[]` and omit permanent SystemPromptContributor so disabled
+    // or read-only hosts pay zero prompt/schema bloat.
+    ],
     tools=[self as &@posoco.ToolProvider],
     lifecycle=[self as &@posoco.Lifecycle],
     commands=[self as &@posoco.CommandPort],
-    prompt_contributors=[self as &@posoco.SystemPromptContributor],
   )
 }
 
@@ -1571,10 +1054,11 @@ pub extend LayerFsExtension with @posoco.ToolProvider::{list_tools, execute}
 pub extend LayerFsExtension with @posoco.CommandPort::{commands, invoke}
 
 ///|
-pub extend LayerFsExtension with @posoco.SystemPromptContributor::{system_prompt}
-
-///|
-pub extend LayerFsExtension with @posoco.Lifecycle::{on_compose, on_start, on_shutdown}
+pub extend LayerFsExtension with @posoco.Lifecycle::{
+  on_compose,
+  on_start,
+  on_shutdown,
+}
 
 ///|
 pub extend LayerFsExtension with @posoco.Extension::{extension_id, manifest}

@@ -30,7 +30,7 @@ pub(all) struct LayerFsConfig {
   base_branch : String
   auto_checkpoint : Bool
   require_ui_confirmation : Bool
-  max_call_log : Int
+  max_call_log : Int32
 }
 
 ///|
@@ -271,14 +271,14 @@ pub fn build_layerfs_argv(
 /// Host-supplied backend contract implemented on top of the `layerfs` v2 CLI
 /// (`layerfs <family> <call> ... --caller <name> --json`).
 pub(open) trait LayerFsBackend {
-  async fn doctor(
-    Self,
-    config : LayerFsConfig,
-  ) -> Result[LayerFsDoctorReport, String] noraise
-  async fn workspace_snapshot(
-    Self,
-    config : LayerFsConfig,
-  ) -> Result[LayerFsWorkspaceSnapshot, String] noraise
+  async fn doctor(Self, config : LayerFsConfig) -> Result[
+    LayerFsDoctorReport,
+    String,
+  ] noraise
+  async fn workspace_snapshot(Self, config : LayerFsConfig) -> Result[
+    LayerFsWorkspaceSnapshot,
+    String,
+  ] noraise
   async fn fork_branch(
     Self,
     config : LayerFsConfig,
@@ -288,10 +288,10 @@ pub(open) trait LayerFsBackend {
     role : String,
     caller : String,
   ) -> Result[SwarmBranchRecord, String] noraise
-  async fn list_branches(
-    Self,
-    config : LayerFsConfig,
-  ) -> Result[Array[SwarmBranchRecord], String] noraise
+  async fn list_branches(Self, config : LayerFsConfig) -> Result[
+    Array[SwarmBranchRecord],
+    String,
+  ] noraise
   async fn commit_workspace(
     Self,
     config : LayerFsConfig,
@@ -339,9 +339,8 @@ pub(open) trait LayerFsBackend {
     branch : String,
     caller : String,
   ) -> Result[Unit, String] noraise
-  async fn cleanup_orphans(
-    Self,
-    config : LayerFsConfig,
-    caller_prefix : String,
-  ) -> Result[Int32, String] noraise
+  async fn cleanup_orphans(Self, config : LayerFsConfig, caller_prefix : String) -> Result[
+    Int32,
+    String,
+  ] noraise
 }
