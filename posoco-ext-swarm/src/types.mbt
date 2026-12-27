@@ -1,6 +1,6 @@
 ///|
-/// Core types, strategies, budget/critical-path metrics, and orthogonal host
-/// traits (`SwarmWorkerRunner` and `SwarmWorkspaceLeaseProvider`) for
+/// Core types, strategies, persistence contract, and orthogonal host traits
+/// (`SwarmWorkerRunner`, `SwarmWorkspaceLeaseProvider`, `SwarmStore`) for
 /// `posoco-ext-swarm`.
 
 ///|
@@ -8,6 +8,9 @@ pub const EXTENSION_ID : String = "posoco_ext_swarm"
 
 ///|
 pub const SWARM_ACTIVE_KEY : String = "swarm_active"
+
+///|
+pub const SWARM_RESOURCE_KIND_NAME : String = "run"
 
 ///|
 #derive(Debug, Eq)
@@ -29,8 +32,8 @@ pub fn SwarmStrategy::as_word(self : SwarmStrategy) -> String {
 ///|
 pub fn SwarmStrategy::parse(raw : String) -> SwarmStrategy? {
   match raw.trim().to_owned().to_lower() {
-    "map_reduce" | "mapreduce" | "batch" => Some(MapReduce)
-    "best_of_n" | "bestofn" | "best_of" | "compete" => Some(BestOfN)
+    "map_reduce" | "mapreduce" | "map" | "batch" => Some(MapReduce)
+    "best_of_n" | "bestofn" | "best_of" | "bestof" | "compete" => Some(BestOfN)
     "review_panel" | "reviewpanel" | "review" => Some(ReviewPanel)
     _ => None
   }
@@ -48,6 +51,14 @@ pub fn SwarmIsolationMode::as_word(self : SwarmIsolationMode) -> String {
   match self {
     SharedReadOnly => "shared_read_only"
     IsolatedWorkspace => "isolated_workspace"
+  }
+}
+
+///|
+fn SwarmIsolationMode::parse(raw : String) -> SwarmIsolationMode {
+  match raw.trim().to_owned().to_lower() {
+    "isolated_workspace" => IsolatedWorkspace
+    _ => SharedReadOnly
   }
 }
 
@@ -71,6 +82,18 @@ pub fn SwarmRunStatus::as_word(self : SwarmRunStatus) -> String {
     Completed => "completed"
     Cancelled => "cancelled"
     Failed => "failed"
+  }
+}
+
+///|
+fn SwarmRunStatus::parse(raw : String) -> SwarmRunStatus {
+  match raw.trim().to_owned().to_lower() {
+    "planned" => Planned
+    "running" => Running
+    "awaiting_selection" => AwaitingSelection
+    "completed" => Completed
+    "cancelled" => Cancelled
+    _ => Failed
   }
 }
 
@@ -100,10 +123,23 @@ pub fn SwarmWorkerStatus::as_word(self : SwarmWorkerStatus) -> String {
 }
 
 ///|
+fn SwarmWorkerStatus::parse(raw : String) -> SwarmWorkerStatus {
+  match raw.trim().to_owned().to_lower() {
+    "queued" => Queued
+    "running" => Running
+    "succeeded" => Succeeded
+    "failed" => Failed
+    "selected" => Selected
+    "discarded" => Discarded
+    _ => Cancelled
+  }
+}
+
+///|
 #derive(Debug, Eq)
 pub(all) struct SwarmBudget {
-  max_workers : Int
-  max_concurrency : Int
+  max_workers : Int32
+  max_concurrency : Int32
   max_wall_ms : Int64
   max_total_tokens : Int32
   require_ui_confirmation : Bool
@@ -111,8 +147,8 @@ pub(all) struct SwarmBudget {
 
 ///|
 pub fn SwarmBudget::default(
-  max_workers~ : Int = 8,
-  max_concurrency~ : Int = 4,
+  max_workers~ : Int32 = 8,
+  max_concurrency~ : Int32 = 4,
   max_wall_ms~ : Int64 = 300000L,
   max_total_tokens~ : Int32 = 200000,
   require_ui_confirmation~ : Bool = true,
@@ -177,6 +213,7 @@ pub(all) struct SwarmWorkerOutput {
   duration_ms : Int64
   passed_checks : Bool?
   diff : SwarmWorkerDiff?
+  session_id : String?
 }
 
 ///|
@@ -186,6 +223,7 @@ pub(all) struct SwarmWorkerRecord {
   shard_key : String
   label : String
   model_hint : String?
+  session_id : String?
   status : SwarmWorkerStatus
   workspace : SwarmWorkspaceLease?
   summary : String
@@ -215,45 +253,37 @@ pub(all) struct SwarmRunSnapshot {
 
 ///|
 /// Orthogonal host contract for executing one ephemeral Swarm worker.
-/// Hosts (`cetas`, `scena`) implement this by delegating to `posoco-ext-subagent`
-/// (`ChildComposer`), ACP, or an external CLI worker.
 pub(open) trait SwarmWorkerRunner {
-  async fn run_worker(
-    Self,
-    req : SwarmWorkerRequest,
-  ) -> Result[SwarmWorkerOutput, String] noraise
-  async fn cancel_worker(
-    Self,
-    run_id : String,
-    worker_id : String,
-  ) -> Unit noraise
+  async fn run_worker(Self, req : SwarmWorkerRequest) -> Result[
+    SwarmWorkerOutput,
+    String,
+  ] noraise
+  async fn cancel_worker(Self, run_id : String, worker_id : String) -> Unit noraise
 }
 
 ///|
 /// Orthogonal host contract for allocating, delivering, and releasing per-worker
-/// workspaces. Keeps `posoco-ext-swarm` decoupled from `git worktree`,
-/// `posoco-ext-layerfs`, or `posoco-ext-fuwapod`.
+/// workspaces without coupling `posoco-ext-swarm` to a VCS backend.
 pub(open) trait SwarmWorkspaceLeaseProvider {
   fn provider_name(Self) -> String
-  async fn acquire(
-    Self,
-    run_id : String,
-    worker_id : String,
-    read_only : Bool,
-  ) -> Result[SwarmWorkspaceLease, String] noraise
-  async fn deliver(
-    Self,
-    lease : SwarmWorkspaceLease,
-  ) -> Result[String, String] noraise
-  async fn release(
-    Self,
-    lease : SwarmWorkspaceLease,
-  ) -> Result[Unit, String] noraise
+  async fn acquire(Self, run_id : String, worker_id : String, read_only : Bool) -> Result[
+    SwarmWorkspaceLease,
+    String,
+  ] noraise
+  async fn deliver(Self, lease : SwarmWorkspaceLease) -> Result[String, String] noraise
+  async fn release(Self, lease : SwarmWorkspaceLease) -> Result[Unit, String] noraise
 }
 
 ///|
-/// Default zero-overhead workspace provider for read-only Swarms (`ReviewPanel`
-/// and read-only `MapReduce`). Refuses `deliver` and `read_only = false`.
+/// Persistence seam for Swarm run snapshots (defaults to `MemorySwarmStore`).
+pub(open) trait SwarmStore {
+  fn save(Self, session_id : String, snapshot : Json) -> Result[Unit, String]
+  fn load(Self, session_id : String) -> Result[Json?, String]
+  fn delete(Self, session_id : String) -> Result[Unit, String]
+}
+
+///|
+/// Zero-overhead read-only workspace provider. Refuses write-mode and delivery.
 pub struct SharedReadOnlyWorkspaceProvider {
   base_cwd : String
 }
@@ -262,7 +292,7 @@ pub struct SharedReadOnlyWorkspaceProvider {
 pub fn SharedReadOnlyWorkspaceProvider::new(
   base_cwd~ : String = ".",
 ) -> SharedReadOnlyWorkspaceProvider {
-  { base_cwd }
+  { base_cwd, }
 }
 
 ///|
@@ -281,7 +311,7 @@ pub impl SwarmWorkspaceLeaseProvider for SharedReadOnlyWorkspaceProvider with fn
 ) -> Result[SwarmWorkspaceLease, String] {
   if !read_only {
     return Err(
-      "write-mode Swarm requires an isolated SwarmWorkspaceLeaseProvider (e.g. git worktree or LayerFS), not shared_read_only",
+      "write-mode Swarm requires an isolated SwarmWorkspaceLeaseProvider, not shared_read_only",
     )
   }
   Ok({
@@ -310,8 +340,72 @@ pub impl SwarmWorkspaceLeaseProvider for SharedReadOnlyWorkspaceProvider with fn
 }
 
 ///|
+/// Default in-memory `SwarmStore` for tests and ephemeral hosts.
+pub struct MemorySwarmStore {
+  entries : Map[String, Json]
+}
+
+///|
+pub fn MemorySwarmStore::new() -> MemorySwarmStore {
+  { entries: Map::from_array([]), }
+}
+
+///|
+pub impl SwarmStore for MemorySwarmStore with fn save(
+  self : MemorySwarmStore,
+  session_id : String,
+  snapshot : Json,
+) -> Result[Unit, String] {
+  self.entries[session_id] = snapshot
+  Ok(())
+}
+
+///|
+pub impl SwarmStore for MemorySwarmStore with fn load(
+  self : MemorySwarmStore,
+  session_id : String,
+) -> Result[Json?, String] {
+  Ok(self.entries.get(session_id))
+}
+
+///|
+pub impl SwarmStore for MemorySwarmStore with fn delete(
+  self : MemorySwarmStore,
+  session_id : String,
+) -> Result[Unit, String] {
+  self.entries.remove(session_id)
+  Ok(())
+}
+
+///|
+pub extend MemorySwarmStore with SwarmStore::{save, load, delete}
+
+///|
+/// Rank `Succeeded` workers for default BestOfN winner selection:
+/// `passed_checks == Some(true)` > `None` > `Some(false)`, ties broken by order.
+pub fn select_default_winner(workers : Array[SwarmWorkerRecord]) -> String? {
+  let mut best_id : String? = None
+  let mut best_rank = -1
+  for w in workers {
+    if w.status != SwarmWorkerStatus::Succeeded {
+      continue
+    }
+    let rank = match w.passed_checks {
+      Some(true) => 2
+      None => 1
+      Some(false) => 0
+    }
+    if rank > best_rank {
+      best_rank = rank
+      best_id = Some(w.worker_id)
+    }
+  }
+  best_id
+}
+
+///|
 /// Pure Context-Sharding reducer that distills worker outputs into a compact
-/// summary for the parent conversation without leaking raw worker transcripts.
+/// summary without leaking raw worker transcripts into the parent context.
 pub fn reduce_swarm_outputs(
   strategy : SwarmStrategy,
   goal : String,
@@ -333,7 +427,9 @@ pub fn reduce_swarm_outputs(
           Some(false) => " [checks:fail]"
           None => ""
         }
-        lines.push("- \{w.worker_id} (\{w.label})\{diff_tag}\{check_tag}: \{w.summary}")
+        lines.push(
+          "- \{w.worker_id} (\{w.label})\{diff_tag}\{check_tag}: \{w.summary}",
+        )
       }
       Failed => {
         err_count += 1
@@ -342,7 +438,8 @@ pub fn reduce_swarm_outputs(
       }
       Cancelled => lines.push("- \{w.worker_id} (\{w.label}) [cancelled]")
       Discarded => lines.push("- \{w.worker_id} (\{w.label}) [discarded]")
-      Queued | Running => lines.push("- \{w.worker_id} (\{w.label}) [\{w.status.as_word()}]")
+      Queued | Running =>
+        lines.push("- \{w.worker_id} (\{w.label}) [\{w.status.as_word()}]")
     }
   }
   let header = "Swarm [\{strategy.as_word()}] '\{goal}' — \{ok_count}/\{workers.length()} succeeded (\{err_count} failed)"
@@ -351,4 +448,178 @@ pub fn reduce_swarm_outputs(
   } else {
     header + "\n" + lines.join("\n")
   }
+}
+
+///|
+fn opt_str_field(fields : Map[String, Json], key : String) -> String? {
+  match fields.get(key) {
+    Some(Json::String(s)) if !s.is_empty() => Some(s)
+    _ => None
+  }
+}
+
+///|
+fn int_field(
+  fields : Map[String, Json],
+  key : String,
+  fallback : Int32,
+) -> Int32 {
+  match fields.get(key) {
+    Some(Json::Number(n, ..)) => n.to_int()
+    _ => fallback
+  }
+}
+
+///|
+fn int64_field(
+  fields : Map[String, Json],
+  key : String,
+  fallback : Int64,
+) -> Int64 {
+  match fields.get(key) {
+    Some(Json::Number(n, ..)) => n.to_int64()
+    _ => fallback
+  }
+}
+
+///|
+pub fn SwarmRunSnapshot::to_json(self : SwarmRunSnapshot) -> Json {
+  Json::object({
+    "run_id": Json::string(self.run_id),
+    "goal": Json::string(self.goal),
+    "strategy": Json::string(self.strategy.as_word()),
+    "isolation": Json::string(self.isolation.as_word()),
+    "status": Json::string(self.status.as_word()),
+    "budget": Json::object({
+      "max_workers": Json::number(self.budget.max_workers.to_double()),
+      "max_concurrency": Json::number(self.budget.max_concurrency.to_double()),
+      "max_wall_ms": Json::number(self.budget.max_wall_ms.to_double()),
+      "max_total_tokens": Json::number(self.budget.max_total_tokens.to_double()),
+      "require_ui_confirmation": Json::boolean(
+        self.budget.require_ui_confirmation,
+      ),
+    }),
+    "workers": Json::array(self.workers.map(worker_record_to_json)),
+    "critical_path_ms": Json::number(self.critical_path_ms.to_double()),
+    "total_tokens": Json::number(self.total_tokens.to_double()),
+    "selected_worker_id": opt_str_json(self.selected_worker_id),
+    "reduced_summary": Json::string(self.reduced_summary),
+    "error": opt_str_json(self.error),
+  })
+}
+
+///|
+pub fn SwarmRunSnapshot::from_json(
+  raw : Json,
+) -> Result[SwarmRunSnapshot, String] {
+  let fields = match raw {
+    Json::Object(f) => f
+    _ => return Err("swarm snapshot must be a JSON object")
+  }
+  let run_id = match opt_str_field(fields, "run_id") {
+    Some(v) => v
+    None => return Err("swarm snapshot missing run_id")
+  }
+  let goal = opt_str_field(fields, "goal").unwrap_or("")
+  let strategy = opt_str_field(fields, "strategy")
+    .bind(SwarmStrategy::parse)
+    .unwrap_or(SwarmStrategy::ReviewPanel)
+  let isolation = opt_str_field(fields, "isolation")
+    .map(SwarmIsolationMode::parse)
+    .unwrap_or(SwarmIsolationMode::SharedReadOnly)
+  let status = opt_str_field(fields, "status")
+    .map(SwarmRunStatus::parse)
+    .unwrap_or(SwarmRunStatus::Failed)
+  let budget = match fields.get("budget") {
+    Some(Json::Object(bf)) => {
+      let def = SwarmBudget::default()
+      {
+        max_workers: int_field(bf, "max_workers", def.max_workers),
+        max_concurrency: int_field(bf, "max_concurrency", def.max_concurrency),
+        max_wall_ms: int64_field(bf, "max_wall_ms", def.max_wall_ms),
+        max_total_tokens: int_field(
+          bf,
+          "max_total_tokens",
+          def.max_total_tokens,
+        ),
+        require_ui_confirmation: opt_bool(
+          bf,
+          "require_ui_confirmation",
+          def.require_ui_confirmation,
+        ),
+      }
+    }
+    _ => SwarmBudget::default()
+  }
+  let workers : Array[SwarmWorkerRecord] = []
+  match fields.get("workers") {
+    Some(Json::Array(arr)) =>
+      for item in arr {
+        match item {
+          Json::Object(wf) => {
+            let workspace : SwarmWorkspaceLease? = match wf.get("workspace") {
+              Some(Json::Object(lf)) =>
+                Some({
+                  lease_id: opt_str_field(lf, "lease_id").unwrap_or(""),
+                  provider: opt_str_field(lf, "provider").unwrap_or(""),
+                  workspace_path: opt_str_field(lf, "workspace_path").unwrap_or(
+                    "",
+                  ),
+                  branch: opt_str_field(lf, "branch"),
+                  read_only: opt_bool(lf, "read_only", true),
+                })
+              _ => None
+            }
+            let diff : SwarmWorkerDiff? = match wf.get("diff") {
+              Some(Json::Object(df)) =>
+                Some({
+                  files_changed: int_field(df, "files_changed", 0),
+                  insertions: int_field(df, "insertions", 0),
+                  deletions: int_field(df, "deletions", 0),
+                  summary: opt_str_field(df, "summary").unwrap_or(""),
+                })
+              _ => None
+            }
+            let passed_checks : Bool? = match wf.get("passed_checks") {
+              Some(Json::True) => Some(true)
+              Some(Json::False) => Some(false)
+              _ => None
+            }
+            workers.push({
+              worker_id: opt_str_field(wf, "worker_id").unwrap_or(""),
+              shard_key: opt_str_field(wf, "shard_key").unwrap_or(""),
+              label: opt_str_field(wf, "label").unwrap_or(""),
+              model_hint: opt_str_field(wf, "model_hint"),
+              session_id: opt_str_field(wf, "session_id"),
+              status: opt_str_field(wf, "status")
+              .map(SwarmWorkerStatus::parse)
+              .unwrap_or(SwarmWorkerStatus::Cancelled),
+              workspace,
+              summary: opt_str_field(wf, "summary").unwrap_or(""),
+              tokens_used: int_field(wf, "tokens_used", 0),
+              duration_ms: int64_field(wf, "duration_ms", 0L),
+              passed_checks,
+              diff,
+              error: opt_str_field(wf, "error"),
+            })
+          }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  Ok({
+    run_id,
+    goal,
+    strategy,
+    isolation,
+    status,
+    budget,
+    workers,
+    critical_path_ms: int64_field(fields, "critical_path_ms", 0L),
+    total_tokens: int_field(fields, "total_tokens", 0),
+    selected_worker_id: opt_str_field(fields, "selected_worker_id"),
+    reduced_summary: opt_str_field(fields, "reduced_summary").unwrap_or(""),
+    error: opt_str_field(fields, "error"),
+  })
 }

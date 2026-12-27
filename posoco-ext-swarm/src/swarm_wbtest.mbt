@@ -2,6 +2,9 @@
 priv struct FakeWorkerRunner {
   tokens_per_worker : Int32
   duration_ms : Int64
+  sleep_ms : Int32
+  mut in_flight : Int32
+  mut peak_in_flight : Int32
   cancelled : Array[String]
 }
 
@@ -9,8 +12,16 @@ priv struct FakeWorkerRunner {
 fn FakeWorkerRunner::new(
   tokens_per_worker~ : Int32 = 1200,
   duration_ms~ : Int64 = 50L,
+  sleep_ms~ : Int32 = 0,
 ) -> FakeWorkerRunner {
-  { tokens_per_worker, duration_ms, cancelled: [] }
+  {
+    tokens_per_worker,
+    duration_ms,
+    sleep_ms,
+    in_flight: 0,
+    peak_in_flight: 0,
+    cancelled: [],
+  }
 }
 
 ///|
@@ -18,6 +29,14 @@ impl SwarmWorkerRunner for FakeWorkerRunner with fn run_worker(
   self : FakeWorkerRunner,
   req : SwarmWorkerRequest,
 ) -> Result[SwarmWorkerOutput, String] {
+  self.in_flight += 1
+  if self.in_flight > self.peak_in_flight {
+    self.peak_in_flight = self.in_flight
+  }
+  if self.sleep_ms > 0 {
+    @async.sleep(self.sleep_ms)
+  }
+  self.in_flight -= 1
   let diff : SwarmWorkerDiff? = if req.read_only {
     None
   } else {
@@ -35,6 +54,7 @@ impl SwarmWorkerRunner for FakeWorkerRunner with fn run_worker(
     duration_ms: self.duration_ms,
     passed_checks: Some(req.worker_id == "w2" || req.read_only),
     diff,
+    session_id: Some("swarm-child-" + req.worker_id),
   })
 }
 
@@ -56,7 +76,7 @@ priv struct FakeIsolatedWorkspaceProvider {
 
 ///|
 fn FakeIsolatedWorkspaceProvider::new() -> FakeIsolatedWorkspaceProvider {
-  { acquired: [], delivered: [], released: [] }
+  { acquired: [], delivered: [], released: [], }
 }
 
 ///|
@@ -103,139 +123,224 @@ impl SwarmWorkspaceLeaseProvider for FakeIsolatedWorkspaceProvider with fn relea
 }
 
 ///|
-test "SwarmExtension advertises 6 tools and /swarm command" {
+fn shard(key : String, label : String) -> SwarmShardSpec {
+  {
+    shard_key: key,
+    label,
+    prompt: "task " + label,
+    model_hint: None,
+    dimension: None,
+  }
+}
+
+///|
+test "SwarmExtension advertises single aggregated swarm tool and /swarm command" {
   let runner = FakeWorkerRunner::new()
   let ext = SwarmExtension::new(runner)
   assert_eq(ext.extension_id(), EXTENSION_ID)
   let tools = ext.list_tools()
-  assert_eq(tools.length(), 6)
-  assert_eq(tools[0].name.to_string(), "swarm_run")
-  assert_eq(tools[3].name.to_string(), "swarm_deliver")
+  assert_eq(tools.length(), 1)
+  assert_eq(tools[0].name.to_string(), "swarm")
+  assert_true(ext.manifest().prompt_contributors.is_empty())
+  assert_true(ext.manifest().requires.is_empty())
   let cmds = ext.commands()
   assert_eq(cmds.length(), 1)
   assert_eq(cmds[0].id, "swarm")
 }
 
 ///|
-async test "ReviewPanel runs read-only without UiPort confirmation and tracks critical path" {
-  let runner = FakeWorkerRunner::new(tokens_per_worker=500, duration_ms=40L)
+async test "ReviewPanel runs truly concurrently under max_concurrency semaphore" {
+  let runner = FakeWorkerRunner::new(
+    tokens_per_worker=400,
+    duration_ms=0L,
+    sleep_ms=60,
+  )
   let ext = SwarmExtension::new(
     runner,
     budget=SwarmBudget::default(max_workers=8, max_concurrency=2),
   )
-  let shards : Array[SwarmShardSpec] = [
-    { shard_key: "sec", label: "security", prompt: "audit sec", model_hint: None, dimension: Some("security") },
-    { shard_key: "perf", label: "performance", prompt: "audit perf", model_hint: None, dimension: Some("performance") },
-    { shard_key: "arch", label: "architecture", prompt: "audit arch", model_hint: None, dimension: Some("architecture") },
+  let shards = [
+    shard("sec", "security"),
+    shard("perf", "performance"),
+    shard("arch", "architecture"),
+    shard("test", "tests"),
   ]
   match ext.start_run("Audit PR #235", SwarmStrategy::ReviewPanel, shards) {
     Err(err) => fail("unexpected error: " + err)
     Ok(snap) => {
       assert_eq(snap.status, SwarmRunStatus::Completed)
       assert_eq(snap.isolation, SwarmIsolationMode::SharedReadOnly)
-      assert_eq(snap.total_tokens, 1500)
-      // 3 workers with max_concurrency=2 -> 2 waves * 40ms = 80ms critical path
-      assert_eq(snap.critical_path_ms, 80L)
-      assert_true(snap.reduced_summary.contains("3/3 succeeded"))
+      assert_eq(snap.total_tokens, 1600)
+      assert_eq(runner.peak_in_flight, 2)
+      assert_true(snap.reduced_summary.contains("4/4 succeeded"))
+      // 4 workers * 60ms with concurrency 2 should finish near 120ms (< 200ms).
+      assert_true(snap.critical_path_ms < 200L)
+      assert_eq(snap.workers[0].session_id, Some("swarm-child-w1"))
     }
   }
 }
 
 ///|
-async test "MapReduce enforces max_workers and trips token budget circuit breaker" {
+async test "Cancelling a running Swarm stops workers and preserves Cancelled status" {
+  let runner = FakeWorkerRunner::new(
+    tokens_per_worker=100,
+    duration_ms=0L,
+    sleep_ms=80,
+  )
+  let ext = SwarmExtension::new(
+    runner,
+    budget=SwarmBudget::default(max_workers=4, max_concurrency=1),
+  )
+  let shards = [shard("a", "A"), shard("b", "B")]
+  let outcome : Ref[Result[SwarmRunSnapshot, String]?] = Ref(None)
+  @async.with_task_group(async fn(group) {
+    group.spawn_bg(async fn() {
+      outcome.val = Some(
+        ext.start_run("Cancel me", SwarmStrategy::ReviewPanel, shards),
+      )
+    })
+    @async.sleep(20)
+    assert_true(ext.apply_ui_action("swarm.cancel", None) is Ok(_))
+  })
+  match outcome.val {
+    Some(Ok(snap)) => {
+      assert_eq(snap.status, SwarmRunStatus::Cancelled)
+      assert_true(runner.cancelled.contains("w1"))
+      for w in snap.workers {
+        assert_true(w.status != SwarmWorkerStatus::Queued)
+        assert_true(w.status != SwarmWorkerStatus::Running)
+      }
+    }
+    _ => fail("expected Cancelled snapshot")
+  }
+}
+
+///|
+async test "MapReduce enforces max_workers and budget circuit breaker cancels remaining shards" {
   let runner = FakeWorkerRunner::new(tokens_per_worker=1000, duration_ms=10L)
   let ext = SwarmExtension::new(
     runner,
     budget=SwarmBudget::default(
       max_workers=2,
       max_concurrency=1,
-      max_total_tokens=1500,
+      max_total_tokens=900,
     ),
   )
-  let too_many : Array[SwarmShardSpec] = [
-    { shard_key: "a", label: "a", prompt: "a", model_hint: None, dimension: None },
-    { shard_key: "b", label: "b", prompt: "b", model_hint: None, dimension: None },
-    { shard_key: "c", label: "c", prompt: "c", model_hint: None, dimension: None },
-  ]
+  let too_many = [shard("a", "a"), shard("b", "b"), shard("c", "c")]
   assert_true(
     ext.start_run("Too big", SwarmStrategy::MapReduce, too_many) is Err(_),
   )
-
-  let ok_shards : Array[SwarmShardSpec] = [
-    { shard_key: "a", label: "a", prompt: "a", model_hint: None, dimension: None },
-    { shard_key: "b", label: "b", prompt: "b", model_hint: None, dimension: None },
-  ]
+  let ok_shards = [shard("a", "a"), shard("b", "b")]
   match ext.start_run("Token bound", SwarmStrategy::MapReduce, ok_shards) {
     Err(err) => fail("unexpected error: " + err)
     Ok(snap) => {
-      // 2 workers * 1000 tokens = 2000 > 1500 -> budget error recorded
       assert_true(snap.error is Some(_))
+      assert_eq(snap.workers[0].status, SwarmWorkerStatus::Succeeded)
+      assert_eq(snap.workers[1].status, SwarmWorkerStatus::Cancelled)
     }
   }
 }
 
 ///|
-async test "BestOfN enforces UiPort pre-flight and settlement, delivers winner, and releases all leases" {
+async test "MapReduce write_mode delivers all succeeded shards cleanly" {
   let runner = FakeWorkerRunner::new()
   let ws = FakeIsolatedWorkspaceProvider::new()
   let ext = SwarmExtension::new(runner, workspace_provider=ws)
-  let candidates : Array[SwarmShardSpec] = [
-    { shard_key: "c1", label: "Approach A", prompt: "solve A", model_hint: None, dimension: None },
-    { shard_key: "c2", label: "Approach B", prompt: "solve B", model_hint: None, dimension: None },
+  ext.set_confirm_override(Some(fn(_p) noraise { Ok(true) }))
+  let shards = [
+    shard("m1", "mod-a"),
+    shard("m2", "mod-b"),
+    shard("m3", "mod-c"),
   ]
-
-  // 1. Headless without UiPort -> fail closed
-  assert_true(
-    ext.start_run("Fix race", SwarmStrategy::BestOfN, candidates, write_mode=true)
-    is Err(_),
-  )
-
-  // 2. User declines pre-flight -> blocked before acquiring any workspace
-  ext.confirm_override = Some(async fn(_p) { Ok(false) })
-  assert_true(
-    ext.start_run("Fix race", SwarmStrategy::BestOfN, candidates, write_mode=true)
-    is Err(_),
-  )
-  assert_eq(ws.acquired.length(), 0)
-
-  // 3. User approves -> runs both on isolated leases, enters AwaitingSelection
-  ext.confirm_override = Some(async fn(_p) { Ok(true) })
   let snap = match
-    ext.start_run("Fix race", SwarmStrategy::BestOfN, candidates, write_mode=true) {
+    ext.start_run(
+      "Refactor 3 modules",
+      SwarmStrategy::MapReduce,
+      shards,
+      write_mode=true,
+    ) {
     Ok(s) => s
     Err(err) => fail("unexpected error: " + err)
   }
   assert_eq(snap.status, SwarmRunStatus::AwaitingSelection)
-  assert_eq(ws.acquired.length(), 2)
-  assert_eq(ws.released.length(), 0)
+  assert_eq(ws.acquired.length(), 3)
+  let draft = swarm_run_ui_resource_draft(snap, session_id="s-mr")
+  assert_eq(draft.actions[0].label, "Deliver All")
+  assert_true(ext.apply_ui_action("swarm.deliver", None) is Ok(_))
+  assert_eq(ws.delivered.length(), 3)
+  assert_eq(ws.released.length(), 3)
+  match ext.get_run(snap.run_id) {
+    Some(done) => {
+      assert_eq(done.status, SwarmRunStatus::Completed)
+      for w in done.workers {
+        assert_eq(w.status, SwarmWorkerStatus::Selected)
+      }
+    }
+    None => fail("expected completed snapshot")
+  }
+}
 
-  // Verify UiResourceDraft exposes winner selection & delivery actions
-  let draft = swarm_run_ui_resource_draft(snap, session_id="s1")
-  assert_eq(draft.key, SWARM_ACTIVE_KEY)
-  assert_eq(draft.kind.namespace_, EXTENSION_ID)
-  assert_eq(draft.kind.name, "run")
-  assert_eq(draft.actions.length(), 3)
-  assert_eq(draft.actions[1].id, "swarm.deliver")
-
-  // 4. Select w2 and deliver via UiHost bidirectional action
-  assert_true(
-    ext.apply_ui_action(
-      "swarm.winner.select",
-      Some(Json::object(Map::from_array([("worker_id", Json::string("w2"))]))),
-    )
-    is Ok(_),
+///|
+async test "BestOfN enforces UiPort pre-flight and settlement, picks passed_checks winner" {
+  let runner = FakeWorkerRunner::new()
+  let ws = FakeIsolatedWorkspaceProvider::new()
+  let store = MemorySwarmStore::new()
+  let ext = SwarmExtension::new(
+    runner,
+    workspace_provider=ws,
+    store~,
+    session_id="s-bon",
   )
+  let candidates = [shard("c1", "Approach A"), shard("c2", "Approach B")]
+
+  assert_true(
+    ext.start_run(
+      "Fix race",
+      SwarmStrategy::BestOfN,
+      candidates,
+      write_mode=true,
+    )
+    is Err(_),
+  )
+  ext.set_confirm_override(Some(fn(_p) noraise { Ok(false) }))
+  assert_true(
+    ext.start_run(
+      "Fix race",
+      SwarmStrategy::BestOfN,
+      candidates,
+      write_mode=true,
+    )
+    is Err(_),
+  )
+  assert_eq(ws.acquired.length(), 0)
+
+  ext.set_confirm_override(Some(fn(_p) noraise { Ok(true) }))
+  let snap = match
+    ext.start_run(
+      "Fix race",
+      SwarmStrategy::BestOfN,
+      candidates,
+      write_mode=true,
+    ) {
+    Ok(s) => s
+    Err(err) => fail("unexpected error: " + err)
+  }
+  assert_eq(snap.status, SwarmRunStatus::AwaitingSelection)
+  assert_eq(snap.selected_worker_id, Some("w2"))
   assert_true(ext.apply_ui_action("swarm.deliver", None) is Ok(_))
   assert_eq(ws.delivered, [snap.run_id + ":w2"])
   assert_eq(ws.released.length(), 2)
 
-  match ext.get_run(snap.run_id) {
-    Some(done) => {
-      assert_eq(done.status, SwarmRunStatus::Completed)
-      assert_eq(done.workers[0].status, SwarmWorkerStatus::Discarded)
-      assert_eq(done.workers[1].status, SwarmWorkerStatus::Selected)
+  // Verify persistence round-trip via SwarmStore.
+  let restored_ext = SwarmExtension::new(runner, store~, session_id="s-bon")
+  match restored_ext.load_persisted("s-bon") {
+    Some(r) => {
+      assert_eq(r.run_id, snap.run_id)
+      assert_eq(r.status, SwarmRunStatus::Completed)
+      assert_eq(r.workers[0].status, SwarmWorkerStatus::Discarded)
+      assert_eq(r.workers[1].status, SwarmWorkerStatus::Selected)
     }
-    None => fail("expected completed run snapshot")
+    None => fail("expected persisted snapshot")
   }
 }
 
@@ -243,27 +348,19 @@ async test "BestOfN enforces UiPort pre-flight and settlement, delivers winner, 
 async test "CommandPort /swarm runs review and reports status" {
   let runner = FakeWorkerRunner::new()
   let ext = SwarmExtension::new(runner)
-  match
-    ext.invoke(
-      "swarm",
-      Json::object(
-        Map::from_array([
-          ("action", Json::string("review")),
-          ("target", Json::string("posoco-ext-swarm")),
-        ]),
-      ),
-    ) {
+  match ext.invoke("swarm", Json::string("review posoco-ext-swarm")) {
     @posoco.CommandOutcome::Success(feedback~, ..) =>
       assert_true(feedback.contains("4/4 succeeded"))
     other => fail("expected Success, got \{repr(other)}")
   }
-  match
-    ext.invoke(
-      "swarm",
-      Json::object(Map::from_array([("action", Json::string("status"))])),
-    ) {
+  match ext.invoke("swarm", Json::string("status")) {
     @posoco.CommandOutcome::Success(feedback~, ..) =>
       assert_true(feedback.contains("review_panel"))
     other => fail("expected Success, got \{repr(other)}")
   }
+  assert_true(
+    ext.invoke("swarm", Json::string("clear"))
+    is @posoco.CommandOutcome::Success(..),
+  )
+  assert_true(ext.active_run() is None)
 }

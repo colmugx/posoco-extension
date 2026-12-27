@@ -61,6 +61,7 @@ members = [
   "./posoco-ext-stats",
   "./posoco-ext-statusbar",
   "./posoco-ext-subagent",
+  "./posoco-ext-swarm",
   "./posoco-ext-todo",
   "./posoco-ext-webfetch",
   "./posoco-ext-workspace",
