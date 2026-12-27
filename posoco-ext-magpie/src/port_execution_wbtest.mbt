@@ -970,3 +970,49 @@ async test "chat stream truncated at finish_reason length surfaces clear truncat
     _ => fail("truncated tool call must raise")
   }
 }
+
+///|
+async test "chat completions streaming sends stream_options.include_usage" {
+  let transport = chat_transport(posts=[
+    streaming_post(status=200, lines=chat_text_stream(text="ok")),
+  ])
+  let manager = manager_with(transport~, config=local_config())
+  refresh_ok(manager)
+  let port = select_and_port(manager, "openai/gpt-chat")
+  let _ = port.chat(
+    exec_scope(session="sess-stream-usage"),
+    user_text("hi"),
+    [],
+    chat_options(),
+    Stream(fn(_) { () }),
+  )
+  inspect(transport.post_calls.length(), content="1")
+  inspect(
+    transport.post_calls[0].contains(
+      "\"stream_options\":{\"include_usage\":true}",
+    ),
+    content="true",
+  )
+}
+
+///|
+async test "chat completions non-streaming omits stream_options" {
+  let transport = chat_transport(posts=[
+    buffered_post(status=200, body=chat_nonstream_body(text="ok")),
+  ])
+  let manager = manager_with(transport~, config=local_config())
+  refresh_ok(manager)
+  let port = select_and_port(manager, "openai/gpt-chat")
+  let _ = port.chat(
+    exec_scope(session="sess-nonstream-usage"),
+    user_text("hi"),
+    [],
+    chat_options(),
+    NoStream,
+  )
+  inspect(transport.post_calls.length(), content="1")
+  inspect(
+    transport.post_calls[0].contains("\"stream_options\""),
+    content="false",
+  )
+}
