@@ -861,6 +861,11 @@ async fn execute_chat(
     ),
     "stream": Json::boolean(streaming),
   }
+  if streaming {
+    body_map["stream_options"] = Json::object({
+      "include_usage": Json::boolean(true),
+    })
+  }
   if tools.length() > 0 {
     body_map["tools"] = encode_chat_tools(tools)
   }
