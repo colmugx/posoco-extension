@@ -1748,18 +1748,66 @@ pub impl LayerFsBackend for CliLayerFsBackend with fn commit_workspace(
 }
 
 ///|
-fn count_patch_lines(patch : String) -> (Int32, Int32) {
+/// `commit diff --with patch` answers each file with a flat `hunks` list of
+/// `{op, text}` lines (`op` is `" "`, `"-"` or `"+"`); there is no `patch`
+/// string and no `insertions`/`deletions`/`files_changed` summary in the JSON.
+fn parse_diff_hunks(df : Map[String, Json]) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  match df.get("hunks") {
+    Some(Json::Array(arr)) =>
+      for h in arr {
+        match h {
+          Json::Object(hf) => {
+            let op = json_str(hf, "op", " ")
+            let text = json_str(hf, "text", "")
+            out.push((op, text))
+          }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
+fn count_hunk_lines(hunks : Array[(String, String)]) -> (Int32, Int32) {
   let mut ins = 0
   let mut del = 0
-  for raw_line in patch.split("\n") {
-    let line = raw_line.to_owned()
-    if line.has_prefix("+") && !line.has_prefix("+++") {
-      ins += 1
-    } else if line.has_prefix("-") && !line.has_prefix("---") {
-      del += 1
+  for h in hunks {
+    match h.0 {
+      "+" => ins += 1
+      "-" => del += 1
+      _ => ()
     }
   }
   (ins, del)
+}
+
+///|
+/// Render hunks back into the unified-diff text the workbench viewer colors.
+/// Files the CLI left without hunks carry the reason (`no_text`) or the flag
+/// (`hunks_omitted`) instead of an empty diff.
+fn render_diff_patch(
+  path : String,
+  hunks : Array[(String, String)],
+  no_text : String,
+  hunks_omitted : Bool,
+) -> String {
+  if !hunks.is_empty() {
+    let lines : Array[String] = ["--- a" + path, "+++ b" + path, "@@"]
+    for h in hunks {
+      lines.push(h.0 + h.1)
+    }
+    return lines.join("\n")
+  }
+  if hunks_omitted {
+    return "diff too large to include"
+  }
+  if !no_text.is_empty() {
+    return "no text diff (" + no_text + ")"
+  }
+  ""
 }
 
 ///|
@@ -1863,16 +1911,20 @@ pub impl LayerFsBackend for CliLayerFsBackend with fn detailed_diff(
                 let p = json_str(df, "path", "")
                 let kind = json_str(
                   df,
-                  "kind",
-                  json_str(df, "status", json_str(df, "change", "modified")),
+                  "change",
+                  json_str(df, "kind", json_str(df, "status", "modified")),
                 )
-                let patch = json_str(df, "patch", json_str(df, "diff", ""))
-                let (c_ins, c_del) = count_patch_lines(patch)
-                let ins = json_int(df, "insertions", c_ins)
-                let del = json_int(df, "deletions", c_del)
+                let hunks = parse_diff_hunks(df)
+                let patch = render_diff_patch(
+                  p,
+                  hunks,
+                  json_str(df, "no_text", ""),
+                  json_bool(df, "hunks_omitted", false),
+                )
+                let (ins, del) = count_hunk_lines(hunks)
                 total_ins += ins
                 total_del += del
-                if !patch.trim().is_empty() {
+                if !hunks.is_empty() {
                   patch_parts.push(patch)
                 }
                 if !p.is_empty() {
@@ -1898,30 +1950,13 @@ pub impl LayerFsBackend for CliLayerFsBackend with fn detailed_diff(
           }
         _ => ()
       }
-      let files_changed = if items.is_empty() {
-        json_int(f, "files_changed", 0)
-      } else {
-        items.length()
-      }
-      let unified_patch = if patch_parts.is_empty() {
-        json_str(f, "patch", json_str(f, "summary", ""))
-      } else {
-        patch_parts.join("\n")
-      }
+      let unified_patch = patch_parts.join("\n")
       Ok({
         ref_name: target_ref,
         from_ref,
-        files_changed,
-        insertions: if total_ins > 0 {
-          total_ins
-        } else {
-          json_int(f, "insertions", 0)
-        },
-        deletions: if total_del > 0 {
-          total_del
-        } else {
-          json_int(f, "deletions", 0)
-        },
+        files_changed: items.length(),
+        insertions: total_ins,
+        deletions: total_del,
         items,
         unified_patch,
       })

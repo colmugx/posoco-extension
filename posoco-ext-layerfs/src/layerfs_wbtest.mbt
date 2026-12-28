@@ -969,14 +969,49 @@ test "check_store_sandbox_compatibility flags non-host store with empty sandbox"
 }
 
 ///|
-test "count_patch_lines ignores diff file headers and counts +/- lines" {
-  let patch =
-    #|--- a/src/foo.mbt
-    #|+++ b/src/foo.mbt
-    #|@@ -1,3 +1,4 @@
-    #| let x = 1
-    #|-let y = 2
-    #|+let y = 3
-    #|+let z = 4
-  assert_eq(count_patch_lines(patch), (2, 1))
+test "parse_diff_hunks reads CLI hunks into patch text and line counts" {
+  let df : Map[String, Json] = Map::from_array([
+    ("path", Json::string("/src/foo.mbt")),
+    ("change", Json::string("modified")),
+    (
+      "hunks",
+      Json::array([
+        Json::object({
+          "op": Json::string(" "),
+          "text": Json::string("let x = 1"),
+        }),
+        Json::object({
+          "op": Json::string("-"),
+          "text": Json::string("let y = 2"),
+        }),
+        Json::object({
+          "op": Json::string("+"),
+          "text": Json::string("let y = 3"),
+        }),
+        Json::object({
+          "op": Json::string("+"),
+          "text": Json::string("let z = 4"),
+        }),
+      ]),
+    ),
+  ])
+  let hunks = parse_diff_hunks(df)
+  assert_eq(count_hunk_lines(hunks), (2, 1))
+  assert_eq(
+    render_diff_patch("/src/foo.mbt", hunks, "", false),
+    "--- a/src/foo.mbt\n+++ b/src/foo.mbt\n@@\n let x = 1\n-let y = 2\n+let y = 3\n+let z = 4",
+  )
+}
+
+///|
+test "render_diff_patch names the reason when a file has no hunks" {
+  assert_eq(
+    render_diff_patch("/a.bin", [], "binary", false),
+    "no text diff (binary)",
+  )
+  assert_eq(
+    render_diff_patch("/big.txt", [], "", true),
+    "diff too large to include",
+  )
+  assert_eq(render_diff_patch("/same.txt", [], "", false), "")
 }
