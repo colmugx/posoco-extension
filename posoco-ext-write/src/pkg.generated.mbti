@@ -2,6 +2,7 @@
 package "colmugx/posoco-ext-write"
 
 import {
+  "colmugx/posoco-ext-workspace",
   "colmugx/posoco/error",
   "colmugx/posoco/kernel",
   "colmugx/posoco/port",
@@ -17,8 +18,9 @@ pub fn write_extension() -> WriteTools
 pub(all) struct WriteTools {
   freshness : @devkit.FreshnessGuard?
   anchor : @devkit.WorkspaceAnchor?
+  fs : &@posoco-ext-workspace.WorkspaceFs?
 }
-pub fn WriteTools::WriteTools(freshness? : @devkit.FreshnessGuard, anchor? : @devkit.WorkspaceAnchor?) -> Self
+pub fn WriteTools::WriteTools(freshness? : @devkit.FreshnessGuard, anchor? : @devkit.WorkspaceAnchor?, fs? : &@posoco-ext-workspace.WorkspaceFs?) -> Self
 pub async fn WriteTools::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn WriteTools::extension_id(Self) -> String
 pub fn WriteTools::list_tools(Self) -> Array[@kernel.ToolDef]

@@ -15,6 +15,9 @@ pub(all) struct GlobTools {
   // Directory/file names pruned during traversal; defaults to
   // @devkit.default_ignore_patterns(). Hidden entries are always skipped.
   ignores : Array[String]
+  // Optional delegated filesystem port (e.g. LayerFS / virtual workspace);
+  // None uses target-local direct IO.
+  fs : &@workspace.WorkspaceFs?
 }
 
 ///|
@@ -22,8 +25,9 @@ pub(all) struct GlobTools {
 pub fn GlobTools::GlobTools(
   anchor~ : @devkit.WorkspaceAnchor? = None,
   ignores~ : Array[String] = @devkit.default_ignore_patterns(),
+  fs~ : &@workspace.WorkspaceFs? = None,
 ) -> GlobTools {
-  GlobTools::{ anchor, ignores, }
+  GlobTools::{ anchor, ignores, fs, }
 }
 
 ///|
@@ -45,6 +49,57 @@ priv trait GlobScanner {
   /// Scan `base` for file paths matching `pattern`, newest first. Raise on
   /// IO failure of the base itself; per-entry failures are skipped.
   async fn scan(self : Self, pattern : String, base : String) -> Array[String] raise @posoco.RuntimeError
+}
+
+///|
+priv struct DelegatedGlobScanner {
+  fs : &@workspace.WorkspaceFs
+  ignores : Array[String]
+}
+
+///|
+impl GlobScanner for DelegatedGlobScanner with fn scan(
+  self : DelegatedGlobScanner,
+  pattern : String,
+  base : String,
+) -> Array[String] {
+  let matches : Array[String] = []
+  self.fs.walk(base, async fn(dir : String, entries : Array[String]) {
+    for entry in entries {
+      if entry.has_prefix(".") {
+        continue
+      }
+      let full = if dir == "." {
+        entry
+      } else if dir == "/" {
+        "/\{entry}"
+      } else {
+        "\{dir}/\{entry}"
+      }
+      let rel = @devkit.relative_to_base(base, full)
+      if @devkit.matches_ignore(rel, self.ignores) ||
+        @devkit.has_hidden_segment(rel) {
+        continue
+      }
+      let kind = self.fs.kind(full, follow_symlink=false) catch {
+        _ => continue
+      }
+      match kind {
+        @workspace.WorkspaceFileKind::Dir => continue
+        _ => ()
+      }
+      if @devkit.glob_match(pattern, rel) {
+        matches.push(full)
+      }
+    }
+  }) catch {
+    _ =>
+      raise @posoco.RuntimeError::InvocationFailed(
+        "glob: walk failed for '\{@devkit.sanitize_path(base)}'",
+      )
+  }
+  matches.sort_by(fn(a, b) { a.compare(b) })
+  matches
 }
 
 ///|

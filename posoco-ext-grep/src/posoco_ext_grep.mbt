@@ -20,6 +20,9 @@ pub(all) struct GrepTools {
   // Directory/file names pruned during traversal; defaults to
   // @devkit.default_ignore_patterns(). Hidden entries are always skipped.
   ignores : Array[String]
+  // Optional delegated filesystem port (e.g. LayerFS / virtual workspace);
+  // None uses target-local direct IO.
+  fs : &@workspace.WorkspaceFs?
 }
 
 ///|
@@ -27,8 +30,9 @@ pub(all) struct GrepTools {
 pub fn GrepTools::GrepTools(
   anchor~ : @devkit.WorkspaceAnchor? = None,
   ignores~ : Array[String] = @devkit.default_ignore_patterns(),
+  fs~ : &@workspace.WorkspaceFs? = None,
 ) -> GrepTools {
-  GrepTools::{ anchor, ignores, }
+  GrepTools::{ anchor, ignores, fs, }
 }
 
 ///|
@@ -94,6 +98,90 @@ priv trait GrepSearcher {
     max_matches : Int32,
     path_mapper : GrepPathMapper,
   ) -> GrepSearchResult raise @posoco.RuntimeError
+}
+
+///|
+fn delegated_file_glob_matches(file_glob : String, rel : String) -> Bool {
+  if file_glob.contains("/") {
+    return @devkit.glob_match(file_glob, rel)
+  }
+  let mut last = rel
+  match rel.rev_find("/") {
+    Some(idx) => last = rel[idx + 1:].to_owned()
+    None => ()
+  }
+  @devkit.glob_match(file_glob, last)
+}
+
+///|
+priv struct DelegatedGrepSearcher {
+  fs : &@workspace.WorkspaceFs
+  ignores : Array[String]
+}
+
+///|
+impl GrepSearcher for DelegatedGrepSearcher with fn search(
+  self : DelegatedGrepSearcher,
+  pattern : String,
+  base : String,
+  file_glob : String,
+  case_insensitive : Bool,
+  use_regex : Bool,
+  mode : GrepOutputMode,
+  max_matches : Int32,
+  path_mapper : GrepPathMapper,
+) -> GrepSearchResult {
+  let state = new_grep_search_state(mode, max_matches, path_mapper)
+  let match_line = grep_line_matcher(pattern, case_insensitive, use_regex)
+  self.fs.walk(base, async fn(dir : String, entries : Array[String]) {
+    for entry in entries {
+      if entry.has_prefix(".") {
+        continue
+      }
+      let full = if dir == "." {
+        entry
+      } else if dir == "/" {
+        "/\{entry}"
+      } else {
+        "\{dir}/\{entry}"
+      }
+      let rel = @devkit.relative_to_base(base, full)
+      if @devkit.matches_ignore(rel, self.ignores) ||
+        @devkit.has_hidden_segment(rel) {
+        continue
+      }
+      let kind = self.fs.kind(full, follow_symlink=false) catch {
+        _ => continue
+      }
+      match kind {
+        @workspace.WorkspaceFileKind::Dir => continue
+        _ => ()
+      }
+      if file_glob != "" && !delegated_file_glob_matches(file_glob, rel) {
+        continue
+      }
+      if is_binary_extension(full) {
+        continue
+      }
+      let text = self.fs.read_file(full) catch { _ => continue }
+      if looks_binary(text) {
+        continue
+      }
+      let mut line_num = 0
+      for line in text.split("\n") {
+        line_num += 1
+        if match_line(line) {
+          grep_record_match(state, full, line_num, line.to_owned())
+        }
+      }
+    }
+  }) catch {
+    _ =>
+      raise @posoco.RuntimeError::InvocationFailed(
+        "grep: walk failed for '\{@devkit.sanitize_path(base)}'",
+      )
+  }
+  finish_grep_search(state)
 }
 
 ///|

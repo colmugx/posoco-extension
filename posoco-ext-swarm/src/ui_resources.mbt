@@ -47,6 +47,7 @@ fn worker_record_to_json(w : SwarmWorkerRecord) -> Json {
         "insertions": Json::number(d.insertions.to_double()),
         "deletions": Json::number(d.deletions.to_double()),
         "summary": Json::string(d.summary),
+        "changed_files": Json::array(d.changed_files.map(Json::string)),
       })
     None => Json::null()
   }
@@ -85,10 +86,15 @@ pub fn swarm_run_ui_resource_draft(
   let mut succeeded = 0
   let mut failed = 0
   let mut running = 0
+  let mut has_retryable = false
   for w in snap.workers {
     match w.status {
       Succeeded | Selected => succeeded += 1
-      Failed => failed += 1
+      Failed => {
+        failed += 1
+        has_retryable = true
+      }
+      Cancelled => has_retryable = true
       Running => running += 1
       _ => ()
     }
@@ -116,6 +122,10 @@ pub fn swarm_run_ui_resource_draft(
     Completed | Cancelled | Failed => [action_spec("swarm.clear", "Dismiss")]
     Planned => [action_spec("swarm.cancel", "Cancel Swarm")]
   }
+  if has_retryable && snap.status != SwarmRunStatus::Running {
+    actions.push(action_spec("swarm.worker.retry", "Retry Worker"))
+  }
+  let overlapping_files = compute_overlapping_files(snap.workers)
   let progress_json = Json::object({
     "total": Json::number(snap.workers.length().to_double()),
     "succeeded": Json::number(succeeded.to_double()),
@@ -148,6 +158,7 @@ pub fn swarm_run_ui_resource_draft(
         "selected_worker_id": opt_str_json(snap.selected_worker_id),
         "reduced_summary": Json::string(snap.reduced_summary),
         "error": opt_str_json(snap.error),
+        "overlapping_files": Json::array(overlapping_files.map(Json::string)),
         "workers": Json::array(snap.workers.map(worker_record_to_json)),
       }),
     ),

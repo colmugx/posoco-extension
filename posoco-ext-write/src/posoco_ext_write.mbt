@@ -18,6 +18,9 @@ pub(all) struct WriteTools {
   // Resolves relative paths against the workspace root; None keeps legacy
   // behavior (relative paths land on the process working directory).
   anchor : @devkit.WorkspaceAnchor?
+  // Optional delegated filesystem port (e.g. LayerFS / virtual workspace);
+  // None uses target-local direct IO.
+  fs : &@workspace.WorkspaceFs?
 }
 
 ///|
@@ -25,8 +28,9 @@ pub(all) struct WriteTools {
 pub fn WriteTools::WriteTools(
   freshness? : @devkit.FreshnessGuard,
   anchor~ : @devkit.WorkspaceAnchor? = None,
+  fs~ : &@workspace.WorkspaceFs? = None,
 ) -> WriteTools {
-  WriteTools::{ freshness, anchor, }
+  WriteTools::{ freshness, anchor, fs, }
 }
 
 ///|
@@ -49,6 +53,51 @@ priv trait FsIo {
   /// Atomically write `content` (temp file + rename), creating parent
   /// directories as needed. Raise = IO error.
   async fn write_atomic(self : Self, path : String, content : String) -> Unit raise @posoco.RuntimeError
+}
+
+///|
+fn delegated_file_stamp(text : String) -> @devkit.FileStamp {
+  let bytes = @utf8.encode(text)
+  let mut hash : UInt64 = 14695981039346656037UL
+  for b in bytes {
+    hash = (hash ^ b.to_uint64()) * 1099511628211UL
+  }
+  {
+    mtime_s: hash.reinterpret_as_int64(),
+    mtime_ns: 0,
+    size: bytes.length().to_int64(),
+  }
+}
+
+///|
+priv struct DelegatedFsIo {
+  fs : &@workspace.WorkspaceFs
+}
+
+///|
+impl FsIo for DelegatedFsIo with fn exists(self, path : String) -> Bool {
+  self.fs.exists(path) catch {
+    WorkspaceFsError(reason) => raise write_failure("stat", path, reason)
+  }
+}
+
+///|
+impl FsIo for DelegatedFsIo with fn stat(self, path : String) -> @devkit.FileStamp {
+  let text = self.fs.read_file(path) catch {
+    WorkspaceFsError(reason) => raise write_failure("stat", path, reason)
+  }
+  delegated_file_stamp(text)
+}
+
+///|
+impl FsIo for DelegatedFsIo with fn write_atomic(
+  self,
+  path : String,
+  content : String,
+) -> Unit {
+  self.fs.write_file_atomic(path, content) catch {
+    WorkspaceFsError(reason) => raise write_failure("write", path, reason)
+  }
 }
 
 ///|

@@ -15,6 +15,9 @@ pub const LAYERFS_GRAPH_KEY : String = "layerfs_graph"
 pub const LAYERFS_CALL_LOG_KEY : String = "layerfs_call_log"
 
 ///|
+pub const LAYERFS_RAIL_KEY : String = "layerfs"
+
+///|
 /// LayerFS v2 CLI exit code indicating the mutation outcome is unknown and
 /// state must be re-read (`branch get` / `workspace status`) before retrying.
 pub const EXIT_CODE_OUTCOME_UNKNOWN : Int32 = 3
@@ -27,6 +30,7 @@ pub(all) struct LayerFsConfig {
   project : String
   machine : String
   store : String
+  sandbox : String
   base_branch : String
   auto_checkpoint : Bool
   require_ui_confirmation : Bool
@@ -37,21 +41,116 @@ pub(all) struct LayerFsConfig {
 pub fn LayerFsConfig::default(
   caller~ : String = "scena:default",
   project~ : String = "",
-  machine~ : String = "macos-host",
-  store~ : String = "default",
+  machine~ : String = "",
+  store~ : String = "",
+  sandbox~ : String = "",
   base_branch~ : String = "main",
 ) -> LayerFsConfig {
   {
-    binary: "layerfs",
+    binary: "",
     caller,
     project,
     machine,
     store,
+    sandbox,
     base_branch,
     auto_checkpoint: true,
     require_ui_confirmation: true,
     max_call_log: 50,
   }
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsMachineInfo {
+  name : String
+  platform : String
+  state : String
+  status : String
+  message : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsStoreInfo {
+  name : String
+  engine : String
+  machine : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsSandboxInfo {
+  name : String
+  machine : String
+  state : String
+  platform : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsProjectInfo {
+  name : String
+  store : String
+  head_commit : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsDiscoveryReport {
+  installed : Bool
+  resolved_binary : String
+  version : String
+  home_initialized : Bool
+  machines : Array[LayerFsMachineInfo]
+  stores : Array[LayerFsStoreInfo]
+  sandboxes : Array[LayerFsSandboxInfo]
+  projects : Array[LayerFsProjectInfo]
+  warnings : Array[String]
+}
+
+///|
+pub fn LayerFsDiscoveryReport::empty() -> LayerFsDiscoveryReport {
+  {
+    installed: false,
+    resolved_binary: "",
+    version: "",
+    home_initialized: false,
+    machines: [],
+    stores: [],
+    sandboxes: [],
+    projects: [],
+    warnings: [],
+  }
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsRailSnapshot {
+  enabled : Bool
+  installed : Bool
+  version : String
+  resolved_binary : String
+  home_initialized : Bool
+  machine : String
+  store : String
+  sandbox : String
+  base_branch : String
+  active_project : String
+  active_branch : String
+  machine_ready : Bool
+  store_ready : Bool
+  status_code : String
+  status_detail : String
+  machines : Array[LayerFsMachineInfo]
+  stores : Array[LayerFsStoreInfo]
+  sandboxes : Array[LayerFsSandboxInfo]
+  projects : Array[LayerFsProjectInfo]
+  workspaces : Array[LayerFsWorkspaceEntry]
+  branches : Array[SwarmBranchRecord]
+  checkpoints : Array[TurnCheckpoint]
+  call_log : Array[LayerFsCallLogEntry]
+  orphan_count : Int32
 }
 
 ///|
@@ -192,10 +291,108 @@ pub(all) struct LayerFsBranchDiff {
 
 ///|
 #derive(Debug, Eq)
+pub(all) struct LayerFsCommitEntry {
+  commit_id : String
+  message : String
+  caller : String
+  created_at : String
+  parent : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsWorkspaceChange {
+  path : String
+  kind : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsDiffItem {
+  path : String
+  kind : String
+  insertions : Int32
+  deletions : Int32
+  patch : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsDetailedDiff {
+  ref_name : String
+  from_ref : String
+  files_changed : Int32
+  insertions : Int32
+  deletions : Int32
+  items : Array[LayerFsDiffItem]
+  unified_patch : String
+}
+
+///|
+#derive(Debug, Eq)
 pub(all) struct LayerFsLease {
   branch : String
   workspace_path : String
   caller : String
+}
+
+///|
+/// Format the LayerFS 2.0.1 project reference `<store>/<project>` when `store`
+/// is configured and `project` does not already contain `/`.
+pub fn layerfs_project_ref(config : LayerFsConfig) -> String {
+  let proj = config.project.trim().to_owned()
+  let store = config.store.trim().to_owned()
+  if proj.is_empty() {
+    ""
+  } else if proj.contains("/") || store.is_empty() {
+    proj
+  } else {
+    store + "/" + proj
+  }
+}
+
+///|
+/// Format the LayerFS 2.0.1 workspace handle `<sandbox>:<branch>` when a
+/// sandbox is selected, or `host:<branch>` when running in Host (`--host`) mode.
+pub fn layerfs_workspace_ref(config : LayerFsConfig, branch : String) -> String {
+  let clean_branch = branch.trim().to_owned()
+  let clean_sandbox = config.sandbox.trim().to_owned()
+  if clean_sandbox.is_empty() {
+    "host:" + clean_branch
+  } else {
+    clean_sandbox + ":" + clean_branch
+  }
+}
+
+///|
+/// Validate a LayerFS identifier (machine, store, or sandbox name).
+/// Rejects empty strings, leading `-` or `.`, whitespace, `/`, `:`, quotes,
+/// and shell metacharacters.
+pub fn validate_layerfs_identifier(name : String) -> Result[String, String] {
+  let clean = name.trim().to_owned()
+  if clean.is_empty() {
+    return Err("LayerFS name cannot be empty")
+  }
+  if clean.has_prefix("-") || clean.has_prefix(".") {
+    return Err("LayerFS name '\{clean}' cannot start with '-' or '.'")
+  }
+  if clean.length() > 64 {
+    return Err("LayerFS name '\{clean}' is too long (max 64 characters)")
+  }
+  for ch in clean {
+    let ok = (ch >= 'a' && ch <= 'z') ||
+      (ch >= 'A' && ch <= 'Z') ||
+      (ch >= '0' && ch <= '9') ||
+      ch == '-' ||
+      ch == '_' ||
+      ch == '.'
+    if !ok {
+      return Err(
+        "LayerFS name '\{clean}' contains invalid character '\{ch}'; use letters, digits, '-', '_', or '.'",
+      )
+    }
+  }
+  Ok(clean)
 }
 
 ///|
@@ -268,9 +465,239 @@ pub fn build_layerfs_argv(
 }
 
 ///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsFileStat {
+  kind : String
+  size : Int64
+  mode : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsDirEntry {
+  name : String
+  kind : String
+}
+
+///|
+/// Host-supplied persistence port for LayerFS session-to-branch bindings and
+/// per-turn commit checkpoints (mirrors `BoardStore` / `SwarmStore`).
+pub(open) trait LayerFsCheckpointStore {
+  fn save_session_branch(
+    Self,
+    session_id : String,
+    project : String,
+    branch : String,
+  ) -> Unit
+  fn load_session_branch(Self, session_id : String) -> (String, String)?
+  fn save_turn_commit(
+    Self,
+    session_id : String,
+    turn_index : Int32,
+    branch : String,
+    commit_id : String,
+    label : String,
+  ) -> Unit
+  fn load_turn_commits(Self, session_id : String) -> Array[TurnCheckpoint]
+  fn delete_turn_commits_after(
+    Self,
+    session_id : String,
+    max_turn_index : Int32,
+  ) -> Unit
+  fn copy_turn_commits_for_fork(
+    Self,
+    parent_session_id : String,
+    new_session_id : String,
+    up_to_turn_index : Int32,
+  ) -> Unit
+}
+
+///|
+/// In-memory `LayerFsCheckpointStore` for tests and standalone hosts.
+pub struct MemoryLayerFsCheckpointStore {
+  branches : Map[String, (String, String)]
+  commits : Map[String, Array[TurnCheckpoint]]
+}
+
+///|
+pub fn MemoryLayerFsCheckpointStore::new() -> MemoryLayerFsCheckpointStore {
+  { branches: Map::from_array([]), commits: Map::from_array([]), }
+}
+
+///|
+pub impl LayerFsCheckpointStore for MemoryLayerFsCheckpointStore with fn save_session_branch(
+  self : MemoryLayerFsCheckpointStore,
+  session_id : String,
+  project : String,
+  branch : String,
+) -> Unit {
+  self.branches[session_id] = (project, branch)
+}
+
+///|
+pub impl LayerFsCheckpointStore for MemoryLayerFsCheckpointStore with fn load_session_branch(
+  self : MemoryLayerFsCheckpointStore,
+  session_id : String,
+) -> (String, String)? {
+  self.branches.get(session_id)
+}
+
+///|
+pub impl LayerFsCheckpointStore for MemoryLayerFsCheckpointStore with fn save_turn_commit(
+  self : MemoryLayerFsCheckpointStore,
+  session_id : String,
+  turn_index : Int32,
+  branch : String,
+  commit_id : String,
+  label : String,
+) -> Unit {
+  let list = self.commits.get(session_id).unwrap_or([])
+  let next : Array[TurnCheckpoint] = []
+  for cp in list {
+    if cp.turn_index != turn_index {
+      next.push(cp)
+    }
+  }
+  next.push({ turn_index, branch, commit_id, label, created_at_ms: 0L, })
+  next.sort_by(fn(a, b) { a.turn_index - b.turn_index })
+  self.commits[session_id] = next
+}
+
+///|
+pub impl LayerFsCheckpointStore for MemoryLayerFsCheckpointStore with fn load_turn_commits(
+  self : MemoryLayerFsCheckpointStore,
+  session_id : String,
+) -> Array[TurnCheckpoint] {
+  self.commits.get(session_id).unwrap_or([]).copy()
+}
+
+///|
+pub impl LayerFsCheckpointStore for MemoryLayerFsCheckpointStore with fn delete_turn_commits_after(
+  self : MemoryLayerFsCheckpointStore,
+  session_id : String,
+  max_turn_index : Int32,
+) -> Unit {
+  let list = self.commits.get(session_id).unwrap_or([])
+  let kept : Array[TurnCheckpoint] = []
+  for cp in list {
+    if cp.turn_index < max_turn_index {
+      kept.push(cp)
+    }
+  }
+  self.commits[session_id] = kept
+}
+
+///|
+pub impl LayerFsCheckpointStore for MemoryLayerFsCheckpointStore with fn copy_turn_commits_for_fork(
+  self : MemoryLayerFsCheckpointStore,
+  parent_session_id : String,
+  new_session_id : String,
+  up_to_turn_index : Int32,
+) -> Unit {
+  let list = self.commits.get(parent_session_id).unwrap_or([])
+  let copied : Array[TurnCheckpoint] = []
+  for cp in list {
+    if up_to_turn_index <= 0 || cp.turn_index <= up_to_turn_index {
+      copied.push(cp)
+    }
+  }
+  self.commits[new_session_id] = copied
+}
+
+///|
 /// Host-supplied backend contract implemented on top of the `layerfs` v2 CLI
 /// (`layerfs <family> <call> ... --caller <name> --json`).
 pub(open) trait LayerFsBackend {
+  async fn branch_head(Self, config : LayerFsConfig, branch : String) -> Result[
+    String,
+    String,
+  ] noraise
+  async fn fork_branch_at(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    commit_id : String,
+    caller : String,
+  ) -> Result[String, String] noraise
+  async fn init_project(
+    Self,
+    config : LayerFsConfig,
+    project_ref : String,
+    folder : String,
+  ) -> Result[String, String] noraise
+  async fn export_project(
+    Self,
+    config : LayerFsConfig,
+    project_ref : String,
+    branch : String,
+    destination : String,
+  ) -> Result[String, String] noraise
+  async fn file_stat(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    vpath : String,
+  ) -> Result[LayerFsFileStat?, String] noraise
+  async fn file_read(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    vpath : String,
+  ) -> Result[String, String] noraise
+  async fn file_write(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    vpath : String,
+    content : String,
+    message : String,
+  ) -> Result[String, String] noraise
+  async fn file_list(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    vpath : String,
+  ) -> Result[Array[LayerFsDirEntry], String] noraise
+  async fn file_rm(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    vpath : String,
+  ) -> Result[Unit, String] noraise
+  async fn file_mv(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    from_vpath : String,
+    to_vpath : String,
+  ) -> Result[Unit, String] noraise
+  async fn file_mkdir(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    vpath : String,
+  ) -> Result[Unit, String] noraise
+  async fn discover(Self, config : LayerFsConfig) -> Result[
+    LayerFsDiscoveryReport,
+    String,
+  ] noraise
+  async fn create_store(
+    Self,
+    config : LayerFsConfig,
+    name : String,
+    machine : String,
+  ) -> Result[String, String] noraise
+  async fn create_sandbox(
+    Self,
+    config : LayerFsConfig,
+    name : String,
+    machine : String,
+  ) -> Result[String, String] noraise
+  async fn start_machine(Self, config : LayerFsConfig, machine : String) -> Result[
+    String,
+    String,
+  ] noraise
+  async fn init_home(Self, config : LayerFsConfig) -> Result[String, String] noraise
   async fn doctor(Self, config : LayerFsConfig) -> Result[
     LayerFsDoctorReport,
     String,
@@ -341,6 +768,23 @@ pub(open) trait LayerFsBackend {
   ) -> Result[Unit, String] noraise
   async fn cleanup_orphans(Self, config : LayerFsConfig, caller_prefix : String) -> Result[
     Int32,
+    String,
+  ] noraise
+  async fn list_commits(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    limit : Int32,
+  ) -> Result[(Array[LayerFsCommitEntry], String), String] noraise
+  async fn detailed_diff(
+    Self,
+    config : LayerFsConfig,
+    target_ref : String,
+    from_ref : String,
+    path : String,
+  ) -> Result[LayerFsDetailedDiff, String] noraise
+  async fn workspace_changes(Self, config : LayerFsConfig, branch : String) -> Result[
+    Array[LayerFsWorkspaceChange],
     String,
   ] noraise
 }

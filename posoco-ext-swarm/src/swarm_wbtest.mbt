@@ -6,6 +6,8 @@ priv struct FakeWorkerRunner {
   mut in_flight : Int32
   mut peak_in_flight : Int32
   cancelled : Array[String]
+  fail_once : Map[String, Bool]
+  changed_files_by_worker : Map[String, Array[String]]
 }
 
 ///|
@@ -21,6 +23,8 @@ fn FakeWorkerRunner::new(
     in_flight: 0,
     peak_in_flight: 0,
     cancelled: [],
+    fail_once: Map::from_array([]),
+    changed_files_by_worker: Map::from_array([]),
   }
 }
 
@@ -37,6 +41,10 @@ impl SwarmWorkerRunner for FakeWorkerRunner with fn run_worker(
     @async.sleep(self.sleep_ms)
   }
   self.in_flight -= 1
+  if self.fail_once.get(req.worker_id).unwrap_or(false) {
+    self.fail_once[req.worker_id] = false
+    return Err("transient failure for " + req.worker_id)
+  }
   let diff : SwarmWorkerDiff? = if req.read_only {
     None
   } else {
@@ -45,6 +53,9 @@ impl SwarmWorkerRunner for FakeWorkerRunner with fn run_worker(
       insertions: 30,
       deletions: 5,
       summary: "Candidate patch for " + req.label,
+      changed_files: self.changed_files_by_worker
+      .get(req.worker_id)
+      .unwrap_or([]),
     })
   }
   Ok({
@@ -142,7 +153,10 @@ test "SwarmExtension advertises single aggregated swarm tool and /swarm command"
   assert_eq(tools.length(), 1)
   assert_eq(tools[0].name.to_string(), "swarm")
   assert_true(ext.manifest().prompt_contributors.is_empty())
-  assert_true(ext.manifest().requires.is_empty())
+  assert_eq(ext.manifest().requires, [
+    @posoco.Capability::Ui,
+    @posoco.Capability::Wakeup,
+  ])
   let cmds = ext.commands()
   assert_eq(cmds.length(), 1)
   assert_eq(cmds[0].id, "swarm")
@@ -363,4 +377,91 @@ async test "CommandPort /swarm runs review and reports status" {
     is @posoco.CommandOutcome::Success(..),
   )
   assert_true(ext.active_run() is None)
+}
+
+///|
+async test "background=true returns Running immediately and wakes coordinator on settlement" {
+  let runner = FakeWorkerRunner::new(
+    tokens_per_worker=100,
+    duration_ms=0L,
+    sleep_ms=40,
+  )
+  let wakeups : Array[(String, String, String)] = []
+  let wp = @posoco.WakeupPort::from_request(request=fn(session, tag, note) {
+    wakeups.push((session, tag, note))
+    Ok({ id: "t-1", session, tag, enqueued_at: 0L, })
+  })
+  @async.with_task_group(async fn(group) {
+    let ext = SwarmExtension::new(runner, session_id="s-bg", bg_group=group)
+    ext.set_wakeup_override(Some(wp))
+    let shards = [shard("a", "alpha"), shard("b", "beta")]
+    match
+      ext.start_run(
+        "Async review",
+        SwarmStrategy::ReviewPanel,
+        shards,
+        background=true,
+      ) {
+      Ok(initial) => {
+        assert_eq(initial.status, SwarmRunStatus::Running)
+        assert_eq(initial.workers.length(), 2)
+      }
+      Err(err) => fail("unexpected error: " + err)
+    }
+    @async.sleep(100)
+    match ext.active_run() {
+      Some(done) => assert_eq(done.status, SwarmRunStatus::Completed)
+      None => fail("expected active run")
+    }
+  })
+  assert_eq(wakeups.length(), 1)
+  assert_eq(wakeups[0].0, "s-bg")
+  assert_eq(wakeups[0].1, "swarm:swarm-1")
+  assert_true(wakeups[0].2.contains("2/2 succeeded"))
+}
+
+///|
+async test "compute_overlapping_files flags shared files and swarm.worker.retry recovers failed shard" {
+  let runner = FakeWorkerRunner::new(tokens_per_worker=200, duration_ms=5L)
+  runner.fail_once["w2"] = true
+  runner.changed_files_by_worker["w1"] = ["src/a.mbt", "src/shared.mbt"]
+  runner.changed_files_by_worker["w2"] = ["src/b.mbt", "src/shared.mbt"]
+  let ws = FakeIsolatedWorkspaceProvider::new()
+  let ext = SwarmExtension::new(runner, workspace_provider=ws)
+  ext.set_confirm_override(Some(fn(_p) noraise { Ok(true) }))
+  let snap = match
+    ext.start_run(
+      "Parallel edit",
+      SwarmStrategy::MapReduce,
+      [shard("s1", "one"), shard("s2", "two")],
+      write_mode=true,
+    ) {
+    Ok(s) => s
+    Err(err) => fail("unexpected error: " + err)
+  }
+  assert_eq(snap.workers[0].status, SwarmWorkerStatus::Succeeded)
+  assert_eq(snap.workers[1].status, SwarmWorkerStatus::Failed)
+  let draft_before = swarm_run_ui_resource_draft(snap, session_id="s-retry")
+  assert_true(draft_before.actions.any(fn(a) { a.id == "swarm.worker.retry" }))
+
+  assert_true(
+    ext.apply_ui_action(
+      "swarm.worker.retry",
+      Some(
+        Json::object({
+          "run_id": Json::string(snap.run_id),
+          "worker_id": Json::string("w2"),
+        }),
+      ),
+    )
+    is Ok(_),
+  )
+  match ext.get_run(snap.run_id) {
+    Some(after) => {
+      assert_eq(after.status, SwarmRunStatus::AwaitingSelection)
+      assert_eq(after.workers[1].status, SwarmWorkerStatus::Succeeded)
+      assert_eq(compute_overlapping_files(after.workers), ["src/shared.mbt"])
+    }
+    None => fail("expected run snapshot after retry")
+  }
 }

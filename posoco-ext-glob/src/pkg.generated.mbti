@@ -2,6 +2,7 @@
 package "colmugx/posoco-ext-glob"
 
 import {
+  "colmugx/posoco-ext-workspace",
   "colmugx/posoco/error",
   "colmugx/posoco/kernel",
   "colmugx/posoco/port",
@@ -17,8 +18,9 @@ pub fn glob_extension() -> GlobTools
 pub(all) struct GlobTools {
   anchor : @devkit.WorkspaceAnchor?
   ignores : Array[String]
+  fs : &@posoco-ext-workspace.WorkspaceFs?
 }
-pub fn GlobTools::GlobTools(anchor? : @devkit.WorkspaceAnchor?, ignores? : Array[String]) -> Self
+pub fn GlobTools::GlobTools(anchor? : @devkit.WorkspaceAnchor?, ignores? : Array[String], fs? : &@posoco-ext-workspace.WorkspaceFs?) -> Self
 pub async fn GlobTools::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn GlobTools::extension_id(Self) -> String
 pub fn GlobTools::list_tools(Self) -> Array[@kernel.ToolDef]

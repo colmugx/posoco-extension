@@ -223,5 +223,9 @@ pub impl @posoco.ToolProvider for EditTools with fn execute(
     name: ctx.name,
     arguments: ctx.arguments,
   }
-  execute_edit_impl(JsFsIo::{ }, self.freshness, self.anchor, call)
+  let io : &FsIo = match self.fs {
+    Some(wfs) => DelegatedFsIo::{ fs: wfs, } as &FsIo
+    None => JsFsIo::{ } as &FsIo
+  }
+  execute_edit_impl(io, self.freshness, self.anchor, call)
 }

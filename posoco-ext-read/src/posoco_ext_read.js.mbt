@@ -241,7 +241,13 @@ pub impl @posoco.ToolProvider for ReadTools with fn execute(
     arguments: ctx.arguments,
   }
   let io : &FsIo = match self.fs {
-    Some(fs) => DelegatedFsIo::{ fs, direct: JsFsIo::{ }, } as &FsIo
+    Some(fs) =>
+      DelegatedFsIo::{
+        fs,
+        direct: JsFsIo::{ },
+        delegated_freshness: self.delegated_freshness,
+      }
+      as &FsIo
     None => JsFsIo::{ } as &FsIo
   }
   execute_read_impl(io, self.freshness, self.anchor, call)

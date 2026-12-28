@@ -97,87 +97,39 @@ async fn SwarmExtension::cancel_other_running(
 }
 
 ///|
-/// Execute an ephemeral Swarm run with real bounded concurrency (`Semaphore` +
-/// `TaskGroup`), cooperative cancellation, wall-time/token circuit breaking,
-/// and proper lease cleanup.
-pub async fn SwarmExtension::start_run(
+fn SwarmExtension::request_settlement_wakeup(
   self : SwarmExtension,
-  goal : String,
+  snap : SwarmRunSnapshot,
+) -> Unit {
+  if self.session_id.is_empty() {
+    return
+  }
+  let wp = match self.wakeup {
+    Some(w) => w
+    None => return
+  }
+  let next_hint = if snap.status == SwarmRunStatus::AwaitingSelection {
+    "\n\nSummarize the worker outcomes concisely and guide the user to review and deliver (or select winner / discard) from the Swarm card."
+  } else {
+    "\n\nSynthesize the distilled worker outcomes concisely for the user."
+  }
+  let note = "Swarm run \{snap.run_id} settled with status=\{snap.status.as_word()}.\n\{snap.reduced_summary}\{next_hint}"
+  ignore(wp.request(session=self.session_id, tag="swarm:" + snap.run_id, note~))
+}
+
+///|
+async fn SwarmExtension::execute_run_body(
+  self : SwarmExtension,
+  run_id : String,
+  clean_goal : String,
   strategy : SwarmStrategy,
   shards : Array[SwarmShardSpec],
-  write_mode~ : Bool = false,
-) -> Result[SwarmRunSnapshot, String] noraise {
-  let clean_goal = goal.trim().to_owned()
-  if clean_goal.is_empty() {
-    return Err("Swarm run requires a non-empty goal")
-  }
-  if shards.is_empty() {
-    return Err("Swarm run requires at least one shard/candidate")
-  }
-  if shards.length() > self.budget.max_workers {
-    return Err(
-      "Swarm shard count (\{shards.length()}) exceeds budget.max_workers (\{self.budget.max_workers})",
-    )
-  }
-  let effective_write = match strategy {
-    ReviewPanel => false
-    BestOfN => true
-    MapReduce => write_mode
-  }
-  let isolation = if effective_write {
-    SwarmIsolationMode::IsolatedWorkspace
-  } else {
-    SwarmIsolationMode::SharedReadOnly
-  }
-  if effective_write {
-    let prompt = "Launch \{strategy.as_word()} Swarm with \{shards.length()} isolated worker(s) via '\{self.workspace_provider.provider_name()}' (max_tokens=\{self.budget.max_total_tokens}) for: \{clean_goal}?"
-    match self.confirm_batch(prompt) {
-      Err(err) => return Err(err)
-      Ok(_) => ()
-    }
-  }
-
-  self.next_run_seq += 1
-  let run_id = "swarm-" + self.next_run_seq.to_string()
-  let workers : Array[SwarmWorkerRecord] = []
-  for i in 0..<shards.length() {
-    let s = shards[i]
-    workers.push({
-      worker_id: "w" + (i + 1).to_string(),
-      shard_key: s.shard_key,
-      label: s.label,
-      model_hint: s.model_hint,
-      session_id: None,
-      status: SwarmWorkerStatus::Queued,
-      workspace: None,
-      summary: "",
-      tokens_used: 0,
-      duration_ms: 0L,
-      passed_checks: None,
-      diff: None,
-      error: None,
-    })
-  }
-
-  let ctrl = ActiveRunControl::new()
-  self.active_controls[run_id] = ctrl
-
-  let base_snap : SwarmRunSnapshot = {
-    run_id,
-    goal: clean_goal,
-    strategy,
-    isolation,
-    status: SwarmRunStatus::Running,
-    budget: self.budget,
-    workers,
-    critical_path_ms: 0L,
-    total_tokens: 0,
-    selected_worker_id: None,
-    reduced_summary: "",
-    error: None,
-  }
-  self.publish_run(base_snap)
-
+  effective_write : Bool,
+  base_snap : SwarmRunSnapshot,
+  workers : Array[SwarmWorkerRecord],
+  ctrl : ActiveRunControl,
+  notify_wakeup : Bool,
+) -> SwarmRunSnapshot noraise {
   let max_conc = if self.budget.max_concurrency > 0 {
     self.budget.max_concurrency
   } else {
@@ -408,6 +360,121 @@ pub async fn SwarmExtension::start_run(
   }
   self.publish_run(final_snap)
   self.persist_active()
+  if notify_wakeup {
+    self.request_settlement_wakeup(final_snap)
+  }
+  final_snap
+}
+
+///|
+/// Execute an ephemeral Swarm run with real bounded concurrency (`Semaphore` +
+/// `TaskGroup`), cooperative cancellation, wall-time/token circuit breaking,
+/// and proper lease cleanup. When `background=true` and `bg_group` is supplied,
+/// spawns onto `bg_group`, returns the initial `Running` snapshot immediately,
+/// and triggers `WakeupPort::request` when the run settles.
+pub async fn SwarmExtension::start_run(
+  self : SwarmExtension,
+  goal : String,
+  strategy : SwarmStrategy,
+  shards : Array[SwarmShardSpec],
+  write_mode~ : Bool = false,
+  background~ : Bool = false,
+) -> Result[SwarmRunSnapshot, String] noraise {
+  let clean_goal = goal.trim().to_owned()
+  if clean_goal.is_empty() {
+    return Err("Swarm run requires a non-empty goal")
+  }
+  if shards.is_empty() {
+    return Err("Swarm run requires at least one shard/candidate")
+  }
+  if shards.length() > self.budget.max_workers {
+    return Err(
+      "Swarm shard count (\{shards.length()}) exceeds budget.max_workers (\{self.budget.max_workers})",
+    )
+  }
+  let effective_write = match strategy {
+    ReviewPanel => false
+    BestOfN => true
+    MapReduce => write_mode
+  }
+  let isolation = if effective_write {
+    SwarmIsolationMode::IsolatedWorkspace
+  } else {
+    SwarmIsolationMode::SharedReadOnly
+  }
+  if effective_write {
+    let prompt = "Launch \{strategy.as_word()} Swarm with \{shards.length()} isolated worker(s) via '\{self.workspace_provider.provider_name()}' (max_tokens=\{self.budget.max_total_tokens}) for: \{clean_goal}?"
+    match self.confirm_batch(prompt) {
+      Err(err) => return Err(err)
+      Ok(_) => ()
+    }
+  }
+
+  self.next_run_seq += 1
+  let run_id = "swarm-" + self.next_run_seq.to_string()
+  self.shard_specs[run_id] = shards.copy()
+  let workers : Array[SwarmWorkerRecord] = []
+  for i in 0..<shards.length() {
+    let s = shards[i]
+    workers.push({
+      worker_id: "w" + (i + 1).to_string(),
+      shard_key: s.shard_key,
+      label: s.label,
+      model_hint: s.model_hint,
+      session_id: None,
+      status: SwarmWorkerStatus::Queued,
+      workspace: None,
+      summary: "",
+      tokens_used: 0,
+      duration_ms: 0L,
+      passed_checks: None,
+      diff: None,
+      error: None,
+    })
+  }
+
+  let ctrl = ActiveRunControl::new()
+  self.active_controls[run_id] = ctrl
+
+  let base_snap : SwarmRunSnapshot = {
+    run_id,
+    goal: clean_goal,
+    strategy,
+    isolation,
+    status: SwarmRunStatus::Running,
+    budget: self.budget,
+    workers,
+    critical_path_ms: 0L,
+    total_tokens: 0,
+    selected_worker_id: None,
+    reduced_summary: "",
+    error: None,
+  }
+  self.publish_run(base_snap)
+  self.persist_active()
+
+  if background {
+    match self.bg_group {
+      Some(group) => {
+        let shards_copy = shards.copy()
+        group.spawn_bg(async fn() {
+          ignore(
+            self.execute_run_body(
+              run_id, clean_goal, strategy, shards_copy, effective_write, base_snap,
+              workers, ctrl, true,
+            ),
+          )
+        })
+        return Ok(base_snap)
+      }
+      None => ()
+    }
+  }
+
+  let final_snap = self.execute_run_body(
+    run_id, clean_goal, strategy, shards, effective_write, base_snap, workers, ctrl,
+    false,
+  )
   Ok(final_snap)
 }
 
@@ -621,6 +688,182 @@ pub async fn SwarmExtension::apply_ui_action(
         }
       })
       self.publish_run({ ..snap, workers: updated_workers, })
+      Ok(())
+    }
+    "swarm.worker.retry" => {
+      let worker_id = match opt_str(fields, "worker_id") {
+        Some(w) => w
+        None => return Err("swarm.worker.retry requires 'worker_id'")
+      }
+      let mut target_idx = -1
+      for i in 0..<snap.workers.length() {
+        if snap.workers[i].worker_id == worker_id {
+          target_idx = i
+          break
+        }
+      }
+      if target_idx < 0 {
+        return Err("worker '\{worker_id}' not found in '\{run_id}'")
+      }
+      let prev_worker = snap.workers[target_idx]
+      match prev_worker.status {
+        Failed | Cancelled => ()
+        _ =>
+          return Err(
+            "worker '\{worker_id}' is not retryable (status=\{prev_worker.status.as_word()})",
+          )
+      }
+      let shard_spec : SwarmShardSpec = match self.shard_specs.get(run_id) {
+        Some(specs) if target_idx < specs.length() => specs[target_idx]
+        _ =>
+          {
+            shard_key: prev_worker.shard_key,
+            label: prev_worker.label,
+            prompt: prev_worker.label,
+            model_hint: prev_worker.model_hint,
+            dimension: None,
+          }
+      }
+      match prev_worker.workspace {
+        Some(old_lease) => ignore(self.workspace_provider.release(old_lease))
+        None => ()
+      }
+      let effective_write = snap.isolation ==
+        SwarmIsolationMode::IsolatedWorkspace
+      let retrying_workers = snap.workers.copy()
+      retrying_workers[target_idx] = {
+        ..prev_worker,
+        status: SwarmWorkerStatus::Running,
+        workspace: None,
+        summary: "",
+        tokens_used: 0,
+        duration_ms: 0L,
+        passed_checks: None,
+        diff: None,
+        error: None,
+      }
+      self.publish_run({
+        ..snap,
+        status: SwarmRunStatus::Running,
+        workers: retrying_workers,
+        error: None,
+      })
+      self.persist_active()
+
+      let run_retry = async fn(notify_wakeup : Bool) noraise {
+        let lease_res = self.workspace_provider.acquire(
+          run_id,
+          worker_id,
+          !effective_write,
+        )
+        let w_start = @async.now()
+        let updated_worker : SwarmWorkerRecord = match lease_res {
+          Err(err) =>
+            {
+              ..retrying_workers[target_idx],
+              status: SwarmWorkerStatus::Failed,
+              error: Some(err),
+            }
+          Ok(lease) => {
+            let req : SwarmWorkerRequest = {
+              run_id,
+              worker_id,
+              shard_key: shard_spec.shard_key,
+              label: shard_spec.label,
+              prompt: shard_spec.prompt,
+              model_hint: shard_spec.model_hint,
+              read_only: !effective_write,
+              workspace: Some(lease),
+            }
+            match self.runner.run_worker(req) {
+              Ok(out) => {
+                let measured = @async.now() - w_start
+                let dur = if out.duration_ms > 0L {
+                  out.duration_ms
+                } else {
+                  measured
+                }
+                {
+                  ..retrying_workers[target_idx],
+                  status: SwarmWorkerStatus::Succeeded,
+                  workspace: Some(lease),
+                  session_id: out.session_id,
+                  summary: out.summary,
+                  tokens_used: out.tokens_used,
+                  duration_ms: dur,
+                  passed_checks: out.passed_checks,
+                  diff: out.diff,
+                  error: None,
+                }
+              }
+              Err(err) => {
+                ignore(self.workspace_provider.release(lease))
+                {
+                  ..retrying_workers[target_idx],
+                  status: SwarmWorkerStatus::Failed,
+                  workspace: None,
+                  duration_ms: @async.now() - w_start,
+                  error: Some(err),
+                }
+              }
+            }
+          }
+        }
+        let cur = match self.runs.get(run_id) {
+          Some(c) => c
+          None => return
+        }
+        let next_workers = cur.workers.copy()
+        if target_idx < next_workers.length() {
+          next_workers[target_idx] = updated_worker
+        }
+        let mut total_tokens = 0
+        let mut any_succeeded = false
+        let mut any_running = false
+        for w in next_workers {
+          total_tokens += w.tokens_used
+          match w.status {
+            Succeeded | Selected => any_succeeded = true
+            Running | Queued => any_running = true
+            _ => ()
+          }
+        }
+        let next_status = if any_running {
+          SwarmRunStatus::Running
+        } else if !any_succeeded {
+          SwarmRunStatus::Failed
+        } else if effective_write {
+          SwarmRunStatus::AwaitingSelection
+        } else {
+          SwarmRunStatus::Completed
+        }
+        let selected_worker_id = if next_status ==
+          SwarmRunStatus::AwaitingSelection &&
+          cur.strategy == SwarmStrategy::BestOfN {
+          select_default_winner(next_workers)
+        } else {
+          cur.selected_worker_id
+        }
+        let reduced = reduce_swarm_outputs(cur.strategy, cur.goal, next_workers)
+        let settled : SwarmRunSnapshot = {
+          ..cur,
+          status: next_status,
+          workers: next_workers,
+          total_tokens,
+          selected_worker_id,
+          reduced_summary: reduced,
+        }
+        self.publish_run(settled)
+        self.persist_active()
+        if notify_wakeup && !any_running {
+          self.request_settlement_wakeup(settled)
+        }
+      }
+
+      match self.bg_group {
+        Some(group) => group.spawn_bg(async fn() { run_retry(true) })
+        None => run_retry(false)
+      }
       Ok(())
     }
     "swarm.clear" => {

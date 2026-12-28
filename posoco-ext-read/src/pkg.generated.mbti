@@ -19,8 +19,9 @@ pub(all) struct ReadTools {
   freshness : @devkit.FreshnessGuard?
   anchor : @devkit.WorkspaceAnchor?
   fs : &@posoco-ext-workspace.WorkspaceFs?
+  delegated_freshness : Bool
 }
-pub fn ReadTools::ReadTools(freshness? : @devkit.FreshnessGuard, anchor? : @devkit.WorkspaceAnchor?, fs? : &@posoco-ext-workspace.WorkspaceFs?) -> Self
+pub fn ReadTools::ReadTools(freshness? : @devkit.FreshnessGuard, anchor? : @devkit.WorkspaceAnchor?, fs? : &@posoco-ext-workspace.WorkspaceFs?, delegated_freshness? : Bool) -> Self
 pub async fn ReadTools::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn ReadTools::extension_id(Self) -> String
 pub fn ReadTools::list_tools(Self) -> Array[@kernel.ToolDef]

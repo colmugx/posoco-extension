@@ -743,7 +743,13 @@ pub impl @posoco.ToolProvider for GrepTools with fn execute(
     name: ctx.name,
     arguments: ctx.arguments,
   }
-  execute_grep_impl(JsRgSearcher::{ ignores: self.ignores, }, self.anchor, call)
+  let searcher : &GrepSearcher = match self.fs {
+    Some(wfs) =>
+      DelegatedGrepSearcher::{ fs: wfs, ignores: self.ignores, }
+      as &GrepSearcher
+    None => JsRgSearcher::{ ignores: self.ignores, } as &GrepSearcher
+  }
+  execute_grep_impl(searcher, self.anchor, call)
 }
 
 ///|

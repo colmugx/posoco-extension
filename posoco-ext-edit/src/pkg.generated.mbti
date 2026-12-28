@@ -2,6 +2,7 @@
 package "colmugx/posoco-ext-edit"
 
 import {
+  "colmugx/posoco-ext-workspace",
   "colmugx/posoco/error",
   "colmugx/posoco/kernel",
   "colmugx/posoco/port",
@@ -17,8 +18,9 @@ pub fn edit_extension() -> EditTools
 pub(all) struct EditTools {
   freshness : @devkit.FreshnessGuard?
   anchor : @devkit.WorkspaceAnchor?
+  fs : &@posoco-ext-workspace.WorkspaceFs?
 }
-pub fn EditTools::EditTools(freshness? : @devkit.FreshnessGuard, anchor? : @devkit.WorkspaceAnchor?) -> Self
+pub fn EditTools::EditTools(freshness? : @devkit.FreshnessGuard, anchor? : @devkit.WorkspaceAnchor?, fs? : &@posoco-ext-workspace.WorkspaceFs?) -> Self
 pub async fn EditTools::execute(Self, @port.ToolCallContext) -> @kernel.ToolOutcome raise @error.RuntimeError
 pub fn EditTools::extension_id(Self) -> String
 pub fn EditTools::list_tools(Self) -> Array[@kernel.ToolDef]

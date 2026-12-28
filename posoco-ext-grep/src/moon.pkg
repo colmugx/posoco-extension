@@ -1,6 +1,7 @@
 import {
   "posoco/devkit",
   "colmugx/posoco",
+  "colmugx/posoco-ext-workspace" @workspace,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/core/string",

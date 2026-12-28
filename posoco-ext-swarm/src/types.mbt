@@ -189,6 +189,7 @@ pub(all) struct SwarmWorkerDiff {
   insertions : Int32
   deletions : Int32
   summary : String
+  changed_files : Array[String]
 }
 
 ///|
@@ -404,6 +405,43 @@ pub fn select_default_winner(workers : Array[SwarmWorkerRecord]) -> String? {
 }
 
 ///|
+/// Return sorted unique file paths touched by 2 or more non-discarded,
+/// non-cancelled workers (used to warn before batch delivery in write mode).
+pub fn compute_overlapping_files(
+  workers : Array[SwarmWorkerRecord],
+) -> Array[String] {
+  let counts : Map[String, Int32] = Map::from_array([])
+  for w in workers {
+    if w.status == SwarmWorkerStatus::Discarded ||
+      w.status == SwarmWorkerStatus::Cancelled {
+      continue
+    }
+    match w.diff {
+      Some(d) => {
+        let seen : Map[String, Bool] = Map::from_array([])
+        for f in d.changed_files {
+          let clean = f.trim().to_owned()
+          if clean.is_empty() || seen.contains(clean) {
+            continue
+          }
+          seen[clean] = true
+          counts[clean] = counts.get(clean).unwrap_or(0) + 1
+        }
+      }
+      None => ()
+    }
+  }
+  let overlaps : Array[String] = []
+  for path, count in counts {
+    if count >= 2 {
+      overlaps.push(path)
+    }
+  }
+  overlaps.sort()
+  overlaps
+}
+
+///|
 /// Pure Context-Sharding reducer that distills worker outputs into a compact
 /// summary without leaking raw worker transcripts into the parent context.
 pub fn reduce_swarm_outputs(
@@ -571,13 +609,27 @@ pub fn SwarmRunSnapshot::from_json(
               _ => None
             }
             let diff : SwarmWorkerDiff? = match wf.get("diff") {
-              Some(Json::Object(df)) =>
+              Some(Json::Object(df)) => {
+                let changed_files : Array[String] = []
+                match df.get("changed_files") {
+                  Some(Json::Array(cf_arr)) =>
+                    for cf in cf_arr {
+                      match cf {
+                        Json::String(s) if !s.trim().is_empty() =>
+                          changed_files.push(s.trim().to_owned())
+                        _ => ()
+                      }
+                    }
+                  _ => ()
+                }
                 Some({
                   files_changed: int_field(df, "files_changed", 0),
                   insertions: int_field(df, "insertions", 0),
                   deletions: int_field(df, "deletions", 0),
                   summary: opt_str_field(df, "summary").unwrap_or(""),
+                  changed_files,
                 })
+              }
               _ => None
             }
             let passed_checks : Bool? = match wf.get("passed_checks") {

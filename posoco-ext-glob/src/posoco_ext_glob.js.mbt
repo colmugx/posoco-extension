@@ -197,11 +197,12 @@ pub impl @posoco.ToolProvider for GlobTools with fn execute(
     name: ctx.name,
     arguments: ctx.arguments,
   }
-  execute_glob_impl(
-    JsGlobScanner::{ ignores: self.ignores, },
-    self.anchor,
-    call,
-  )
+  let scanner : &GlobScanner = match self.fs {
+    Some(wfs) =>
+      DelegatedGlobScanner::{ fs: wfs, ignores: self.ignores, } as &GlobScanner
+    None => JsGlobScanner::{ ignores: self.ignores, } as &GlobScanner
+  }
+  execute_glob_impl(scanner, self.anchor, call)
 }
 
 ///|

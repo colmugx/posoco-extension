@@ -25,6 +25,9 @@ pub(all) struct ReadTools {
   anchor : @devkit.WorkspaceAnchor?
   // Content source for reads; None = target-local direct IO.
   fs : &@workspace.WorkspaceFs?
+  // When true, freshness stamps are computed from delegated `fs.read_file`
+  // content (for full virtual filesystems like LayerFS) instead of local stat.
+  delegated_freshness : Bool
 }
 
 ///|
@@ -34,8 +37,9 @@ pub fn ReadTools::ReadTools(
   freshness? : @devkit.FreshnessGuard,
   anchor~ : @devkit.WorkspaceAnchor? = None,
   fs~ : &@workspace.WorkspaceFs? = None,
+  delegated_freshness~ : Bool = false,
 ) -> ReadTools {
-  ReadTools::{ freshness, anchor, fs, }
+  ReadTools::{ freshness, anchor, fs, delegated_freshness, }
 }
 
 ///|
@@ -95,6 +99,7 @@ priv trait FsIo {
 priv struct DelegatedFsIo {
   fs : &@workspace.WorkspaceFs
   direct : &FsIo
+  delegated_freshness : Bool
 }
 
 ///|
@@ -105,8 +110,29 @@ impl FsIo for DelegatedFsIo with fn exists(self, path : String) -> Bool {
 }
 
 ///|
+fn delegated_file_stamp(text : String) -> @devkit.FileStamp {
+  let bytes = @utf8.encode(text)
+  let mut hash : UInt64 = 14695981039346656037UL
+  for b in bytes {
+    hash = (hash ^ b.to_uint64()) * 1099511628211UL
+  }
+  {
+    mtime_s: hash.reinterpret_as_int64(),
+    mtime_ns: 0,
+    size: bytes.length().to_int64(),
+  }
+}
+
+///|
 impl FsIo for DelegatedFsIo with fn stat(self, path : String) -> @devkit.FileStamp {
-  self.direct.stat(path)
+  if self.delegated_freshness {
+    let text = self.fs.read_file(path) catch {
+      WorkspaceFsError(reason) => raise read_failure("stat", path, reason)
+    }
+    delegated_file_stamp(text)
+  } else {
+    self.direct.stat(path)
+  }
 }
 
 ///|

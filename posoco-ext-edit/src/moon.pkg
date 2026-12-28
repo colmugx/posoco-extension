@@ -1,6 +1,8 @@
 import {
   "colmugx/posoco",
   "posoco/devkit",
+  "colmugx/posoco-ext-workspace" @workspace,
+  "moonbitlang/core/encoding/utf8",
 }
 
 // async/fs backs the native editor; the js twin uses node:fs and only needs
@@ -10,8 +12,6 @@ import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/io",
   "moonbitlang/core/debug",
-  // UTF-8 decoding backs the native/wasm read path only.
-  "moonbitlang/core/encoding/utf8",
 }
 
 #cfg(target = "js")

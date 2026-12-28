@@ -13,6 +13,9 @@ pub struct LayerFsExtension {
   mut ui_resources : @posoco.UiResources?
   mut ui : &@posoco.UiPort?
   mut confirm_override : (async (String) -> Result[Bool, String] noraise)?
+  checkpoint_store : &LayerFsCheckpointStore?
+  branch_ref : Ref[String]?
+  mut rewind_seq : Int32
   branches : Map[String, SwarmBranchRecord]
   checkpoints : Array[TurnCheckpoint]
   leases : Array[LayerFsLease]
@@ -26,6 +29,8 @@ pub fn LayerFsExtension::new(
   backend : &LayerFsBackend,
   config? : LayerFsConfig,
   session_id~ : String = "",
+  checkpoint_store~ : &LayerFsCheckpointStore? = None,
+  branch_ref~ : Ref[String]? = None,
 ) -> LayerFsExtension {
   let cfg = match config {
     Some(c) => c
@@ -38,12 +43,309 @@ pub fn LayerFsExtension::new(
     ui_resources: None,
     ui: None,
     confirm_override: None,
+    checkpoint_store,
+    branch_ref,
+    rewind_seq: 0,
     branches: Map::from_array([]),
     checkpoints: [],
     leases: [],
     call_log: [],
     call_seq: 0,
     last_workspace: None,
+  }
+}
+
+///|
+pub fn LayerFsExtension::active_branch(self : LayerFsExtension) -> String {
+  match self.branch_ref {
+    Some(r) if !r.val.is_empty() => r.val
+    _ => self.config.base_branch
+  }
+}
+
+///|
+fn sanitize_branch_name(prefix : String, raw : String) -> String {
+  let buf = StringBuilder()
+  buf.write_string(prefix)
+  let mut count = 0
+  for ch in raw {
+    if count >= 40 {
+      break
+    }
+    let ok = (ch >= 'a' && ch <= 'z') ||
+      (ch >= 'A' && ch <= 'Z') ||
+      (ch >= '0' && ch <= '9') ||
+      ch == '-' ||
+      ch == '_'
+    buf.write_char(if ok { ch } else { '-' })
+    count += 1
+  }
+  buf.to_string()
+}
+
+///|
+/// Ensure the session has a dedicated LayerFS branch persisted in
+/// `checkpoint_store`, forked from `base_branch` on first use.
+pub async fn LayerFsExtension::ensure_session_branch(
+  self : LayerFsExtension,
+  session_id : String,
+) -> Result[String, String] noraise {
+  let sid = if session_id.trim().is_empty() {
+    self.session_id
+  } else {
+    session_id.trim().to_owned()
+  }
+  let proj_ref = layerfs_project_ref(self.config)
+  if proj_ref.is_empty() {
+    return Err("no LayerFS project bound for session '\{sid}'")
+  }
+  let mut stale_saved_branch = false
+  match self.checkpoint_store {
+    Some(store) =>
+      match store.load_session_branch(sid) {
+        Some((saved_proj, saved_branch)) if saved_proj == proj_ref &&
+          !saved_branch.is_empty() =>
+          match self.backend.branch_head(self.config, saved_branch) {
+            Ok(_) => {
+              match self.branch_ref {
+                Some(r) => r.val = saved_branch
+                None => ()
+              }
+              for cp in store.load_turn_commits(sid) {
+                self.checkpoints.push(cp)
+              }
+              return Ok(saved_branch)
+            }
+            Err(_) => stale_saved_branch = true
+          }
+        _ => ()
+      }
+    None => ()
+  }
+  let branch_name = sanitize_branch_name("s-", sid)
+  let head_commit = match self.backend.branch_head(self.config, branch_name) {
+    Ok(c) => c
+    Err(_) => {
+      let base_head = match
+        self.backend.branch_head(self.config, self.config.base_branch) {
+        Ok(c) => c
+        Err(err) => return Err(err)
+      }
+      match
+        self.backend.fork_branch_at(
+          self.config,
+          branch_name,
+          base_head,
+          self.config.caller,
+        ) {
+        Ok(c) => c
+        Err(err) => return Err(err)
+      }
+    }
+  }
+  match self.branch_ref {
+    Some(r) => r.val = branch_name
+    None => ()
+  }
+  match self.checkpoint_store {
+    Some(store) => {
+      store.save_session_branch(sid, proj_ref, branch_name)
+      if stale_saved_branch {
+        store.delete_turn_commits_after(sid, 0)
+      }
+      store.save_turn_commit(sid, 0, branch_name, head_commit, "baseline")
+    }
+    None => ()
+  }
+  self.checkpoints.push({
+    turn_index: 0,
+    branch: branch_name,
+    commit_id: head_commit,
+    label: "baseline",
+    created_at_ms: @async.now(),
+  })
+  Ok(branch_name)
+}
+
+///|
+/// Record the current branch HEAD commit after a Posoco turn completes.
+pub async fn LayerFsExtension::record_turn_checkpoint(
+  self : LayerFsExtension,
+  session_id : String,
+  turn_index : Int32,
+  label~ : String = "",
+) -> Result[TurnCheckpoint, String] noraise {
+  let branch = self.active_branch()
+  let commit_id = match self.backend.branch_head(self.config, branch) {
+    Ok(c) => c
+    Err(err) => return Err(err)
+  }
+  let effective_label = if label.is_empty() {
+    "turn \{turn_index}"
+  } else {
+    label
+  }
+  let cp : TurnCheckpoint = {
+    turn_index,
+    branch,
+    commit_id,
+    label: effective_label,
+    created_at_ms: @async.now(),
+  }
+  match self.checkpoint_store {
+    Some(store) =>
+      store.save_turn_commit(
+        session_id, turn_index, branch, commit_id, effective_label,
+      )
+    None => ()
+  }
+  self.checkpoints.push(cp)
+  self.publish_all_resources()
+  Ok(cp)
+}
+
+///|
+/// Fork a LayerFS branch for a newly forked Posoco session (called strictly
+/// AFTER `Agent::fork_session` succeeds).
+pub async fn LayerFsExtension::fork_for_session(
+  self : LayerFsExtension,
+  parent_session_id : String,
+  new_session_id : String,
+  up_to_turn_index : Int32,
+) -> Result[String, String] noraise {
+  let proj_ref = layerfs_project_ref(self.config)
+  if proj_ref.is_empty() {
+    return Err("no LayerFS project bound for fork")
+  }
+  let mut target_commit = ""
+  match self.checkpoint_store {
+    Some(store) => {
+      let commits = store.load_turn_commits(parent_session_id)
+      for cp in commits {
+        if (up_to_turn_index <= 0 || cp.turn_index <= up_to_turn_index) &&
+          !cp.commit_id.is_empty() {
+          target_commit = cp.commit_id
+        }
+      }
+    }
+    None => ()
+  }
+  if target_commit.is_empty() {
+    target_commit = match
+      self.backend.branch_head(self.config, self.active_branch()) {
+      Ok(c) => c
+      Err(err) => return Err(err)
+    }
+  }
+  let new_branch = sanitize_branch_name("s-", new_session_id)
+  match
+    self.backend.fork_branch_at(
+      self.config,
+      new_branch,
+      target_commit,
+      self.config.caller + ":fork",
+    ) {
+    Ok(_) => {
+      match self.checkpoint_store {
+        Some(store) => {
+          store.save_session_branch(new_session_id, proj_ref, new_branch)
+          store.copy_turn_commits_for_fork(
+            parent_session_id, new_session_id, up_to_turn_index,
+          )
+        }
+        None => ()
+      }
+      self.record_call("branch fork", self.config.caller, 0, "ok", new_branch)
+      self.publish_all_resources()
+      Ok(new_branch)
+    }
+    Err(err) => Err(err)
+  }
+}
+
+///|
+/// Rewind the session's active LayerFS branch non-destructively to the latest
+/// commit strictly BEFORE `to_turn_index` (called strictly AFTER
+/// `Agent::rewind_session` succeeds).
+pub async fn LayerFsExtension::rewind_for_session(
+  self : LayerFsExtension,
+  session_id : String,
+  to_turn_index : Int32,
+) -> Result[String, String] noraise {
+  let proj_ref = layerfs_project_ref(self.config)
+  if proj_ref.is_empty() {
+    return Err("no LayerFS project bound for rewind")
+  }
+  let mut target_commit = ""
+  match self.checkpoint_store {
+    Some(store) =>
+      for cp in store.load_turn_commits(session_id) {
+        if cp.turn_index < to_turn_index && !cp.commit_id.is_empty() {
+          target_commit = cp.commit_id
+        }
+      }
+    None =>
+      for cp in self.checkpoints {
+        if cp.turn_index < to_turn_index && !cp.commit_id.is_empty() {
+          target_commit = cp.commit_id
+        }
+      }
+  }
+  if target_commit.is_empty() {
+    return Err("no LayerFS commit found before turn \{to_turn_index}")
+  }
+  let old_branch = self.active_branch()
+  self.rewind_seq += 1
+  let new_branch = sanitize_branch_name("r-\{self.rewind_seq}-", session_id)
+  match
+    self.backend.fork_branch_at(
+      self.config,
+      new_branch,
+      target_commit,
+      self.config.caller + ":rewind",
+    ) {
+    Ok(_) => {
+      if !old_branch.is_empty() && old_branch != self.config.base_branch {
+        ignore(
+          self.backend.unmount_workspace(
+            self.config,
+            old_branch,
+            self.config.caller + ":rewind",
+          ),
+        )
+      }
+      match self.branch_ref {
+        Some(r) => r.val = new_branch
+        None => ()
+      }
+      match self.checkpoint_store {
+        Some(store) => {
+          store.save_session_branch(session_id, proj_ref, new_branch)
+          store.delete_turn_commits_after(session_id, to_turn_index)
+        }
+        None => ()
+      }
+      let kept : Array[TurnCheckpoint] = []
+      for cp in self.checkpoints {
+        if cp.turn_index < to_turn_index {
+          kept.push(cp)
+        }
+      }
+      self.checkpoints.clear()
+      for cp in kept {
+        self.checkpoints.push(cp)
+      }
+      self.record_call(
+        "branch fork --at",
+        self.config.caller,
+        0,
+        "ok",
+        new_branch,
+      )
+      self.publish_all_resources()
+      Ok(new_branch)
+    }
+    Err(err) => Err(err)
   }
 }
 
@@ -1037,10 +1339,7 @@ pub impl @posoco.Extension for LayerFsExtension with fn manifest(
 ) -> @posoco.ExtensionManifest {
   @posoco.ExtensionManifest(
     id=EXTENSION_ID,
-    requires=[
-    // Keep `requires=[]` and omit permanent SystemPromptContributor so disabled
-    // or read-only hosts pay zero prompt/schema bloat.
-    ],
+    requires=[@posoco.Capability::Ui],
     tools=[self as &@posoco.ToolProvider],
     lifecycle=[self as &@posoco.Lifecycle],
     commands=[self as &@posoco.CommandPort],

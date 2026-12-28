@@ -83,5 +83,9 @@ pub impl @posoco.ToolProvider for WriteTools with fn execute(
     name: ctx.name,
     arguments: ctx.arguments,
   }
-  execute_write_impl(NativeFsIo::{ }, self.freshness, self.anchor, call)
+  let io : &FsIo = match self.fs {
+    Some(wfs) => DelegatedFsIo::{ fs: wfs, } as &FsIo
+    None => NativeFsIo::{ } as &FsIo
+  }
+  execute_write_impl(io, self.freshness, self.anchor, call)
 }

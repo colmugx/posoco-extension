@@ -5,6 +5,7 @@ version = "0.2.0"
 import {
   "posoco/devkit@0.4.1",
   "colmugx/posoco@0.28.5",
+  "colmugx/posoco-ext-workspace@0.1.0",
   "moonbitlang/regexp@0.3.6",
 }
 

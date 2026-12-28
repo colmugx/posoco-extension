@@ -12,12 +12,15 @@ pub struct SwarmExtension {
   store : &SwarmStore
   budget : SwarmBudget
   session_id : String
+  bg_group : @async.TaskGroup?
   mut ui_resources : @posoco.UiResources?
   mut active_resource_ref : @posoco.UiResourceRef?
   mut ui : &@posoco.UiPort?
+  mut wakeup : @posoco.WakeupPort?
   mut confirm_override : (async (String) -> Result[Bool, String] noraise)?
   runs : Map[String, SwarmRunSnapshot]
   priv active_controls : Map[String, ActiveRunControl]
+  priv shard_specs : Map[String, Array[SwarmShardSpec]]
   mut active_run_id : String?
   mut next_run_seq : Int32
 }
@@ -29,6 +32,7 @@ pub fn SwarmExtension::new(
   store? : &SwarmStore,
   budget? : SwarmBudget,
   session_id~ : String = "",
+  bg_group? : @async.TaskGroup,
 ) -> SwarmExtension {
   let provider : &SwarmWorkspaceLeaseProvider = match workspace_provider {
     Some(p) => p
@@ -49,15 +53,27 @@ pub fn SwarmExtension::new(
     store: backing_store,
     budget: b,
     session_id,
+    bg_group,
     ui_resources: None,
     active_resource_ref: None,
     ui: None,
+    wakeup: None,
     confirm_override: None,
     runs: Map::from_array([]),
     active_controls: Map::from_array([]),
+    shard_specs: Map::from_array([]),
     active_run_id: None,
     next_run_seq: 0,
   }
+}
+
+///|
+/// Override the host `WakeupPort` (primarily for unit tests).
+pub fn SwarmExtension::set_wakeup_override(
+  self : SwarmExtension,
+  wakeup : @posoco.WakeupPort?,
+) -> Unit {
+  self.wakeup = wakeup
 }
 
 ///|
@@ -242,9 +258,10 @@ fn swarm_tool_schema() -> Json {
           Json::string("discard"),
           Json::string("cancel"),
           Json::string("clear"),
+          Json::string("retry_worker"),
         ]),
         "description": Json::string(
-          "Swarm operation: run, status, select_winner, deliver, discard, cancel, or clear.",
+          "Swarm operation: run, status, select_winner, deliver, discard, cancel, clear, or retry_worker.",
         ),
       }),
       "goal": Json::object({
@@ -272,6 +289,12 @@ fn swarm_tool_schema() -> Json {
         "type": Json::string("boolean"),
         "description": Json::string(
           "Set true when MapReduce shards modify files and require isolated workspace leases.",
+        ),
+      }),
+      "background": Json::object({
+        "type": Json::string("boolean"),
+        "description": Json::string(
+          "Run workers asynchronously in the background and wake the coordinator on completion (default: true).",
         ),
       }),
       "run_id": Json::object({
@@ -341,23 +364,39 @@ pub impl @posoco.ToolProvider for SwarmExtension with fn execute(
           )
       }
       let write_mode = opt_bool(fields, "write_mode", false)
+      let background = opt_bool(fields, "background", true)
       let shards = parse_shards_from_json(fields, goal, strategy)
-      match self.start_run(goal, strategy, shards, write_mode~) {
+      match self.start_run(goal, strategy, shards, write_mode~, background~) {
         Err(err) =>
           @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-        Ok(snap) => {
-          let meta = Json::object({
-            "run_id": Json::string(snap.run_id),
-            "strategy": Json::string(snap.strategy.as_word()),
-            "status": Json::string(snap.status.as_word()),
-            "critical_path_ms": Json::number(snap.critical_path_ms.to_double()),
-            "total_tokens": Json::number(snap.total_tokens.to_double()),
-          })
-          @posoco.ToolOutcome::Success(
-            content=snap.reduced_summary,
-            structured=Some(meta),
-          )
-        }
+        Ok(snap) =>
+          if snap.status == SwarmRunStatus::Running {
+            let meta = Json::object({
+              "run_id": Json::string(snap.run_id),
+              "strategy": Json::string(snap.strategy.as_word()),
+              "status": Json::string(snap.status.as_word()),
+              "background": Json::boolean(true),
+              "worker_count": Json::number(snap.workers.length().to_double()),
+            })
+            @posoco.ToolOutcome::Success(
+              content="Swarm [\{snap.run_id}] launched in background (\{snap.workers.length()} worker(s)). Main thread is now free; you will be woken automatically when workers settle.",
+              structured=Some(meta),
+            )
+          } else {
+            let meta = Json::object({
+              "run_id": Json::string(snap.run_id),
+              "strategy": Json::string(snap.strategy.as_word()),
+              "status": Json::string(snap.status.as_word()),
+              "critical_path_ms": Json::number(
+                snap.critical_path_ms.to_double(),
+              ),
+              "total_tokens": Json::number(snap.total_tokens.to_double()),
+            })
+            @posoco.ToolOutcome::Success(
+              content=snap.reduced_summary,
+              structured=Some(meta),
+            )
+          }
       }
     }
     "status" =>
@@ -378,9 +417,15 @@ pub impl @posoco.ToolProvider for SwarmExtension with fn execute(
               )
           }
       }
-    "select_winner" | "deliver" | "discard" | "cancel" | "clear" => {
+    "select_winner"
+    | "deliver"
+    | "discard"
+    | "cancel"
+    | "clear"
+    | "retry_worker" => {
       let ui_action = match action {
         "select_winner" => "swarm.winner.select"
+        "retry_worker" => "swarm.worker.retry"
         other => "swarm." + other
       }
       match self.apply_ui_action(ui_action, Some(ctx.arguments)) {
@@ -579,6 +624,7 @@ pub impl @posoco.Lifecycle for SwarmExtension with fn on_compose(
 ) -> Unit raise @posoco.CompositionError {
   self.ui_resources = ctx.ui_resources()
   self.ui = ctx.ui()
+  self.wakeup = ctx.wakeup()
   match self.ui_resources {
     Some(res) =>
       ignore(
@@ -607,6 +653,7 @@ pub impl @posoco.Lifecycle for SwarmExtension with fn on_shutdown(
   }
   self.ui_resources = None
   self.ui = None
+  self.wakeup = None
 }
 
 ///|
@@ -622,10 +669,7 @@ pub impl @posoco.Extension for SwarmExtension with fn manifest(
 ) -> @posoco.ExtensionManifest {
   @posoco.ExtensionManifest(
     id=EXTENSION_ID,
-    requires=[
-    // Keep `requires=[]` so read-only headless hosts compose without UiPort,
-    // and omit a permanent SystemPromptContributor so ordinary turns pay 0 bloat.
-    ],
+    requires=[@posoco.Capability::Ui, @posoco.Capability::Wakeup],
     tools=[self as &@posoco.ToolProvider],
     lifecycle=[self as &@posoco.Lifecycle],
     commands=[self as &@posoco.CommandPort],
