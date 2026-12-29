@@ -858,13 +858,57 @@ pub async fn LayerFsExtension::apply_ui_action(
           commit_id,
           caller,
         ) {
-        Ok(_) => {
-          self.record_call("branch rewind", caller, 0, "ok", commit_id)
+        Ok(new_branch) => {
+          self.record_call("branch rewind", caller, 0, "ok", new_branch)
           self.publish_all_resources()
           Ok(())
         }
         Err(err) => {
           self.record_call("branch rewind", caller, 1, "error", err)
+          self.publish_all_resources()
+          Err(err)
+        }
+      }
+    }
+    "branch.merge" => {
+      let branch = match opt_str(fields, "branch") {
+        Some(b) => b
+        None => return Err("branch.merge requires 'branch'")
+      }
+      let from_branch = opt_str(fields, "from_branch").unwrap_or(
+        self.config.base_branch,
+      )
+      let message = opt_str(fields, "message").unwrap_or(
+        "merge " + from_branch + " into " + branch,
+      )
+      match
+        self.confirm_destructive(
+          "Merge LayerFS branch '\{from_branch}' into '\{branch}'?",
+        ) {
+        Err(err) => return Err(err)
+        Ok(_) => ()
+      }
+      let caller = self.effective_caller(opt_str(fields, "agent_id"))
+      match
+        self.backend.merge_branch(
+          self.config,
+          branch,
+          from_branch,
+          message,
+          caller,
+        ) {
+        Ok(res) if res.ok => {
+          self.record_call("branch merge", caller, 0, "ok", res.commit_id)
+          self.publish_all_resources()
+          Ok(())
+        }
+        Ok(res) => {
+          self.record_call("branch merge", caller, 1, "conflict", res.message)
+          self.publish_all_resources()
+          Err(res.message)
+        }
+        Err(err) => {
+          self.record_call("branch merge", caller, 1, "error", err)
           self.publish_all_resources()
           Err(err)
         }
@@ -894,16 +938,20 @@ fn layerfs_tool_schema() -> Json {
           Json::string("commit"),
           Json::string("diff"),
           Json::string("exec"),
+          Json::string("merge"),
           Json::string("deliver"),
           Json::string("discard"),
           Json::string("rewind"),
+          Json::string("sync_back"),
         ]),
         "description": Json::string("LayerFS operation to invoke."),
       }),
       "branch": Json::object({ "type": Json::string("string") }),
       "parent_branch": Json::object({ "type": Json::string("string") }),
+      "from_branch": Json::object({ "type": Json::string("string") }),
       "base_branch": Json::object({ "type": Json::string("string") }),
       "target_branch": Json::object({ "type": Json::string("string") }),
+      "destination": Json::object({ "type": Json::string("string") }),
       "agent_id": Json::object({ "type": Json::string("string") }),
       "role": Json::object({ "type": Json::string("string") }),
       "message": Json::object({ "type": Json::string("string") }),
@@ -1113,8 +1161,9 @@ pub impl @posoco.ToolProvider for LayerFsExtension with fn execute(
           @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
       }
     }
-    "deliver" | "discard" | "rewind" => {
+    "merge" | "deliver" | "discard" | "rewind" => {
       let ui_action = match action {
+        "merge" => "branch.merge"
         "deliver" => "branch.deliver"
         "discard" => "branch.discard"
         _ => "turn.rewind"
@@ -1125,6 +1174,41 @@ pub impl @posoco.ToolProvider for LayerFsExtension with fn execute(
             content="LayerFS action '\{action}' completed.",
             structured=None,
           )
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+      }
+    }
+    "sync_back" => {
+      let branch = opt_str(fields, "branch").unwrap_or(self.config.base_branch)
+      let from_ref = opt_str(fields, "from_branch").unwrap_or(
+        self.config.base_branch,
+      )
+      let destination = opt_str(fields, "destination").unwrap_or("")
+      match
+        preview_sync_back(
+          self.backend,
+          self.config,
+          branch,
+          from_ref,
+          destination,
+        ) {
+        Ok(p) => {
+          let lines : Array[String] = []
+          for it in p.items {
+            let tag = if it.ignored { " [ignored]" } else { "" }
+            lines.push(
+              "- \{it.kind} \{it.path} (+\{it.insertions}/-\{it.deletions})\{tag}",
+            )
+          }
+          let summary = if lines.is_empty() {
+            "No diff items to sync back for '\{branch}'."
+          } else {
+            "Sync-back preview for '\{branch}' (from '\{p.from_ref}'):\n" +
+            lines.join("\n") +
+            "\nApply changes from the LayerFS Surface or right-pane LayerFS tab."
+          }
+          @posoco.ToolOutcome::Success(content=summary, structured=None)
+        }
         Err(err) =>
           @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
       }

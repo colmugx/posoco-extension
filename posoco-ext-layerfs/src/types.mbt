@@ -128,6 +128,7 @@ pub fn LayerFsDiscoveryReport::empty() -> LayerFsDiscoveryReport {
 #derive(Debug, Eq)
 pub(all) struct LayerFsRailSnapshot {
   enabled : Bool
+  run_in_layerfs : Bool
   installed : Bool
   version : String
   resolved_binary : String
@@ -137,11 +138,15 @@ pub(all) struct LayerFsRailSnapshot {
   sandbox : String
   base_branch : String
   active_project : String
+  selected_project : String
+  source_folder : String
   active_branch : String
   machine_ready : Bool
   store_ready : Bool
   status_code : String
   status_detail : String
+  last_refreshed_ms : Int64
+  project_bindings : Map[String, String]
   machines : Array[LayerFsMachineInfo]
   stores : Array[LayerFsStoreInfo]
   sandboxes : Array[LayerFsSandboxInfo]
@@ -326,6 +331,50 @@ pub(all) struct LayerFsDetailedDiff {
   deletions : Int32
   items : Array[LayerFsDiffItem]
   unified_patch : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsMergeResult {
+  ok : Bool
+  commit_id : String
+  fast_forward : Bool
+  unchanged : Bool
+  conflicts : Array[String]
+  message : String
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsSyncBackFile {
+  path : String
+  kind : String
+  insertions : Int32
+  deletions : Int32
+  ignored : Bool
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsSyncBackPreview {
+  project : String
+  branch : String
+  from_ref : String
+  destination : String
+  destination_exists : Bool
+  items : Array[LayerFsSyncBackFile]
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) struct LayerFsSyncBackResult {
+  project : String
+  branch : String
+  from_ref : String
+  destination : String
+  synced_files : Array[String]
+  removed_files : Array[String]
+  skipped_files : Array[String]
 }
 
 ///|
@@ -632,6 +681,15 @@ pub(open) trait LayerFsBackend {
     branch : String,
     destination : String,
   ) -> Result[String, String] noraise
+  async fn export_project_at(
+    Self,
+    config : LayerFsConfig,
+    project_ref : String,
+    branch : String,
+    commit_id : String,
+    vpath : String,
+    destination : String,
+  ) -> Result[String, String] noraise
   async fn file_stat(
     Self,
     config : LayerFsConfig,
@@ -740,6 +798,14 @@ pub(open) trait LayerFsBackend {
     args : Array[String],
     caller : String,
   ) -> Result[LayerFsCliOutput, String] noraise
+  async fn merge_branch(
+    Self,
+    config : LayerFsConfig,
+    branch : String,
+    from_branch : String,
+    message : String,
+    caller : String,
+  ) -> Result[LayerFsMergeResult, String] noraise
   async fn deliver_branch(
     Self,
     config : LayerFsConfig,
@@ -759,7 +825,7 @@ pub(open) trait LayerFsBackend {
     branch : String,
     commit_id : String,
     caller : String,
-  ) -> Result[Unit, String] noraise
+  ) -> Result[String, String] noraise
   async fn unmount_workspace(
     Self,
     config : LayerFsConfig,

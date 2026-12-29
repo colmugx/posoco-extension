@@ -6,6 +6,7 @@ import {
   "colmugx/posoco@0.28.5",
   "colmugx/posoco-ext-workspace@0.1.0",
   "colmugx/posoco-ext-bash@0.2.0",
+  "colmugx/posoco-ext-skills@0.2.0",
 }
 
 license = "Apache-2.0"

@@ -123,6 +123,19 @@ impl LayerFsBackend for FakeLayerFsBackend with fn export_project(
 }
 
 ///|
+impl LayerFsBackend for FakeLayerFsBackend with fn export_project_at(
+  _self : FakeLayerFsBackend,
+  _config : LayerFsConfig,
+  _project_ref : String,
+  _branch : String,
+  _commit_id : String,
+  _vpath : String,
+  destination : String,
+) -> Result[String, String] {
+  Ok(destination)
+}
+
+///|
 impl LayerFsBackend for FakeLayerFsBackend with fn file_stat(
   self : FakeLayerFsBackend,
   _config : LayerFsConfig,
@@ -436,6 +449,25 @@ impl LayerFsBackend for FakeLayerFsBackend with fn exec_in_workspace(
 }
 
 ///|
+impl LayerFsBackend for FakeLayerFsBackend with fn merge_branch(
+  _self : FakeLayerFsBackend,
+  _config : LayerFsConfig,
+  branch : String,
+  from_branch : String,
+  _message : String,
+  _caller : String,
+) -> Result[LayerFsMergeResult, String] {
+  Ok({
+    ok: true,
+    commit_id: "merge-1",
+    fast_forward: false,
+    unchanged: false,
+    conflicts: [],
+    message: "Merged '\{from_branch}' into '\{branch}'",
+  })
+}
+
+///|
 impl LayerFsBackend for FakeLayerFsBackend with fn deliver_branch(
   self : FakeLayerFsBackend,
   _config : LayerFsConfig,
@@ -465,9 +497,9 @@ impl LayerFsBackend for FakeLayerFsBackend with fn rewind_to_checkpoint(
   branch : String,
   commit_id : String,
   _caller : String,
-) -> Result[Unit, String] {
+) -> Result[String, String] {
   self.rewound.push(branch + "@" + commit_id)
-  Ok(())
+  Ok(branch + ".r1")
 }
 
 ///|
@@ -624,6 +656,7 @@ test "LayerFS 2.0.1 defaults, refs, and identifier validation" {
 test "rail_page_ui_resource_draft declares rail_page surface and layers icon" {
   let draft = rail_page_ui_resource_draft({
     enabled: true,
+    run_in_layerfs: true,
     installed: true,
     version: "2.0.1",
     resolved_binary: "/usr/local/bin/layerfs",
@@ -633,11 +666,15 @@ test "rail_page_ui_resource_draft declares rail_page surface and layers icon" {
     sandbox: "",
     base_branch: "main",
     active_project: "dev/scena",
+    selected_project: "dev/scena",
+    source_folder: "/repo/scena",
     active_branch: "s-1",
     machine_ready: true,
     store_ready: true,
     status_code: "connected",
     status_detail: "",
+    last_refreshed_ms: 1234L,
+    project_bindings: Map::from_array([("/repo/scena", "dev/scena")]),
     machines: [],
     stores: [],
     sandboxes: [],
@@ -741,6 +778,7 @@ test "LayerFsShellWrapper builds persistent session mount with auto-commit" {
       assert_true(script.contains("workspace status \"$ws_ref\""))
       assert_true(script.contains("branch_moved"))
       assert_true(script.contains("workspace exec \"$ws_ref\" 'moon test'"))
+      assert_true(script.contains("workspace changes \"$ws_ref\""))
       assert_true(script.contains("workspace commit \"$ws_ref\" -m \"bash\""))
       assert_false(script.contains("trap "))
       assert_true(script.contains("exit $rc"))
@@ -1014,4 +1052,426 @@ test "render_diff_patch names the reason when a file has no hunks" {
     "diff too large to include",
   )
   assert_eq(render_diff_patch("/same.txt", [], "", false), "")
+}
+
+///|
+test "sync_back ignores VCS and build artifacts and rejects path traversal" {
+  assert_true(is_sync_back_ignored("/.git/index"))
+  assert_true(is_sync_back_ignored("/_build/native/debug/a.o"))
+  assert_true(is_sync_back_ignored("/external/ears/_build/.moon_db"))
+  assert_true(is_sync_back_ignored("/web/node_modules/pkg/index.js"))
+  assert_true(is_sync_back_ignored("/rust/target/debug/app"))
+  assert_true(is_sync_back_ignored("/py/__pycache__/a.pyc"))
+  assert_true(is_sync_back_ignored("/.mooncakes/foo"))
+  assert_true(is_sync_back_ignored("/src/.DS_Store"))
+  assert_false(is_sync_back_ignored("/src/main.mbt"))
+  assert_false(is_sync_back_ignored("/README.md"))
+
+  assert_eq(validate_sync_rel_path("/src/a.mbt"), Some("src/a.mbt"))
+  assert_eq(validate_sync_rel_path("../etc/passwd"), None)
+  assert_eq(validate_sync_rel_path("/src/../../escape"), None)
+  assert_eq(validate_sync_rel_path("/"), None)
+}
+
+///|
+test "LayerFsExtension embedded skill descriptor exposes layerfs skill" {
+  let d = LayerFsExtension::embedded_descriptor()
+  assert_eq(d.name, "layerfs")
+  assert_false(d.user_invoked_only)
+  assert_eq(LayerFsExtension::embedded_descriptors().length(), 1)
+}
+
+///|
+async test "LayerFsControlPlane selects projects independently and probes cleanly" {
+  let cp = LayerFsControlPlane::new(FakeLayerFsBackend::new())
+  let cfg = LayerFsConfig::default(caller="scena:", store="dev")
+  cp.probe(cfg, "")
+  assert_eq(cp.status_code, "connected")
+  assert_eq(cp.effective_project("", "dev"), "dev/scena")
+  cp.select_project("other/proj")
+  // Fallback when selected project is not in discovered list:
+  assert_eq(cp.effective_project("dev/scena", "dev"), "dev/scena")
+  cp.projects.push({ name: "other/proj", store: "other", head_commit: "xyz", })
+  assert_eq(cp.effective_project("dev/scena", "dev"), "other/proj")
+}
+
+///|
+priv struct SyncBackFakeBackend {
+  inner : FakeLayerFsBackend
+  diff_items : Array[LayerFsDiffItem]
+  export_files : Map[String, String]
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn branch_head(
+  self,
+  c,
+  b,
+) {
+  LayerFsBackend::branch_head(self.inner, c, b)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn fork_branch_at(
+  self,
+  c,
+  b,
+  cid,
+  caller,
+) {
+  LayerFsBackend::fork_branch_at(self.inner, c, b, cid, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn init_project(
+  self,
+  c,
+  p,
+  f,
+) {
+  LayerFsBackend::init_project(self.inner, c, p, f)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn export_project(
+  self,
+  _c,
+  _p,
+  _b,
+  dest,
+) {
+  @fs.mkdir(dest, permission=0o755) catch {
+    err => return Err(err.to_string())
+  }
+  for rel, content in self.export_files {
+    let full = dest + "/" + rel
+    let parent = host_parent_dir(full)
+    ignore(
+      @process.run(
+        "mkdir",
+        ["-p", parent],
+        stdin=Empty,
+        stdout=Collect,
+        stderr=Collect,
+        no_console_window=true,
+      ) catch {
+        _ => return Err("mkdir failed")
+      },
+    )
+    @fs.write_text(
+      full,
+      content,
+      create_mode=CreateOrTruncate,
+      permission=0o644,
+    ) catch {
+      err => return Err(err.to_string())
+    }
+  }
+  Ok(dest)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn export_project_at(
+  self,
+  c,
+  p,
+  b,
+  _cid,
+  _vpath,
+  dest,
+) {
+  LayerFsBackend::export_project(self, c, p, b, dest)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn file_stat(self, c, b, p) {
+  LayerFsBackend::file_stat(self.inner, c, b, p)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn file_read(self, c, b, p) {
+  LayerFsBackend::file_read(self.inner, c, b, p)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn file_write(
+  self,
+  c,
+  b,
+  p,
+  content,
+  m,
+) {
+  LayerFsBackend::file_write(self.inner, c, b, p, content, m)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn file_list(self, c, b, p) {
+  LayerFsBackend::file_list(self.inner, c, b, p)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn file_rm(self, c, b, p) {
+  LayerFsBackend::file_rm(self.inner, c, b, p)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn file_mv(self, c, b, f, t) {
+  LayerFsBackend::file_mv(self.inner, c, b, f, t)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn file_mkdir(self, c, b, p) {
+  LayerFsBackend::file_mkdir(self.inner, c, b, p)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn discover(self, c) {
+  LayerFsBackend::discover(self.inner, c)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn create_store(self, c, n, m) {
+  LayerFsBackend::create_store(self.inner, c, n, m)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn create_sandbox(
+  self,
+  c,
+  n,
+  m,
+) {
+  LayerFsBackend::create_sandbox(self.inner, c, n, m)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn start_machine(self, c, m) {
+  LayerFsBackend::start_machine(self.inner, c, m)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn init_home(self, c) {
+  LayerFsBackend::init_home(self.inner, c)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn doctor(self, c) {
+  LayerFsBackend::doctor(self.inner, c)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn workspace_snapshot(
+  self,
+  c,
+) {
+  LayerFsBackend::workspace_snapshot(self.inner, c)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn fork_branch(
+  self,
+  c,
+  b,
+  p,
+  a,
+  r,
+  caller,
+) {
+  LayerFsBackend::fork_branch(self.inner, c, b, p, a, r, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn list_branches(self, c) {
+  LayerFsBackend::list_branches(self.inner, c)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn commit_workspace(
+  self,
+  c,
+  b,
+  m,
+  caller,
+) {
+  LayerFsBackend::commit_workspace(self.inner, c, b, m, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn diff_branch(self, c, b, base) {
+  LayerFsBackend::diff_branch(self.inner, c, b, base)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn exec_in_workspace(
+  self,
+  c,
+  b,
+  p,
+  a,
+  caller,
+) {
+  LayerFsBackend::exec_in_workspace(self.inner, c, b, p, a, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn merge_branch(
+  self,
+  c,
+  b,
+  f,
+  m,
+  caller,
+) {
+  LayerFsBackend::merge_branch(self.inner, c, b, f, m, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn deliver_branch(
+  self,
+  c,
+  b,
+  t,
+  caller,
+) {
+  LayerFsBackend::deliver_branch(self.inner, c, b, t, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn discard_branch(
+  self,
+  c,
+  b,
+  caller,
+) {
+  LayerFsBackend::discard_branch(self.inner, c, b, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn rewind_to_checkpoint(
+  self,
+  c,
+  b,
+  cid,
+  caller,
+) {
+  LayerFsBackend::rewind_to_checkpoint(self.inner, c, b, cid, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn unmount_workspace(
+  self,
+  c,
+  b,
+  caller,
+) {
+  LayerFsBackend::unmount_workspace(self.inner, c, b, caller)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn cleanup_orphans(
+  self,
+  c,
+  prefix,
+) {
+  LayerFsBackend::cleanup_orphans(self.inner, c, prefix)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn list_commits(
+  self,
+  c,
+  b,
+  limit,
+) {
+  LayerFsBackend::list_commits(self.inner, c, b, limit)
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn detailed_diff(
+  self,
+  _c,
+  target_ref,
+  from_ref,
+  _path,
+) {
+  Ok({
+    ref_name: target_ref,
+    from_ref,
+    files_changed: self.diff_items.length(),
+    insertions: 2,
+    deletions: 1,
+    items: self.diff_items,
+    unified_patch: "",
+  })
+}
+
+///|
+impl LayerFsBackend for SyncBackFakeBackend with fn workspace_changes(
+  self,
+  c,
+  b,
+) {
+  LayerFsBackend::workspace_changes(self.inner, c, b)
+}
+
+///|
+async test "apply_sync_back writes modified/added files, deletes removed files, and skips ignored artifacts" {
+  let dest = "/tmp/posoco_lfs_sync_dest_\{@async.now()}"
+  cleanup_staging_dir(dest)
+  @fs.mkdir(dest, permission=0o755)
+  @fs.write_text(
+    dest + "/old.txt",
+    "gone",
+    create_mode=CreateOrTruncate,
+    permission=0o644,
+  )
+  let sb = SyncBackFakeBackend::{
+    inner: FakeLayerFsBackend::new(),
+    diff_items: [
+      {
+        path: "/src/new.mbt",
+        kind: "added",
+        insertions: 1,
+        deletions: 0,
+        patch: "",
+      },
+      {
+        path: "/old.txt",
+        kind: "removed",
+        insertions: 0,
+        deletions: 1,
+        patch: "",
+      },
+      {
+        path: "/_build/cache.o",
+        kind: "modified",
+        insertions: 1,
+        deletions: 0,
+        patch: "",
+      },
+    ],
+    export_files: Map::from_array([
+      ("src/new.mbt", "fn hello() {}"),
+      ("_build/cache.o", "junk"),
+    ]),
+  }
+  let cfg = LayerFsConfig::default(
+    caller="scena:",
+    project="dev/app",
+    store="dev",
+  )
+  let preview = preview_sync_back(sb, cfg, "s-1", "main", dest).unwrap()
+  assert_eq(preview.items.length(), 3)
+  assert_false(preview.items[0].ignored)
+  assert_true(preview.items[2].ignored)
+
+  let res = apply_sync_back(sb, cfg, "s-1", "main", dest, []).unwrap()
+  assert_eq(res.synced_files, ["/src/new.mbt"])
+  assert_eq(res.removed_files, ["/old.txt"])
+  assert_eq(res.skipped_files, ["/_build/cache.o"])
+  assert_true(@fs.exists(dest + "/src/new.mbt"))
+  assert_false(@fs.exists(dest + "/old.txt"))
+  assert_false(@fs.exists(dest + "/_build/cache.o"))
+  cleanup_staging_dir(dest)
 }

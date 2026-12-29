@@ -400,11 +400,45 @@ pub fn rail_page_ui_resource_draft(
       payload: @posoco.UiActionPayloadKind::JsonPayload,
     },
     @posoco.UiActionSpec::{
+      id: "project.select",
+      label: "Select Project",
+      payload: @posoco.UiActionPayloadKind::JsonPayload,
+    },
+    @posoco.UiActionSpec::{
+      id: "settings.run_in_layerfs",
+      label: "Toggle Run in LayerFS",
+      payload: @posoco.UiActionPayloadKind::JsonPayload,
+    },
+    @posoco.UiActionSpec::{
+      id: "branch.merge",
+      label: "Merge Branch",
+      payload: @posoco.UiActionPayloadKind::JsonPayload,
+    },
+    @posoco.UiActionSpec::{
+      id: "sync_back.preview",
+      label: "Preview Sync Back",
+      payload: @posoco.UiActionPayloadKind::JsonPayload,
+    },
+    @posoco.UiActionSpec::{
+      id: "sync_back.apply",
+      label: "Apply Sync Back",
+      payload: @posoco.UiActionPayloadKind::JsonPayload,
+    },
+    @posoco.UiActionSpec::{
+      id: "project.export",
+      label: "Export Snapshot",
+      payload: @posoco.UiActionPayloadKind::JsonPayload,
+    },
+    @posoco.UiActionSpec::{
       id: "log.clear",
       label: "Clear Call Log",
       payload: @posoco.UiActionPayloadKind::NoPayload,
     },
   ]
+  let bindings_obj : Map[String, Json] = Map::from_array([])
+  for k, v in snap.project_bindings {
+    bindings_obj[k] = Json::string(v)
+  }
   @posoco.UiResourceDraft::new(
     key=LAYERFS_RAIL_KEY,
     kind=@posoco.UiResourceKind::custom(
@@ -421,6 +455,7 @@ pub fn rail_page_ui_resource_draft(
         "icon": Json::string("layers"),
         "badge_count": Json::number(badge_count.to_double()),
         "enabled": Json::boolean(snap.enabled),
+        "run_in_layerfs": Json::boolean(snap.run_in_layerfs),
         "installed": Json::boolean(snap.installed),
         "version": Json::string(snap.version),
         "resolved_binary": Json::string(snap.resolved_binary),
@@ -430,11 +465,15 @@ pub fn rail_page_ui_resource_draft(
         "sandbox": Json::string(snap.sandbox),
         "base_branch": Json::string(snap.base_branch),
         "active_project": Json::string(snap.active_project),
+        "selected_project": Json::string(snap.selected_project),
+        "source_folder": Json::string(snap.source_folder),
         "active_branch": Json::string(snap.active_branch),
         "machine_ready": Json::boolean(snap.machine_ready),
         "store_ready": Json::boolean(snap.store_ready),
         "status_code": Json::string(snap.status_code),
         "status_detail": Json::string(snap.status_detail),
+        "last_refreshed_ms": Json::number(snap.last_refreshed_ms.to_double()),
+        "project_bindings": Json::object(bindings_obj),
         "orphan_count": Json::number(snap.orphan_count.to_double()),
         "machines": Json::array(machine_rows),
         "stores": Json::array(store_rows),

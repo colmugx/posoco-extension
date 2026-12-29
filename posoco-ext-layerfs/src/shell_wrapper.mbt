@@ -141,7 +141,10 @@ pub impl @bash.ShellCommandWrapper for LayerFsShellWrapper with fn wrap_command(
     inner_cmd +
     cwd_flag +
     " --caller \"$lfs_caller\" || rc=$?; " +
+    "ch=\"$(\"$lfs_bin\" workspace changes \"$ws_ref\" --caller \"$lfs_caller\" --json 2>/dev/null || true)\"; " +
+    "if printf '%s' \"$ch\" | grep -q '\"path\"'; then " +
     "\"$lfs_bin\" workspace commit \"$ws_ref\" -m \"bash\" --caller \"$lfs_caller\" >/dev/null 2>&1 || true; " +
+    "fi; " +
     "exit $rc"
   Ok(@bash.ShellCommandSpec::for_sh(script))
 }

@@ -760,6 +760,21 @@ pub impl LayerFsBackend for CliLayerFsBackend with fn export_project(
   branch : String,
   destination : String,
 ) -> Result[String, String] {
+  LayerFsBackend::export_project_at(
+    self, config, project_ref, branch, "", "", destination,
+  )
+}
+
+///|
+pub impl LayerFsBackend for CliLayerFsBackend with fn export_project_at(
+  self : CliLayerFsBackend,
+  config : LayerFsConfig,
+  project_ref : String,
+  branch : String,
+  commit_id : String,
+  vpath : String,
+  destination : String,
+) -> Result[String, String] {
   let clean_ref = project_ref.trim().to_owned()
   let clean_dest = destination.trim().to_owned()
   if clean_ref.is_empty() {
@@ -772,6 +787,14 @@ pub impl LayerFsBackend for CliLayerFsBackend with fn export_project(
   if !branch.trim().is_empty() {
     args.push("--branch")
     args.push(branch.trim().to_owned())
+  }
+  if !commit_id.trim().is_empty() {
+    args.push("--at")
+    args.push(commit_id.trim().to_owned())
+  }
+  if !vpath.trim().is_empty() && vpath.trim() != "/" {
+    args.push("--path")
+    args.push(vpath.trim().to_owned())
   }
   match
     self.run_cli(
@@ -2072,6 +2095,102 @@ pub impl LayerFsBackend for CliLayerFsBackend with fn exec_in_workspace(
 }
 
 ///|
+fn parse_json_str_array(
+  fields : Map[String, Json],
+  key : String,
+) -> Array[String] {
+  let out : Array[String] = []
+  match fields.get(key) {
+    Some(Json::Array(arr)) =>
+      for item in arr {
+        match item {
+          Json::String(s) => out.push(s)
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
+pub impl LayerFsBackend for CliLayerFsBackend with fn merge_branch(
+  self : CliLayerFsBackend,
+  config : LayerFsConfig,
+  branch : String,
+  from_branch : String,
+  message : String,
+  caller : String,
+) -> Result[LayerFsMergeResult, String] {
+  let proj_ref = layerfs_project_ref(config)
+  if proj_ref.is_empty() {
+    return Err("layerfs branch merge requires a project (<store>/<project>)")
+  }
+  let clean_branch = branch.trim().to_owned()
+  let clean_from = from_branch.trim().to_owned()
+  if clean_branch.is_empty() || clean_from.is_empty() {
+    return Err("layerfs branch merge requires both target and source branches")
+  }
+  let args : Array[String] = [proj_ref, clean_branch, clean_from]
+  let clean_msg = message.trim().to_owned()
+  if !clean_msg.is_empty() {
+    args.push("-m")
+    args.push(clean_msg)
+  }
+  let out = match
+    self.run_cli(config, "branch", "merge", args, caller_override=caller) {
+    Ok(o) => o
+    Err(err) => return Err(err)
+  }
+  if out.exit_code == 0 {
+    match parse_json_object(out.stdout) {
+      Some(fields) =>
+        return Ok({
+          ok: true,
+          commit_id: json_str(fields, "commit", ""),
+          fast_forward: json_bool(fields, "fast_forward", false),
+          unchanged: json_bool(fields, "unchanged", false),
+          conflicts: [],
+          message: "Merged '\{clean_from}' into '\{clean_branch}'",
+        })
+      None =>
+        return Ok({
+          ok: true,
+          commit_id: "",
+          fast_forward: false,
+          unchanged: false,
+          conflicts: [],
+          message: "Merged '\{clean_from}' into '\{clean_branch}'",
+        })
+    }
+  }
+  // Structured conflict response from LayerFS 2.0.1 CLI (stderr or stdout).
+  let err_json = match parse_json_object(out.stderr) {
+    Some(f) => Some(f)
+    None => parse_json_object(out.stdout)
+  }
+  match err_json {
+    Some(fields) if json_str(fields, "error", "") == "Conflict" => {
+      let conflicts = parse_json_str_array(fields, "conflicts")
+      let msg = json_str(
+        fields,
+        "message",
+        "Merge conflict between '\{clean_branch}' and '\{clean_from}'",
+      )
+      Ok({
+        ok: false,
+        commit_id: json_str(fields, "commit", ""),
+        fast_forward: false,
+        unchanged: false,
+        conflicts,
+        message: msg,
+      })
+    }
+    _ => Err(cli_error_detail(out, "layerfs branch merge failed"))
+  }
+}
+
+///|
 pub impl LayerFsBackend for CliLayerFsBackend with fn deliver_branch(
   self : CliLayerFsBackend,
   config : LayerFsConfig,
@@ -2095,7 +2214,21 @@ pub impl LayerFsBackend for CliLayerFsBackend with fn deliver_branch(
     Err(err) => return Err(err)
   }
   if out.exit_code != 0 {
-    return Err(cli_error_detail(out, "layerfs branch publish failed"))
+    let err_json = match parse_json_object(out.stderr) {
+      Some(f) => Some(f)
+      None => parse_json_object(out.stdout)
+    }
+    match err_json {
+      Some(fields) if json_str(fields, "error", "") == "Conflict" => {
+        let msg = json_str(
+          fields,
+          "message",
+          "Publishing '\{branch}' conflicts with '\{target_branch}'",
+        )
+        return Err("Conflict: " + msg)
+      }
+      _ => return Err(cli_error_detail(out, "layerfs branch publish failed"))
+    }
   }
   Ok("Published '\{branch}' -> '\{target_branch}'")
 }
@@ -2140,13 +2273,29 @@ pub impl LayerFsBackend for CliLayerFsBackend with fn discard_branch(
 
 ///|
 pub impl LayerFsBackend for CliLayerFsBackend with fn rewind_to_checkpoint(
-  _self : CliLayerFsBackend,
-  _config : LayerFsConfig,
-  _branch : String,
-  _commit_id : String,
-  _caller : String,
-) -> Result[Unit, String] {
-  Err("LayerFS 2.0.1 checkpoint rewind is planned for Phase B")
+  self : CliLayerFsBackend,
+  config : LayerFsConfig,
+  branch : String,
+  commit_id : String,
+  caller : String,
+) -> Result[String, String] {
+  let clean_branch = branch.trim().to_owned()
+  let clean_commit = commit_id.trim().to_owned()
+  if clean_branch.is_empty() {
+    return Err("layerfs rewind requires a branch name")
+  }
+  if clean_commit.is_empty() {
+    return Err("layerfs rewind requires a commit id")
+  }
+  layerfs_tmp_seq.val += 1
+  let new_branch = clean_branch + ".r" + layerfs_tmp_seq.val.to_string()
+  match
+    LayerFsBackend::fork_branch_at(
+      self, config, new_branch, clean_commit, caller,
+    ) {
+    Ok(_) => Ok(new_branch)
+    Err(err) => Err(err)
+  }
 }
 
 ///|
