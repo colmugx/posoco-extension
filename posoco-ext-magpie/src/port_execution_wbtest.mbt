@@ -312,7 +312,7 @@ async test "responses streaming emits text deltas and preserves reasoning replay
 ///|
 async test "routing-group execution rides the gateway and keeps the group id" {
   let transport = chat_transport(posts=[
-    buffered_post(status=200, body=messages_nonstream_body(text="group answer")),
+    buffered_post(status=200, body=chat_nonstream_body(text="group answer")),
   ])
   let manager = manager_with(transport~, config=local_config())
   refresh_ok(manager)
@@ -798,7 +798,7 @@ async test "text-only catalog blocks image inference before transport" {
 ///|
 async test "default model port executes routing groups through the gateway" {
   let transport = chat_transport(posts=[
-    buffered_post(status=200, body=messages_nonstream_body(text="group answer")),
+    buffered_post(status=200, body=chat_nonstream_body(text="group answer")),
   ])
   let manager = manager_with(transport~, config=local_config())
   refresh_ok(manager)

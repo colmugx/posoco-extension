@@ -22,6 +22,13 @@ fn profile_catalog_body() -> String {
     ) +
     "," +
     model_entry(
+      id="workbuddy-ai/deepseek-v4.1-flash-sg",
+      name="WorkBuddy DeepSeek V4.1 Flash",
+      owned_by="workbuddy-ai",
+      fields="\"reasoning\":true,\"supported_reasoning_levels\":[{\"effort\":\"low\"},{\"effort\":\"high\"}],\"context_window\":128000,\"modalities\":{\"input\":[\"text\"]}",
+    ) +
+    "," +
+    model_entry(
       id="kimi/kimi-k2.5",
       name="Kimi K2.5",
       owned_by="moonshot",
@@ -503,4 +510,43 @@ async test "magpie kimi compact runs KimiXml strategy over streamed responses pa
   let raw_body = captured_post_body(transport, 0)
   assert_true(raw_body.contains("Kimi") || raw_body.contains("first"))
   assert_false(raw_body.contains("\"temperature\""))
+}
+
+///|
+async test "magpie plugin-backed deepseek model without native_endpoints executes via ChatCompletions with profile protections" {
+  let transport = profile_transport(posts=[
+    buffered_post(status=200, body=chat_stop_body("ok")),
+  ])
+  let manager = manager_with(transport~, config=local_config())
+  refresh_ok(manager)
+  let reports : Ref[Array[MagpieExecutionReport]] = Ref([])
+  let port = select_and_port(
+    manager,
+    "workbuddy-ai/deepseek-v4.1-flash-sg",
+    policy=AllowGatewayGroups,
+    preference=Any,
+    report_log=reports,
+  )
+  assert_eq(port.provider_config().compact_threshold, Some(0.80))
+  let res = port.chat(
+    exec_scope(session="sess-wb"),
+    user_text("solve"),
+    [make_tool("bravo"), make_tool("alpha")],
+    chat_options(),
+    NoStream,
+  )
+  assert_eq(res.completion.message.content, [@posoco.Content::Text("ok")])
+  assert_eq(reports.val[0].protocol, ChatCompletions)
+  assert_eq(reports.val[0].kind, GatewayTranslated)
+  guard @json.parse(captured_post_body(transport, 0)) is Json::Object(body) else {
+    fail("expected JSON body")
+  }
+  assert_false(body.contains("thinking"))
+  guard body.get("tools") is Some(Json::Array([Json::Object(t0), _])) else {
+    fail("expected ordered tools")
+  }
+  guard t0.get("function") is Some(Json::Object(f0)) else {
+    fail("expected function")
+  }
+  assert_eq(f0.get("name"), Some(Json::string("alpha")))
 }

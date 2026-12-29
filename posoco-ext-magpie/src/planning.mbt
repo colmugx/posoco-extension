@@ -706,8 +706,10 @@ fn transport_capability(
 /// 1. Protocols with declared-fact blockers are never eligible; no policy
 ///    repairs declared facts.
 /// 2. `NativeOnly` accepts only declared-native endpoints and full
-///    guarantees. `AllowGatewayGroups` also delegates explicitly selected
-///    routing groups to the gateway unless native fidelity is required.
+///    guarantees. `AllowGatewayGroups` delegates both routing groups and
+///    concrete models without declared `native_endpoints` to the gateway
+///    unless upstream-native fidelity (`signed_thinking_replay` or
+///    `native_prompt_caching`) is required.
 ///    `AllowTranslated` accepts the rest with visible fidelity risks.
 /// 3. When signed thinking or native prompt caching is required and a
 ///    declared native Messages endpoint exists, that protocol wins.
@@ -741,31 +743,34 @@ pub fn plan_protocol(
     }
     let unguaranteed = evaluation.unguaranteed.length() > 0
     let native_declared = evaluation.native_path is Some(_)
-    // A routing group cannot advertise an upstream-native endpoint:
-    // its serving model may change on every call. A group-specific policy
-    // delegates ordinary requests without weakening concrete-model fidelity.
-    // Signed-thinking replay and native prompt caching still require native
-    // upstream guarantees and are never assumed from a group.
-    let group_delegation = entry.meta.is_routing_group &&
-      policy is AllowGatewayGroups &&
+    // Routing groups and plugin-backed concrete models may omit
+    // `native_endpoints` (the field is optional in Magpie's `/v1/models`).
+    // Under `AllowGatewayGroups`, delegate ordinary requests through the
+    // gateway while still refusing upstream-native fidelity guarantees
+    // (`signed_thinking_replay` / `native_prompt_caching`) without a declared
+    // native Messages endpoint.
+    let gateway_delegation = policy is AllowGatewayGroups &&
       !requirements.signed_thinking_replay &&
       !requirements.native_prompt_caching
     if !(policy is AllowTranslated ||
       (!unguaranteed && native_declared) ||
-      group_delegation) {
-      let strict_endpoint = policy is NativeOnly ||
-        (policy is AllowGatewayGroups && !entry.meta.is_routing_group)
-      let policy_reasons = if !native_declared && strict_endpoint {
-        ["no declared native endpoint under the {policy} policy"]
-      } else if entry.meta.is_routing_group &&
-        policy is AllowGatewayGroups &&
+      gateway_delegation) {
+      let policy_reasons = if !native_declared && policy is NativeOnly {
+        ["no declared native endpoint under the \{policy} policy"]
+      } else if policy is AllowGatewayGroups &&
         (
           requirements.signed_thinking_replay ||
           requirements.native_prompt_caching
         ) {
-        [
-          "routing groups cannot guarantee upstream-native thinking replay or prompt caching",
-        ]
+        if entry.meta.is_routing_group {
+          [
+            "routing groups cannot guarantee upstream-native thinking replay or prompt caching",
+          ]
+        } else {
+          [
+            "no declared native endpoint under the \{policy} policy for upstream-native thinking replay or prompt caching",
+          ]
+        }
       } else {
         []
       }
@@ -919,12 +924,13 @@ fn pick_with_reasons(
       Some(native)
     }
     None =>
-      if entry.meta.is_routing_group && requirements.reasoning_effort is Some(_) {
+      if !requirements.signed_thinking_replay &&
+        !requirements.native_prompt_caching {
         match
           find_first(eligible.iter(), fn(e) { e.protocol is ChatCompletions }) {
           Some(chat) => {
             reasons.push(
-              "routing groups with reasoning_effort prefer ChatCompletions for non-Anthropic upstream compatibility",
+              "no declared native endpoint; preferring ChatCompletions for broadest gateway compatibility",
             )
             Some(chat)
           }

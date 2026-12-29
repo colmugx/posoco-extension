@@ -527,12 +527,36 @@ test "routing groups are delegated without weakening native model policy" {
   inspect(plan.kind, content="GatewayTranslated")
   inspect(plan.endpoint_path is None, content="true")
   inspect(plan.lossy_opt_in, content="false")
-  let strict_model = entry_of(
+  let undeclared_model = entry_of(
     model_entry(id="relay/no-native-endpoint", owned_by="relay"),
   )
-  guard plan_protocol(strict_model, requirements~, policy=AllowGatewayGroups)
-    is Incompatible(_) else {
-    fail("gateway-group policy must not loosen concrete-model selection")
+  guard plan_protocol(undeclared_model, requirements~) is Incompatible(_) else {
+    fail("NativeOnly must still reject undeclared concrete models")
+  }
+  guard plan_protocol(
+      undeclared_model,
+      requirements~,
+      policy=AllowGatewayGroups,
+    )
+    is Planned(undeclared_plan) else {
+    fail("AllowGatewayGroups must delegate undeclared concrete models")
+  }
+  inspect(undeclared_plan.protocol, content="ChatCompletions")
+  inspect(undeclared_plan.kind, content="GatewayTranslated")
+  inspect(undeclared_plan.lossy_opt_in, content="false")
+  for
+    strict_req in [
+      MagpieRequirements::MagpieRequirements(signed_thinking_replay=true),
+      MagpieRequirements::MagpieRequirements(native_prompt_caching=true),
+    ] {
+    guard plan_protocol(
+        undeclared_model,
+        requirements=strict_req,
+        policy=AllowGatewayGroups,
+      )
+      is Incompatible(_) else {
+      fail("undeclared concrete models must not promise native-only fidelity")
+    }
   }
 }
 
@@ -593,4 +617,48 @@ test "auto/ routing groups plan via ChatCompletions and concrete models respect 
   }
   inspect(ds_plan.protocol, content="ChatCompletions")
   inspect(ds_plan.endpoint_path == Some("/v1/chat/completions"), content="true")
+}
+
+///|
+test "workbuddy-ai plugin model without native_endpoints delegates via ChatCompletions and interpolates NativeOnly error" {
+  let entry = entry_of(
+    model_entry(
+      id="workbuddy-ai/deepseek-v4.1-flash-sg",
+      owned_by="workbuddy-ai",
+      fields="\"reasoning\":true,\"supported_reasoning_levels\":[{\"effort\":\"low\"},{\"effort\":\"high\"},{\"effort\":\"max\"}],\"context_window\":128000,\"modalities\":{\"input\":[\"text\"]}",
+    ),
+  )
+  let req = MagpieRequirements::MagpieRequirements(
+    tools=true,
+    streaming=true,
+    reasoning_effort=Some("high"),
+    cancellation=true,
+  )
+  guard plan_protocol(entry, requirements=req, policy=AllowGatewayGroups)
+    is Planned(plan) else {
+    fail("plugin-backed concrete model must plan under AllowGatewayGroups")
+  }
+  inspect(plan.protocol, content="ChatCompletions")
+  inspect(plan.kind, content="GatewayTranslated")
+  inspect(plan.endpoint_path is None, content="true")
+  inspect(plan.lossy_opt_in, content="false")
+
+  guard plan_protocol(entry, requirements=req, policy=NativeOnly)
+    is Incompatible(blocked) else {
+    fail("NativeOnly must still reject undeclared concrete model")
+  }
+  inspect(
+    blocked.blockers
+    .iter()
+    .all(fn(blocker) {
+      blocker.reasons
+      .iter()
+      .any(fn(reason) {
+        reason.contains(
+          "no declared native endpoint under the NativeOnly policy",
+        )
+      })
+    }),
+    content="true",
+  )
 }
