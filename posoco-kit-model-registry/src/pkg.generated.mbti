@@ -1,0 +1,21 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-kit-model-registry"
+
+import {
+  "colmugx/posoco-kit-deepseek",
+  "colmugx/posoco-kit-model-profile",
+  "colmugx/posoco-kit-qwen",
+  "moonbitlang/core/ref",
+  "posoco/devkit",
+}
+
+// Values
+pub fn default_model_profiles(deepseek_policy? : @posoco-kit-deepseek.DeepSeekPolicy, deepseek_prompt_profile? : String, kimi_send_prompt_cache_key? : Bool, kimi_rejection_state? : @ref.Ref[Bool]?, qwen_config? : @posoco-kit-qwen.QwenWireConfig, openai_send_prompt_cache_key? : Bool, ctx? : @devkit.ExtContext, source? : String) -> @posoco-kit-model-profile.ModelProfileRegistry
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

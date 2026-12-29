@@ -161,6 +161,7 @@ fn go_rate_limited_port(
   )
 }
 
+///|
 fn go_wire_protocol(wire : @zen.WireKind) -> @profile.WireProtocol {
   match wire {
     @zen.Messages => @profile.WireProtocol::Messages

@@ -1,0 +1,33 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-kit-qwen"
+
+import {
+  "colmugx/posoco-kit-model-profile",
+  "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn qwen_compact(@posoco-kit-model-profile.CompactContext) -> @kernel.CompactResult raise @error.ModelError
+
+pub fn qwen_matches(@posoco-kit-model-profile.ModelIdentity) -> Bool
+
+pub fn qwen_patch_chat_body(Map[String, @json.Json], @posoco-kit-model-profile.RequestContext, config? : QwenWireConfig) -> Unit
+
+pub fn qwen_profile(config? : QwenWireConfig) -> @posoco-kit-model-profile.ModelProfile
+
+// Errors
+
+// Types and methods
+pub(all) struct QwenWireConfig {
+  enable_thinking : Bool?
+  preserve_thinking : Bool
+  emit_preserve_thinking : Bool
+  tool_stream : Bool
+}
+pub fn QwenWireConfig::default() -> Self
+
+// Type aliases
+
+// Traits

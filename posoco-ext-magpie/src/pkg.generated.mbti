@@ -4,6 +4,7 @@ package "colmugx/posoco-ext-magpie"
 import {
   "colmugx/posoco-kit-messages",
   "colmugx/posoco-kit-model-management",
+  "colmugx/posoco-kit-model-profile",
   "colmugx/posoco/error",
   "colmugx/posoco/kernel",
   "colmugx/posoco/port",
@@ -392,7 +393,7 @@ pub fn MagpieModelMetadata::supports_image_output(Self) -> Bool
 pub fn MagpieModelMetadata::to_repr(Self) -> @debug.Repr
 
 type MagpieModelPort
-pub fn MagpieModelPort::MagpieModelPort(manager~ : MagpieManager, transport? : &MagpieTransport, policy? : MagpieTranslationPolicy, preference? : MagpiePreference, require_signed_thinking_replay? : Bool, require_native_prompt_caching? : Bool, require_reasoning_output? : Bool, report_sink? : (MagpieExecutionReport) -> Unit) -> Self
+pub fn MagpieModelPort::MagpieModelPort(manager~ : MagpieManager, transport? : &MagpieTransport, policy? : MagpieTranslationPolicy, preference? : MagpiePreference, require_signed_thinking_replay? : Bool, require_native_prompt_caching? : Bool, require_reasoning_output? : Bool, profiles? : @posoco-kit-model-profile.ModelProfileRegistry?, messages_cache_mode? : @posoco-kit-messages.MessagesCacheMode, report_sink? : (MagpieExecutionReport) -> Unit) -> Self
 pub async fn MagpieModelPort::chat(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @types.StreamMode) -> @kernel.ModelCallResult raise @error.ModelError
 pub async fn MagpieModelPort::compact(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @kernel.CompactTrigger) -> @kernel.CompactResult raise @error.ModelError
 pub fn MagpieModelPort::provider_config(Self) -> @port.ProviderConfig

@@ -53,8 +53,9 @@ pub(all) struct CustomConfig {
   compact_threshold : Double?
   supports_images : Bool
   send_prompt_cache_key : Bool
+  model_profile : String?
 }
-pub fn CustomConfig::CustomConfig(String, base_url~ : String, model~ : String, endpoint_prefix? : String, protocol? : CustomProtocol, auth? : CustomAuth, max_output_tokens? : Int32, reasoning_effort? : String?, thinking_efforts? : Array[String], context_window? : Int32?, compact_threshold? : Double?, supports_images? : Bool, send_prompt_cache_key? : Bool) -> Self
+pub fn CustomConfig::CustomConfig(String, base_url~ : String, model~ : String, endpoint_prefix? : String, protocol? : CustomProtocol, auth? : CustomAuth, max_output_tokens? : Int32, reasoning_effort? : String?, thinking_efforts? : Array[String], context_window? : Int32?, compact_threshold? : Double?, supports_images? : Bool, send_prompt_cache_key? : Bool, model_profile? : String?) -> Self
 pub fn CustomConfig::equal(Self, Self) -> Bool
 pub fn CustomConfig::not_equal(Self, Self) -> Bool
 pub fn CustomConfig::to_repr(Self) -> @debug.Repr

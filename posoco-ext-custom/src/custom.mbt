@@ -138,6 +138,7 @@ fn build_wire_headers(
   headers
 }
 
+///|
 fn custom_wire_protocol(protocol : CustomProtocol) -> @profile.WireProtocol {
   match protocol {
     ChatCompletions => @profile.WireProtocol::ChatCompletions

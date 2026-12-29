@@ -79,13 +79,7 @@ async fn CustomModelPort::chat_messages(
     }
     Stream(on_chunk) => {
       let body = hooks.apply_json_body(
-        build_messages_request(
-          config,
-          messages,
-          tools,
-          options,
-          stream=true,
-        ),
+        build_messages_request(config, messages, tools, options, stream=true),
         req_ctx,
       )
       let client = @http.post_stream(

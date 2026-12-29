@@ -197,9 +197,7 @@ pub impl @posoco.ModelPort for DeepSeekModelPort with fn compact(
       _stream,
       _disable,
     ) raise @posoco.ModelError {
-      self.ds_compact_completion_messages(
-        req_messages, req_tools, req_options,
-      )
+      self.ds_compact_completion_messages(req_messages, req_tools, req_options)
     },
   })
 }

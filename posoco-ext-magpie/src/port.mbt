@@ -287,7 +287,10 @@ pub impl @posoco.ModelPort for MagpieModelPort with fn chat(
     first_result
   }
   if prepared.strip_injected_tail {
-    { completion: final_result.completion, processed_messages: original_messages, }
+    {
+      completion: final_result.completion,
+      processed_messages: original_messages,
+    }
   } else {
     final_result
   }

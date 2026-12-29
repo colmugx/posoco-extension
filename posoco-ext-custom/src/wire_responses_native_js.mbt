@@ -79,13 +79,7 @@ async fn CustomModelPort::chat_responses(
     }
     Stream(on_chunk) => {
       let body = hooks.apply_json_body(
-        build_responses_request(
-          config,
-          messages,
-          tools,
-          options,
-          stream=true,
-        ),
+        build_responses_request(config, messages, tools, options, stream=true),
         req_ctx,
       )
       let headers = build_wire_headers(config, self.request_headers)

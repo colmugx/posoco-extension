@@ -1,0 +1,146 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-kit-model-profile"
+
+import {
+  "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
+  "colmugx/posoco/port",
+  "colmugx/posoco/types",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "posoco/devkit",
+}
+
+// Values
+pub fn profiled_model_port(inner~ : &@port.ModelPort, profile~ : ModelProfile, identity~ : ModelIdentity, capabilities~ : EndpointCapabilities, thinking? : Bool, effort? : String?, retry_at_low? : (() -> &@port.ModelPort)?, compact_call? : (async (Array[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, Bool, Bool) -> @kernel.Completion raise @error.ModelError)?, ctx? : @devkit.ExtContext, source? : String) -> &@port.ModelPort
+
+// Errors
+
+// Types and methods
+pub(all) struct CompactContext {
+  scope : @kernel.InvocationScope
+  messages : Array[@kernel.Message]
+  tools : Array[@kernel.ToolDef]
+  options : @types.ChatOptions
+  trigger : @kernel.CompactTrigger
+  context_window : Int32?
+  identity : ModelIdentity
+  capabilities : EndpointCapabilities
+  call_model : async (Array[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, Bool, Bool) -> @kernel.Completion raise @error.ModelError
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EndpointCapabilities {
+  wire : WireProtocol
+  is_native_endpoint : Bool
+  wire_owns_reasoning_schema : Bool
+  allows_prompt_cache_key : Bool
+  allows_vendor_body_fields : Bool
+  supports_prefix_replay_compact : Bool
+  supports_images : Bool
+}
+pub fn EndpointCapabilities::equal(Self, Self) -> Bool
+pub fn EndpointCapabilities::gateway_translated(WireProtocol, supports_images? : Bool) -> Self
+pub fn EndpointCapabilities::native(WireProtocol, allows_prompt_cache_key? : Bool, allows_vendor_body_fields? : Bool, supports_prefix_replay_compact? : Bool, supports_images? : Bool) -> Self
+pub fn EndpointCapabilities::not_equal(Self, Self) -> Bool
+pub fn EndpointCapabilities::openrouter(supports_images? : Bool, allows_prompt_cache_key? : Bool) -> Self
+pub fn EndpointCapabilities::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ModelIdentity {
+  raw_id : String
+  provider_hint : String?
+  vendor_prefix : String?
+  slug : String
+  is_routing_group : Bool
+}
+pub fn ModelIdentity::equal(Self, Self) -> Bool
+pub fn ModelIdentity::not_equal(Self, Self) -> Bool
+pub fn ModelIdentity::parse(String, provider_hint? : String?, is_routing_group? : Bool) -> Self
+pub fn ModelIdentity::to_repr(Self) -> @debug.Repr
+
+pub(all) struct ModelProfile {
+  id : String
+  matches : (ModelIdentity) -> Bool
+  compact_threshold : Double?
+  prepare_request : (Array[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, RequestContext) -> PreparedRequest
+  wire_hooks : (RequestContext) -> WireHooks
+  should_retry_low_effort : (@kernel.Completion, RequestContext) -> Bool
+  compact : (async (CompactContext) -> @kernel.CompactResult raise @error.ModelError)?
+}
+pub fn ModelProfile::hooks(Self, RequestContext) -> WireHooks
+pub fn ModelProfile::prepare(Self, Array[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, RequestContext) -> PreparedRequest
+pub fn ModelProfile::standard() -> Self
+
+pub struct ModelProfileRegistry {
+  profiles : Array[ModelProfile]
+}
+pub fn ModelProfileRegistry::by_id(Self, String) -> ModelProfile?
+pub fn ModelProfileRegistry::new(Array[ModelProfile]) -> Self
+pub fn ModelProfileRegistry::resolve(Self, ModelIdentity) -> ModelProfile
+pub fn ModelProfileRegistry::resolve_override(Self, ModelIdentity, String?) -> ModelProfile
+
+pub(all) struct PreparedRequest {
+  messages : Array[@kernel.Message]
+  tools : Array[@kernel.ToolDef]
+  options : @types.ChatOptions
+  strip_injected_tail : Bool
+}
+
+type ProfiledModelPort
+pub async fn ProfiledModelPort::chat(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @types.StreamMode) -> @kernel.ModelCallResult raise @error.ModelError
+pub async fn ProfiledModelPort::compact(Self, @kernel.InvocationScope, ArrayView[@kernel.Message], Array[@kernel.ToolDef], @types.ChatOptions, @kernel.CompactTrigger) -> @kernel.CompactResult raise @error.ModelError
+pub fn ProfiledModelPort::provider_config(Self) -> @port.ProviderConfig
+pub impl @port.ModelPort for ProfiledModelPort
+
+pub(all) struct RequestContext {
+  identity : ModelIdentity
+  capabilities : EndpointCapabilities
+  session_id : String?
+  tools_present : Bool
+  streaming : Bool
+  thinking : Bool
+  effort : String?
+  is_compact : Bool
+}
+pub fn RequestContext::RequestContext(identity~ : ModelIdentity, capabilities~ : EndpointCapabilities, session_id? : String?, tools_present? : Bool, streaming? : Bool, thinking? : Bool, effort? : String?, is_compact? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StreamVerdict {
+  Continue
+  Abort(category~ : String, message~ : String)
+}
+pub fn StreamVerdict::equal(Self, Self) -> Bool
+pub fn StreamVerdict::not_equal(Self, Self) -> Bool
+pub fn StreamVerdict::to_repr(Self) -> @debug.Repr
+
+pub(all) struct WireHooks {
+  patch_body : (Map[String, @json.Json], RequestContext) -> Unit raise @error.ModelError
+  inspect_stream : ((@types.StreamAccumulator, Bool) -> StreamVerdict)?
+  on_http_error : ((Int32, String) -> Unit)?
+  explicit_terminal_required : (RequestContext) -> Bool
+}
+pub fn WireHooks::apply_body(Self, Map[String, @json.Json], RequestContext) -> Unit raise @error.ModelError
+pub fn WireHooks::apply_json_body(Self, @json.Json, RequestContext) -> @json.Json raise @error.ModelError
+pub fn WireHooks::check_stream(Self, @types.StreamAccumulator, done~ : Bool) -> StreamVerdict
+pub fn WireHooks::noop() -> Self
+pub fn WireHooks::notify_http_error(Self, Int32, String) -> Unit
+pub fn WireHooks::requires_explicit_terminal(Self, RequestContext) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WireProtocol {
+  ChatCompletions
+  Responses
+  Messages
+}
+pub fn WireProtocol::equal(Self, Self) -> Bool
+pub fn WireProtocol::not_equal(Self, Self) -> Bool
+pub fn WireProtocol::output(Self, &Logger) -> Unit
+pub fn WireProtocol::to_id(Self) -> String
+pub fn WireProtocol::to_repr(Self) -> @debug.Repr
+pub fn WireProtocol::to_string(Self) -> String
+pub impl Show for WireProtocol
+
+// Type aliases
+
+// Traits

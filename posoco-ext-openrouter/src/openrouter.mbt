@@ -98,6 +98,7 @@ fn OpenRouterModelPort::learn_cache_key_rejection(
   }
 }
 
+///|
 fn OpenRouterModelPort::resolve_profile(
   self : OpenRouterModelPort,
 ) -> (
@@ -113,9 +114,9 @@ fn OpenRouterModelPort::resolve_profile(
     supports_images=self.config.supports_images,
     allows_prompt_cache_key=self.config.send_prompt_cache_key,
   )
-  let profile = @registry.default_model_profiles(
-    source="posoco_ext_openrouter",
-  ).resolve(identity)
+  let profile = @registry.default_model_profiles(source="posoco_ext_openrouter").resolve(
+    identity,
+  )
   (identity, capabilities, profile)
 }
 

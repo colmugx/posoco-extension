@@ -142,10 +142,7 @@ fn messages_ok_body() -> String {
     "role": Json::string("assistant"),
     "model": Json::string("glm-5.3"),
     "content": Json::array([
-      Json::object({
-        "type": Json::string("text"),
-        "text": Json::string("ok"),
-      }),
+      Json::object({ "type": Json::string("text"), "text": Json::string("ok") }),
     ]),
     "stop_reason": Json::string("end_turn"),
     "stop_sequence": Json::null(),
@@ -222,17 +219,16 @@ async test "magpie deepseek native orders tools, injects thinking, and retries e
   )
   assert_eq(res.completion.message.content, [@posoco.Content::Text("recovered")])
   assert_eq(transport.post_calls.length(), 2)
-  guard @json.parse(captured_post_body(transport, 0)) is Json::Object(first_body) else {
+  guard @json.parse(captured_post_body(transport, 0))
+    is Json::Object(first_body) else {
     fail("expected JSON body")
   }
   assert_eq(
     first_body.get("thinking"),
     Some(Json::object({ "type": Json::string("enabled") })),
   )
-  guard first_body.get("tools") is Some(Json::Array([
-    Json::Object(t0),
-    Json::Object(t1),
-  ])) else {
+  guard first_body.get("tools")
+    is Some(Json::Array([Json::Object(t0), Json::Object(t1)])) else {
     fail("expected two tools")
   }
   guard t0.get("function") is Some(Json::Object(f0)) else {
@@ -243,7 +239,8 @@ async test "magpie deepseek native orders tools, injects thinking, and retries e
   }
   assert_eq(f0.get("name"), Some(Json::string("alpha")))
   assert_eq(f1.get("name"), Some(Json::string("bravo")))
-  guard @json.parse(captured_post_body(transport, 1)) is Json::Object(second_body) else {
+  guard @json.parse(captured_post_body(transport, 1))
+    is Json::Object(second_body) else {
     fail("expected retry JSON body")
   }
   assert_eq(second_body.get("reasoning_effort"), Some(Json::string("low")))
@@ -342,7 +339,8 @@ async test "magpie native messages applies cache_control while translated skips 
     { temperature: Some(0.5), max_output_tokens: None, },
     NoStream,
   )
-  guard @json.parse(captured_post_body(transport, 0)) is Json::Object(native_body) else {
+  guard @json.parse(captured_post_body(transport, 0))
+    is Json::Object(native_body) else {
     fail("expected native messages JSON")
   }
   assert_eq(
@@ -420,9 +418,7 @@ async test "magpie deepseek stream aborts on repeated reasoning suffix" {
       "choices": Json::array([
         Json::object({
           "index": Json::number(0),
-          "delta": Json::object({
-            "reasoning_content": Json::string(text),
-          }),
+          "delta": Json::object({ "reasoning_content": Json::string(text) }),
         }),
       ]),
     }).stringify()
@@ -448,8 +444,7 @@ async test "magpie deepseek stream aborts on repeated reasoning suffix" {
     )
     false
   } catch {
-    @posoco.ModelError::Transport(msg) =>
-      msg.contains("reasoning_repetition")
+    @posoco.ModelError::Transport(msg) => msg.contains("reasoning_repetition")
     _ => false
   }
   assert_true(aborted)

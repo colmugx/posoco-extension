@@ -180,11 +180,7 @@ fn build_chat_request(
       }
     }
     let hooks = profile.hooks(req_ctx)
-    let _ = try {
-      hooks.apply_body(body, req_ctx)
-    } catch {
-      _ => ()
-    }
+    let _ = hooks.apply_body(body, req_ctx) catch { _ => () }
   }
   if stream {
     body["stream"] = Json::boolean(true)

@@ -70,6 +70,7 @@ fn zen_deepseek_applies(config : OpenCodeZenConfig) -> Bool {
   @compatible.resolve(config.model).id == "deepseek"
 }
 
+///|
 fn zen_wire_protocol(wire : WireKind) -> @profile.WireProtocol {
   match wire {
     Messages => @profile.WireProtocol::Messages

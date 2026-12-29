@@ -285,3 +285,44 @@ test "block tracker parses multi-line openui table fenced block" {
   assert_true(frozen)
   assert_eq(stmt_count, 3)
 }
+
+///|
+test "flush_stream_immediate drains only the target stream kind" {
+  let hub = StreamHub::new()
+  hub.ingest("s1", "t1", "reasoning", "Full thinking buffer text.", 1000L)
+  hub.ingest("s1", "t1", "assistant", "Pending answer text.", 1000L)
+
+  let flushed = hub.flush_stream_immediate("s1", "t1", "reasoning")
+  assert_eq(flushed.length(), 1)
+  assert_eq(flushed[0].kind, "reasoning")
+  assert_eq(flushed[0].phase, Idle)
+  assert_eq(flushed[0].backlog, 0)
+  assert_eq(flushed[0].delta, "Full thinking buffer text.")
+  assert_true(hub.has_active_for_session("s1"))
+
+  let rest = hub.flush_stream_immediate("s1", "t1", "assistant")
+  assert_eq(rest.length(), 1)
+  assert_eq(rest[0].kind, "assistant")
+  assert_eq(rest[0].phase, Idle)
+  assert_eq(rest[0].delta, "Pending answer text.")
+  assert_false(hub.has_active())
+}
+
+///|
+test "flush_session_immediate drains only the target session" {
+  let hub = StreamHub::new()
+  hub.ingest("s1", "t1", "reasoning", "S1 thinking.", 1000L)
+  hub.ingest("s1", "t2", "assistant", "S1 answer.", 1000L)
+  hub.ingest("s2", "t1", "assistant", "S2 answer.", 1000L)
+
+  let flushed = hub.flush_session_immediate("s1")
+  assert_eq(flushed.length(), 2)
+  assert_false(hub.has_active_for_session("s1"))
+  assert_true(hub.has_active_for_session("s2"))
+
+  let s2 = hub.flush_session_immediate("s2")
+  assert_eq(s2.length(), 1)
+  assert_eq(s2[0].session_id, "s2")
+  assert_eq(s2[0].delta, "S2 answer.")
+  assert_false(hub.has_active())
+}

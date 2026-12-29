@@ -1,0 +1,25 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-kit-glm"
+
+import {
+  "colmugx/posoco-kit-model-profile",
+  "colmugx/posoco/error",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn glm_matches(@posoco-kit-model-profile.ModelIdentity) -> Bool
+
+pub fn glm_patch_wire_body(Map[String, @json.Json], @posoco-kit-model-profile.RequestContext) -> Unit raise @error.ModelError
+
+pub fn glm_profile() -> @posoco-kit-model-profile.ModelProfile
+
+pub fn glm_validate_messages_temperature(Double?) -> Unit raise @error.ModelError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

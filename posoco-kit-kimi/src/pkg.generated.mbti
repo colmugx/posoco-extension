@@ -1,0 +1,41 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-kit-kimi"
+
+import {
+  "colmugx/posoco-kit-model-profile",
+  "colmugx/posoco/error",
+  "colmugx/posoco/kernel",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+}
+
+// Values
+pub const KIMI_COMPACT_THRESHOLD : Double = 0.85
+
+pub async fn kimi_compact(@posoco-kit-model-profile.CompactContext) -> @kernel.CompactResult raise @error.ModelError
+
+pub fn kimi_compact_split(Array[@kernel.Message]) -> (Array[@kernel.Message], Array[@kernel.Message])?
+
+pub fn kimi_learn_prompt_cache_key_rejection(@ref.Ref[Bool], String) -> Unit
+
+pub fn kimi_matches(@posoco-kit-model-profile.ModelIdentity) -> Bool
+
+pub fn kimi_patch_wire_body(Map[String, @json.Json], @posoco-kit-model-profile.RequestContext, send_prompt_cache_key? : Bool, rejection_state? : @ref.Ref[Bool]?) -> Unit
+
+pub fn kimi_profile(send_prompt_cache_key? : Bool, rejection_state? : @ref.Ref[Bool]?) -> @posoco-kit-model-profile.ModelProfile
+
+pub fn kimi_sanitize_messages(Array[@kernel.Message]) -> Array[@kernel.Message]
+
+pub fn kimi_summary_text(@kernel.Completion) -> String
+
+pub fn kimi_tail_start(Array[@kernel.Message]) -> Int32?
+
+pub fn sanitize_tool_call_id(String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

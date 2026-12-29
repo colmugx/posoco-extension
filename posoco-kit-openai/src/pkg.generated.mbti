@@ -1,0 +1,24 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-kit-openai"
+
+import {
+  "colmugx/posoco-kit-model-profile",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn openai_is_reasoning_model(String) -> Bool
+
+pub fn openai_matches(@posoco-kit-model-profile.ModelIdentity) -> Bool
+
+pub fn openai_patch_wire_body(Map[String, @json.Json], @posoco-kit-model-profile.RequestContext, send_prompt_cache_key? : Bool) -> Unit
+
+pub fn openai_profile(send_prompt_cache_key? : Bool) -> @posoco-kit-model-profile.ModelProfile
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

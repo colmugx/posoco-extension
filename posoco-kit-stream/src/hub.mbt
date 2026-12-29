@@ -139,6 +139,98 @@ pub fn StreamHub::finish_turn(
 }
 
 ///|
+fn StreamHub::drain_stream_entry(
+  self : StreamHub,
+  key : String,
+  st : ActiveStream,
+) -> StreamFrameDelta? {
+  ignore(self)
+  let delta = st.pacer.flush_immediate()
+  let block_deltas = if st.kind == "assistant" {
+    let b = st.blocks.push(delta)
+    for f in st.blocks.finish() {
+      b.push(f)
+    }
+    b
+  } else {
+    []
+  }
+  st.finished_blocks = true
+  let _ = key
+  if !delta.is_empty() || !block_deltas.is_empty() || st.last_phase != Idle {
+    Some({
+      session_id: st.session_id,
+      turn_id: st.turn_id,
+      kind: st.kind,
+      phase: Idle,
+      delta,
+      backlog: 0,
+      current_cps: 0.0,
+      render_stalls: st.pacer.render_stalls(),
+      api_stalls: st.pacer.api_stalls(),
+      blocks: block_deltas,
+    })
+  } else {
+    None
+  }
+}
+
+///|
+/// Immediately drain a single stream (`session_id`, `turn_id`, `kind`), leaving
+/// sibling streams (such as an active assistant answer) untouched.
+pub fn StreamHub::flush_stream_immediate(
+  self : StreamHub,
+  session_id : String,
+  turn_id : String,
+  kind : String,
+) -> Array[StreamFrameDelta] {
+  let out : Array[StreamFrameDelta] = []
+  let key = stream_key(session_id, turn_id, kind)
+  match self.streams.get(key) {
+    Some(st) => {
+      match self.drain_stream_entry(key, st) {
+        Some(frame) => out.push(frame)
+        None => ()
+      }
+      self.streams.remove(key)
+      self.prune_order()
+    }
+    None => ()
+  }
+  out
+}
+
+///|
+/// Immediately drain every buffered stream belonging to `session_id` without
+/// disturbing other sessions.
+pub fn StreamHub::flush_session_immediate(
+  self : StreamHub,
+  session_id : String,
+) -> Array[StreamFrameDelta] {
+  let out : Array[StreamFrameDelta] = []
+  let remove_keys : Array[String] = []
+  for key in self.order {
+    match self.streams.get(key) {
+      Some(st) if st.session_id == session_id => {
+        match self.drain_stream_entry(key, st) {
+          Some(frame) => out.push(frame)
+          None => ()
+        }
+        remove_keys.push(key)
+      }
+      _ => ()
+    }
+  }
+  if !remove_keys.is_empty() {
+    for k in remove_keys {
+      self.streams.remove(k)
+    }
+    self.prune_order()
+  }
+  out
+}
+
+///|
 /// Immediately drain all buffered text for a turn (used when closing or in
 /// instant/test settlement).
 pub fn StreamHub::flush_turn_immediate(
@@ -151,32 +243,9 @@ pub fn StreamHub::flush_turn_immediate(
   for key in self.order {
     match self.streams.get(key) {
       Some(st) if st.session_id == session_id && st.turn_id == turn_id => {
-        let delta = st.pacer.flush_immediate()
-        let block_deltas = if st.kind == "assistant" {
-          let b = st.blocks.push(delta)
-          for f in st.blocks.finish() {
-            b.push(f)
-          }
-          b
-        } else {
-          []
-        }
-        st.finished_blocks = true
-        if !delta.is_empty() ||
-          !block_deltas.is_empty() ||
-          st.last_phase != Idle {
-          out.push({
-            session_id: st.session_id,
-            turn_id: st.turn_id,
-            kind: st.kind,
-            phase: Idle,
-            delta,
-            backlog: 0,
-            current_cps: 0.0,
-            render_stalls: st.pacer.render_stalls(),
-            api_stalls: st.pacer.api_stalls(),
-            blocks: block_deltas,
-          })
+        match self.drain_stream_entry(key, st) {
+          Some(frame) => out.push(frame)
+          None => ()
         }
         remove_keys.push(key)
       }
