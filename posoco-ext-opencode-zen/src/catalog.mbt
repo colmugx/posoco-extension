@@ -70,6 +70,38 @@ fn zen_deepseek_applies(config : OpenCodeZenConfig) -> Bool {
   @compatible.resolve(config.model).id == "deepseek"
 }
 
+fn zen_wire_protocol(wire : WireKind) -> @profile.WireProtocol {
+  match wire {
+    Messages => @profile.WireProtocol::Messages
+    Responses => @profile.WireProtocol::Responses
+    _ => @profile.WireProtocol::ChatCompletions
+  }
+}
+
+///|
+/// Resolve the model-family profile for a Zen slot through the shared registry.
+fn zen_resolve_profile(
+  config : OpenCodeZenConfig,
+) -> (
+  @profile.ModelIdentity,
+  @profile.EndpointCapabilities,
+  @profile.ModelProfile,
+) {
+  let identity = @profile.ModelIdentity::parse(
+    config.model,
+    provider_hint=Some(zen_provider_id),
+  )
+  let capabilities = @profile.EndpointCapabilities::native(
+    zen_wire_protocol(config.wire),
+    allows_vendor_body_fields=true,
+    supports_images=config.supports_images,
+  )
+  let profile = @registry.default_model_profiles(
+    source="posoco_ext_opencode_zen",
+  ).resolve(identity)
+  (identity, capabilities, profile)
+}
+
 ///|
 /// Build one catalog slot for a Zen model. `surface` drives the picker:
 /// a level-bearing reasoning surface shows `off` (when thinking can be
@@ -107,28 +139,33 @@ fn zen_catalog_slot(
       }),
     )
   }
-  // Install DeepSeek-only policy on this exact selected Chat Completions
-  // model slot. GLM/Kimi/Messages/Responses keep their original ports.
-  let applies = zen_deepseek_applies(config)
-  let policy = @ds.DeepSeekPolicy::default_protections()
-  let inspector : ((@posoco.StreamAccumulator, Bool) -> StreamVerdict)? = if applies {
-    Some(fn(acc, done) {
-      match policy.observe(acc, done~) {
-        None => StreamVerdict::Continue
-        Some(breach) =>
-          StreamVerdict::Abort(
-            category=breach.category(),
-            message=breach.message(),
-          )
-      }
-    })
-  } else {
-    None
+  /// Install the matched model-family profile on this slot (DeepSeek, Kimi, GLM,
+  /// Qwen, OpenAI). Unmatched models receive the no-op standard profile.
+  let (identity, capabilities, profile) = zen_resolve_profile(config)
+  let req_ctx = @profile.RequestContext::RequestContext(
+    identity~,
+    capabilities~,
+    thinking=config.thinking,
+    effort=config.reasoning_effort,
+  )
+  let hooks = profile.hooks(req_ctx)
+  let inspector : ((@posoco.StreamAccumulator, Bool) -> StreamVerdict)? = match
+    hooks.inspect_stream {
+    Some(inspect) =>
+      Some(fn(acc, done) {
+        match inspect(acc, done) {
+          @profile.StreamVerdict::Continue => StreamVerdict::Continue
+          @profile.StreamVerdict::Abort(category~, message~) =>
+            StreamVerdict::Abort(category~, message~)
+        }
+      })
+    None => None
   }
   let inner : &@posoco.ModelPort = zen_anchored_compact_port(
     OpenCodeZenModelPort(config).with_inspector(inspector~),
   )
-  let retry_at_low : (() -> &@posoco.ModelPort)? = if applies &&
+  let retry_at_low : (() -> &@posoco.ModelPort)? = if profile.id == "deepseek" &&
+    config.wire == ChatCompletions &&
     config.thinking_efforts.contains("low") {
     let low_config = config.with_reasoning_effort("low") catch {
       err =>
@@ -145,12 +182,15 @@ fn zen_catalog_slot(
   } else {
     None
   }
-  let port : &@posoco.ModelPort = if applies {
-    @ds.deepseek_policy_port(
+  let port : &@posoco.ModelPort = if profile.id != "standard" {
+    @profile.profiled_model_port(
       inner~,
-      policy~,
+      profile~,
+      identity~,
+      capabilities~,
+      thinking=config.thinking,
+      effort=config.reasoning_effort,
       retry_at_low~,
-      inject_convergence=true,
       source="posoco_ext_opencode_zen",
     )
   } else {

@@ -30,5 +30,7 @@ import {
   "posoco/kit-chat-completions@0.1.0",
   "colmugx/posoco-kit-responses@0.1.0",
   "colmugx/posoco-kit-messages@0.1.0",
+  "colmugx/posoco-kit-model-profile@0.1.0",
+  "colmugx/posoco-kit-model-registry@0.1.0",
   "colmugx/posoco-kit-rate-limit@0.1.0",
 }

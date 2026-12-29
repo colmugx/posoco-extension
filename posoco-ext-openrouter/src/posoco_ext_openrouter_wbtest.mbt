@@ -1223,3 +1223,53 @@ test "openrouter decision errors name the provider and the model" {
   assert_true(down is @posoco.DecisionError::Transport(_))
   assert_true(down.to_string().contains("provider=openrouter"))
 }
+
+///|
+test "openrouter resolves deepseek profile without injecting reasoning_content or thinking" {
+  let port = OpenRouterModelPort(
+    OpenRouterConfig(
+      "sk-or-test",
+      model="deepseek/deepseek-r1",
+      context_window=Some(128000),
+      thinking=true,
+      reasoning_effort=Some("high"),
+    ),
+  )
+  assert_eq(port.provider_config().compact_threshold, Some(0.80))
+  let (identity, capabilities, profile) = port.resolve_profile()
+  assert_eq(profile.id, "deepseek")
+  assert_true(capabilities.wire_owns_reasoning_schema)
+  assert_false(capabilities.allows_vendor_body_fields)
+  let req_ctx = @profile.RequestContext::RequestContext(
+    identity~,
+    capabilities~,
+    tools_present=true,
+    thinking=true,
+    effort=Some("high"),
+  )
+  let tools : Array[@posoco.ToolDef] = [
+    @posoco.ToolDef::ToolDef(
+      name=@posoco.ToolName::unchecked("bravo"),
+      description="bravo",
+      input_schema=Json::object(Map([])),
+      owner=@posoco.OwnerId::unchecked("test"),
+      policy=@posoco.ExecutionPolicy::Sequential,
+      provenance=None,
+    ),
+    @posoco.ToolDef::ToolDef(
+      name=@posoco.ToolName::unchecked("alpha"),
+      description="alpha",
+      input_schema=Json::object(Map([])),
+      owner=@posoco.OwnerId::unchecked("test"),
+      policy=@posoco.ExecutionPolicy::Sequential,
+      provenance=None,
+    ),
+  ]
+  let prepared = profile.prepare([], tools, chat_options(), req_ctx)
+  assert_eq(prepared.tools[0].name.to_string(), "alpha")
+  assert_eq(prepared.tools[1].name.to_string(), "bravo")
+  let body : Map[String, Json] = Map([])
+  profile.hooks(req_ctx).apply_body(body, req_ctx)
+  assert_eq(body.get("thinking"), None)
+  assert_eq(body.get("reasoning_content"), None)
+}

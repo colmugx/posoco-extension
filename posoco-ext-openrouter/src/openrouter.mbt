@@ -98,18 +98,51 @@ fn OpenRouterModelPort::learn_cache_key_rejection(
   }
 }
 
+fn OpenRouterModelPort::resolve_profile(
+  self : OpenRouterModelPort,
+) -> (
+  @profile.ModelIdentity,
+  @profile.EndpointCapabilities,
+  @profile.ModelProfile,
+) {
+  let identity = @profile.ModelIdentity::parse(
+    self.config.model,
+    provider_hint=Some("openrouter"),
+  )
+  let capabilities = @profile.EndpointCapabilities::openrouter(
+    supports_images=self.config.supports_images,
+    allows_prompt_cache_key=self.config.send_prompt_cache_key,
+  )
+  let profile = @registry.default_model_profiles(
+    source="posoco_ext_openrouter",
+  ).resolve(identity)
+  (identity, capabilities, profile)
+}
+
 ///|
 /// Reasoning vocabulary stays undeclared (the router learns levels from the
 /// slot, not from here); the auto-compact metadata from settings IS reported
 /// so the Agent can build its per-turn RunPolicy from the active model's own
-/// numbers.
+/// numbers. When settings omit `compact_threshold` but `context_window` is
+/// declared, the matched model-family profile supplies its default threshold.
 pub impl @posoco.ModelPort for OpenRouterModelPort with fn provider_config(
   self : OpenRouterModelPort,
 ) -> @posoco.ProviderConfig {
+  let threshold = match self.config.compact_threshold {
+    Some(t) => Some(t)
+    None =>
+      match self.config.context_window {
+        Some(w) if w > 0 => {
+          let (_, _, profile) = self.resolve_profile()
+          profile.compact_threshold
+        }
+        _ => None
+      }
+  }
   @posoco.ProviderConfig::ProviderConfig(
     reasoning_effort_values=[],
     context_window=self.config.context_window,
-    compact_threshold=self.config.compact_threshold,
+    compact_threshold=threshold,
   )
 }
 

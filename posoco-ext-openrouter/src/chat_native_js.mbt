@@ -32,33 +32,61 @@ pub impl @posoco.ModelPort for OpenRouterModelPort with fn chat(
   options : @posoco.ChatOptions,
   stream : @posoco.StreamMode,
 ) -> @posoco.ModelCallResult raise @posoco.ModelError {
-  let messages_owned = messages.to_owned()
+  let original_messages = messages.to_owned()
+  let streaming = stream is Stream(_)
+  let (identity, capabilities, profile) = self.resolve_profile()
+  let sid = scope.session_id.to_string()
+  let req_ctx = @profile.RequestContext::RequestContext(
+    identity~,
+    capabilities~,
+    session_id=if sid.is_empty() { None } else { Some(sid) },
+    tools_present=!tools.is_empty(),
+    streaming~,
+    thinking=self.config.thinking,
+    effort=self.config.reasoning_effort,
+  )
+  let prepared = profile.prepare(original_messages, tools, options, req_ctx)
+  let hooks = profile.hooks(req_ctx)
+  let messages_owned = prepared.messages
+  let wire_tools = prepared.tools
+  let wire_options = prepared.options
   let cache_key = self.prompt_cache_key(scope)
+  let restore_messages = if prepared.strip_injected_tail {
+    original_messages
+  } else {
+    messages_owned
+  }
   match stream {
     NoStream => {
-      let body = build_chat_request(
-        self.config,
-        messages_owned,
-        tools,
-        options,
-        false,
-        cache_key,
+      let body = hooks.apply_json_body(
+        build_chat_request(
+          self.config,
+          messages_owned,
+          wire_tools,
+          wire_options,
+          false,
+          cache_key,
+        ),
+        req_ctx,
       )
       let resp_json = self.openrouter_post_chat_json(body, "chat")
       let completion = decode_chat_response(resp_json)
       @posoco.ModelCallResult::{
         completion,
-        processed_messages: messages_owned,
+        processed_messages: restore_messages,
       }
     }
     Stream(on_chunk) => {
-      let body = build_chat_request(
-        self.config,
-        messages_owned,
-        tools,
-        options,
-        true,
-        cache_key,
+      let body = hooks.apply_json_body(
+        build_chat_request(
+          self.config,
+          messages_owned,
+          wire_tools,
+          wire_options,
+          true,
+          cache_key,
+        ),
+        req_ctx,
       )
       let headers = build_headers(self.config)
       let url = chat_url(self.config)
@@ -136,6 +164,15 @@ pub impl @posoco.ModelPort for OpenRouterModelPort with fn chat(
                 } else {
                   let _ = process_openrouter_sse(payload, state, on_chunk)
                 }
+                match hooks.check_stream(state.acc, done~) {
+                  @profile.StreamVerdict::Continue => ()
+                  @profile.StreamVerdict::Abort(category~, message~) => {
+                    client.close()
+                    raise @posoco.ModelError::Transport(
+                      "openrouter stream aborted (category=\{category}): \{message}",
+                    )
+                  }
+                }
               }
             } else if trimmed == "" && data_buffer.length() > 0 {
               data_buffer = ""
@@ -168,7 +205,7 @@ pub impl @posoco.ModelPort for OpenRouterModelPort with fn chat(
       let completion = state.to_completion()
       @posoco.ModelCallResult::{
         completion,
-        processed_messages: messages_owned,
+        processed_messages: restore_messages,
       }
     }
   }

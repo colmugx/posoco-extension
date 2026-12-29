@@ -739,3 +739,40 @@ test "responses wire placement ignores model id" {
     ),
   )
 }
+
+///|
+test "custom model_profile auto-matches deepseek/kimi and respects none override" {
+  let ds_auto = CustomModelPort(
+    "my-relay",
+    CustomConfig(
+      "sk",
+      base_url="https://example.com/v1",
+      model="deepseek/deepseek-v4-pro",
+      context_window=Some(128000),
+    ),
+  )
+  assert_eq(ds_auto.provider_config().compact_threshold, Some(0.80))
+
+  let kimi_auto = CustomModelPort(
+    "my-relay",
+    CustomConfig(
+      "sk",
+      base_url="https://example.com/v1",
+      model="moonshotai/kimi-k2.5",
+      context_window=Some(256000),
+    ),
+  )
+  assert_eq(kimi_auto.provider_config().compact_threshold, Some(0.85))
+
+  let disabled = CustomModelPort(
+    "my-relay",
+    CustomConfig(
+      "sk",
+      base_url="https://example.com/v1",
+      model="deepseek/deepseek-v4-pro",
+      context_window=Some(128000),
+      model_profile=Some("none"),
+    ),
+  )
+  assert_eq(disabled.provider_config().compact_threshold, None)
+}

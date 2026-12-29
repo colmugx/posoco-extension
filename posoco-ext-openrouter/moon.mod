@@ -8,6 +8,8 @@ import {
   "colmugx/posoco-kit-rate-limit@0.1.0",
   "posoco/kit-chat-completions@0.1.0",
   "colmugx/posoco-kit-compact-summary@0.1.0",
+  "colmugx/posoco-kit-model-profile@0.1.0",
+  "colmugx/posoco-kit-model-registry@0.1.0",
   "posoco/ext-llm@0.2.0",
   "posoco/ext-oauth@0.1.0",
 }

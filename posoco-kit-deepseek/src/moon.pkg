@@ -1,6 +1,8 @@
 import {
   "colmugx/posoco",
   "posoco/devkit",
+  "colmugx/posoco-kit-model-profile" @profile,
+  "colmugx/posoco-kit-compact-evict" @evict,
   "moonbitlang/core/debug",
 }
 

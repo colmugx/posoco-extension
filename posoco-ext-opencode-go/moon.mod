@@ -6,6 +6,8 @@ import {
   "colmugx/posoco@0.28.5",
   "colmugx/posoco-ext-opencode-zen@0.2.0",
   "colmugx/posoco-kit-deepseek@0.1.0",
+  "colmugx/posoco-kit-model-profile@0.1.0",
+  "colmugx/posoco-kit-model-registry@0.1.0",
   "posoco/devkit@0.4.1",
   "colmugx/posoco-kit-rate-limit@0.1.0",
   "posoco/ext-llm@0.2.0",

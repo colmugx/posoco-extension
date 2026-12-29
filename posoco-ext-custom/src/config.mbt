@@ -89,6 +89,9 @@ pub(all) struct CustomConfig {
   /// Opts in to a provider-side `prompt_cache_key` on the chat-completions
   /// wire, derived from the session id.
   send_prompt_cache_key : Bool
+  /// Optional model-family profile override: `None`/`"auto"` matches by model
+  /// id, `"none"` disables family profiles, or an explicit id selects one.
+  model_profile : String?
 }
 
 ///|
@@ -115,6 +118,7 @@ pub fn CustomConfig::CustomConfig(
   compact_threshold~ : Double? = None,
   supports_images~ : Bool = false,
   send_prompt_cache_key~ : Bool = false,
+  model_profile~ : String? = None,
 ) -> CustomConfig {
   {
     api_key,
@@ -130,6 +134,7 @@ pub fn CustomConfig::CustomConfig(
     compact_threshold,
     supports_images,
     send_prompt_cache_key,
+    model_profile,
   }
 }
 

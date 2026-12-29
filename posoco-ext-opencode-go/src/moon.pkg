@@ -2,6 +2,8 @@ import {
   "colmugx/posoco",
   "colmugx/posoco-ext-opencode-zen" @zen,
   "colmugx/posoco-kit-deepseek" @ds,
+  "colmugx/posoco-kit-model-profile" @profile,
+  "colmugx/posoco-kit-model-registry" @registry,
   "colmugx/posoco-ext-opencode-zen/compatible",
   "posoco/devkit",
   "colmugx/posoco-kit-rate-limit" @ratelimit,

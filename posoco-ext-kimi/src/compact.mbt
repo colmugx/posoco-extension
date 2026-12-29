@@ -1,58 +1,18 @@
 ///|
-/// Index of the message that starts the preserved tail: the second
-/// user/assistant message counting from the end.
 fn kimi_tail_start(messages : Array[@posoco.Message]) -> Int32? {
-  let mut seen = 0
-  let mut i = messages.length() - 1
-  while i >= 0 {
-    match messages[i] {
-      UserMessage(..) | AssistantMessage(..) => {
-        seen += 1
-        if seen == 2 {
-          return Some(i)
-        }
-      }
-      _ => ()
-    }
-    i -= 1
-  }
-  None
+  @kimi_kit.kimi_tail_start(messages)
 }
 
 ///|
 fn kimi_compact_split(
   messages : Array[@posoco.Message],
 ) -> (Array[@posoco.Message], Array[@posoco.Message])? {
-  let tail_start = match kimi_tail_start(messages) {
-    Some(i) => i
-    None => return None
-  }
-  if tail_start == 0 {
-    return None
-  }
-  let head : Array[@posoco.Message] = []
-  let tail : Array[@posoco.Message] = []
-  for i in 0..<tail_start {
-    head.push(messages[i])
-  }
-  for i in tail_start..<messages.length() {
-    tail.push(messages[i])
-  }
-  Some((head, tail))
+  @kimi_kit.kimi_compact_split(messages)
 }
 
 ///|
 fn kimi_summary_text(completion : @posoco.Completion) -> String {
-  completion.message.content
-  .filter_map(fn(block) {
-    match block {
-      Text(text) => Some(text)
-      Image(..) => None
-    }
-  })
-  .join(" ")
-  .trim()
-  .to_owned()
+  @kimi_kit.kimi_summary_text(completion)
 }
 
 ///|
@@ -113,29 +73,37 @@ async fn KimiModelPort::kimi_compact_completion(
 ///|
 pub impl @posoco.ModelPort for KimiModelPort with fn compact(
   self : KimiModelPort,
-  _scope : @posoco.InvocationScope,
+  scope : @posoco.InvocationScope,
   messages : ArrayView[@posoco.Message],
-  _tools : Array[@posoco.ToolDef],
-  _options : @posoco.ChatOptions,
-  _trigger : @posoco.CompactTrigger,
+  tools : Array[@posoco.ToolDef],
+  options : @posoco.ChatOptions,
+  trigger : @posoco.CompactTrigger,
 ) -> @posoco.CompactResult raise @posoco.ModelError {
-  let (head, tail) = match kimi_compact_split(messages.to_owned()) {
-    Some(split) => split
-    None =>
-      raise @posoco.ModelError::ResponseParse(
-        "kimi compact has nothing to summarize (fewer than two user/assistant messages)",
-      )
-  }
-  let prompt = @compact_summary.build_summary_prompt(
-    @compact_summary.SummaryTemplate::KimiXml,
-    @compact_summary.serialize_for_summary(head),
+  let identity = @profile.ModelIdentity::parse(
+    self.config.model,
+    provider_hint=Some("kimi"),
   )
-  let completion = self.kimi_compact_completion(prompt)
-  let summary = kimi_summary_text(completion)
-  if summary.length() == 0 {
-    raise @posoco.ModelError::ResponseParse(
-      "kimi compact produced an empty summary",
-    )
-  }
-  @compact_summary.build_replace_result(summary, tail)
+  let capabilities = @profile.EndpointCapabilities::native(
+    Responses,
+    allows_prompt_cache_key=self.config.send_prompt_cache_key,
+  )
+  @kimi_kit.kimi_compact({
+    scope,
+    messages: messages.to_owned(),
+    tools,
+    options,
+    trigger,
+    context_window: self.config.context_window,
+    identity,
+    capabilities,
+    call_model: async fn(
+      prompt_messages,
+      _tools,
+      _opts,
+      _stream,
+      _disable,
+    ) raise @posoco.ModelError {
+      self.kimi_compact_completion(prompt_messages)
+    },
+  })
 }

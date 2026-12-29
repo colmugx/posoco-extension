@@ -146,9 +146,46 @@ fn build_chat_request(
     Some(n) => body["max_tokens"] = Json::number(n.to_double())
     None => ()
   }
-  // Vendor request shaping is owned by the selected compatibility module;
-  // this standard Chat Completions builder never handles model dialects.
-  @compatible.resolve(model).apply_request(body, thinking, reasoning_effort)
+  let identity = @profile.ModelIdentity::parse(
+    model,
+    provider_hint=Some("opencode"),
+  )
+  let profile = @registry.default_model_profiles().resolve(identity)
+  let req_ctx = @profile.RequestContext::RequestContext(
+    identity~,
+    capabilities=@profile.EndpointCapabilities::native(
+      ChatCompletions,
+      allows_vendor_body_fields=true,
+      supports_images~,
+    ),
+    tools_present=!tools.is_empty(),
+    streaming=stream,
+    thinking~,
+    effort=reasoning_effort,
+  )
+  if profile.id == "standard" {
+    if thinking {
+      match reasoning_effort {
+        Some(value) if value != "none" && value != "off" =>
+          body["reasoning_effort"] = Json::string(value)
+        _ => ()
+      }
+    }
+  } else {
+    if thinking {
+      match reasoning_effort {
+        Some(value) if value != "none" && value != "off" =>
+          body["reasoning_effort"] = Json::string(value)
+        _ => ()
+      }
+    }
+    let hooks = profile.hooks(req_ctx)
+    let _ = try {
+      hooks.apply_body(body, req_ctx)
+    } catch {
+      _ => ()
+    }
+  }
   if stream {
     body["stream"] = Json::boolean(true)
     body["stream_options"] = Json::object({

@@ -77,37 +77,56 @@ async fn CustomModelPort::chat_chat_completions(
   options : @posoco.ChatOptions,
   stream : @posoco.StreamMode,
 ) -> @posoco.ModelCallResult raise @posoco.ModelError {
+  let (identity, capabilities, profile) = self.resolve_profile(config)
+  let sid = scope.session_id.to_string()
+  let streaming = stream is Stream(_)
+  let req_ctx = @profile.RequestContext::RequestContext(
+    identity~,
+    capabilities~,
+    session_id=if sid.is_empty() { None } else { Some(sid) },
+    tools_present=!tools.is_empty(),
+    streaming~,
+    thinking=config.reasoning_effort is Some(_),
+    effort=config.reasoning_effort,
+  )
+  let hooks = profile.hooks(req_ctx)
   let cache_key = custom_resolve_cache_key(
     config.send_prompt_cache_key,
     self.prompt_cache_key_rejected_now(),
-    scope.session_id.to_string(),
+    sid,
   )
   match stream {
     NoStream => {
-      let body = build_chat_request(
-        messages,
-        tools,
-        options,
-        config.model,
-        false,
-        config.reasoning_effort,
-        cache_key,
-        config.supports_images,
+      let body = hooks.apply_json_body(
+        build_chat_request(
+          messages,
+          tools,
+          options,
+          config.model,
+          false,
+          config.reasoning_effort,
+          cache_key,
+          config.supports_images,
+        ),
+        req_ctx,
       )
       let resp_json = self.custom_post_chat_json(config, body, "chat")
       let completion = decode_chat_response(resp_json)
       @posoco.ModelCallResult::{ completion, processed_messages: messages, }
     }
     Stream(on_chunk) => {
-      let body = build_chat_request(
-        messages,
-        tools,
-        options,
-        config.model,
-        true,
-        config.reasoning_effort,
-        cache_key,
-        config.supports_images,
+      let body = hooks.apply_json_body(
+        build_chat_request(
+          messages,
+          tools,
+          options,
+          config.model,
+          true,
+          config.reasoning_effort,
+          cache_key,
+          config.supports_images,
+        ),
+        req_ctx,
       )
       let headers = build_wire_headers(config, self.request_headers)
       let url = chat_url(config)
@@ -193,6 +212,15 @@ async fn CustomModelPort::chat_chat_completions(
                 }
                 data_buffer = payload
                 done = process_custom_chat_sse(payload, acc, on_chunk)
+                match hooks.check_stream(acc, done~) {
+                  @profile.StreamVerdict::Continue => ()
+                  @profile.StreamVerdict::Abort(category~, message~) => {
+                    client.close()
+                    raise @posoco.ModelError::Transport(
+                      "custom provider stream aborted (category=\{category}): \{message}",
+                    )
+                  }
+                }
               }
             } else if trimmed == "" && data_buffer.length() > 0 {
               data_buffer = ""

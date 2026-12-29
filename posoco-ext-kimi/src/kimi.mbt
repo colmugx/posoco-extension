@@ -35,9 +35,11 @@ fn KimiModelPort::learn_prompt_cache_key_rejection(
   self : KimiModelPort,
   body_text : String,
 ) -> Unit {
-  if !self.prompt_cache_key_rejection_state.val &&
-    @chatkit.is_prompt_cache_key_rejection(body_text) {
-    self.prompt_cache_key_rejection_state.val = true
+  @kimi_kit.kimi_learn_prompt_cache_key_rejection(
+    self.prompt_cache_key_rejection_state,
+    body_text,
+  )
+  if self.prompt_cache_key_rejection_state.val {
     self.prompt_cache_key_rejected = true
   }
 }

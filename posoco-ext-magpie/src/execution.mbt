@@ -68,6 +68,9 @@ priv struct ExecCall {
   lossy : Bool
   supports_images : Bool
   catalog_max_output_tokens : Int32?
+  req_ctx : @profile.RequestContext
+  hooks : @profile.WireHooks
+  messages_cache_mode : @messages.MessagesCacheMode
 }
 
 ///|
@@ -136,6 +139,9 @@ async fn post_response_json(
   ) catch {
     error => raise transport_error("\{stage}.post", error.to_string())
   }
+  if !is_http_success(code) {
+    call.hooks.notify_http_error(code, text)
+  }
   require_http_success(stage, code, text)
   @json.parse(text) catch {
     _ =>
@@ -165,6 +171,7 @@ async fn open_event_stream(
   }
   if !is_http_success(code) {
     let err_body = drain_error_body(stream) catch { _ => "" }
+    call.hooks.notify_http_error(code, err_body)
     require_http_success(stage, code, err_body)
     // require_http_success only raises; unreachable fallthrough:
     raise @posoco.ModelError::Transport(
@@ -219,7 +226,7 @@ async fn execute_messages(
     temperature=options.temperature,
     extra_top_level=extra,
   )
-  let body = @messages.encode_request(
+  let raw_body = @messages.encode_request(
     model=call.model_id,
     max_tokens=output_budget(options, call.catalog_max_output_tokens),
     system=system_json,
@@ -227,6 +234,17 @@ async fn execute_messages(
     tools=wire_tools,
     options=request_options,
   )
+  let cached_body = if call.plan.kind is Native &&
+    call.messages_cache_mode != @messages.MessagesCacheMode::CacheUnchanged {
+    @messages.apply_messages_cache_policy(
+      raw_body,
+      call.messages_cache_mode,
+      capabilities=@messages.MessagesCacheCapabilities::native(),
+    )
+  } else {
+    raw_body
+  }
+  let body = call.hooks.apply_json_body(cached_body, call.req_ctx)
   // Non-streaming: buffered POST, kit-side parse.
   if !streaming {
     let root = post_response_json(call, "messages", endpoint, headers, body)
@@ -277,6 +295,17 @@ async fn execute_messages(
                 _ => ()
               }
               raise error
+            }
+          }
+          match call.hooks.check_stream(acc, done~) {
+            @profile.StreamVerdict::Continue => ()
+            @profile.StreamVerdict::Abort(category~, message~) => {
+              event_stream.close_stream() catch {
+                _ => ()
+              }
+              raise @posoco.ModelError::Transport(
+                "magpie stream aborted (stage=messages.stream, category=\{category}): \{message}",
+              )
             }
           }
         }
@@ -467,7 +496,10 @@ async fn execute_responses(
   let endpoint = execution_endpoint(call.config, call.plan)
   let streaming = stream is Stream(_)
   let headers = exec_headers(call.config, call.session, streaming~)
-  let body = responses_request(call, messages, tools, options, streaming)
+  let body = call.hooks.apply_json_body(
+    responses_request(call, messages, tools, options, streaming),
+    call.req_ctx,
+  )
   if !streaming {
     let root = post_response_json(call, "responses", endpoint, headers, body)
     @responses.validate_terminal_response(
@@ -524,6 +556,17 @@ async fn execute_responses(
                   _ => ()
                 }
                 raise error
+              }
+            }
+            match call.hooks.check_stream(acc, done~) {
+              @profile.StreamVerdict::Continue => ()
+              @profile.StreamVerdict::Abort(category~, message~) => {
+                event_stream.close_stream() catch {
+                  _ => ()
+                }
+                raise @posoco.ModelError::Transport(
+                  "magpie stream aborted (stage=responses.stream, category=\{category}): \{message}",
+                )
               }
             }
           }
@@ -881,7 +924,7 @@ async fn execute_chat(
     Some(effort) => body_map["reasoning_effort"] = Json::string(effort)
     None => ()
   }
-  let body = Json::object(body_map)
+  let body = call.hooks.apply_json_body(Json::object(body_map), call.req_ctx)
   if !streaming {
     let root = post_response_json(call, "chat", endpoint, headers, body)
     let (completion, usage, served, response_id) = decode_chat_response(root)
@@ -954,6 +997,17 @@ async fn execute_chat(
                     _ => ()
                   }
                   raise error
+                }
+              }
+              match call.hooks.check_stream(acc, done~) {
+                @profile.StreamVerdict::Continue => ()
+                @profile.StreamVerdict::Abort(category~, message~) => {
+                  event_stream.close_stream() catch {
+                    _ => ()
+                  }
+                  raise @posoco.ModelError::Transport(
+                    "magpie stream aborted (stage=chat.stream, category=\{category}): \{message}",
+                  )
                 }
               }
             }

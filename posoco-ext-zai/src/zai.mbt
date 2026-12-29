@@ -132,17 +132,8 @@ fn build_request_options(
   options : @posoco.ChatOptions,
   stream~ : Bool = false,
 ) -> @messages.MessagesRequestOptions raise @posoco.ModelError {
-  let temperature : Double? = match options.temperature {
-    Some(t) =>
-      if t > 1.0 {
-        raise @posoco.ModelError::RequestBuild(
-          "zai request build failure (stage=temperature, category=range): messages temperature must be within [0, 1]",
-        )
-      } else {
-        Some(t)
-      }
-    None => None
-  }
+  @glm_kit.glm_validate_messages_temperature(options.temperature)
+  let temperature : Double? = options.temperature
   let extra : Array[(String, Json)] = [
     ("reasoning_effort", Json::string(config.reasoning_effort)),
   ]

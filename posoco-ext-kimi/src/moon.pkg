@@ -3,7 +3,8 @@ import {
   "posoco/devkit",
   "colmugx/posoco-kit-rate-limit" @ratelimit,
   "posoco/kit-chat-completions" @chatkit,
-  "colmugx/posoco-kit-compact-summary" @compact_summary,
+  "colmugx/posoco-kit-kimi" @kimi_kit,
+  "colmugx/posoco-kit-model-profile" @profile,
   "colmugx/posoco-kit-responses" @responses,
   "posoco/ext-llm" @llm,
   "posoco/ext-oauth" @oauth,
@@ -18,6 +19,7 @@ import {
 
 import {
   "moonbitlang/core/async",
+  "colmugx/posoco-kit-compact-summary" @compact_summary,
 } for "wbtest"
 
 #cfg(target = "native")

@@ -1,6 +1,8 @@
 import {
   "colmugx/posoco",
   "colmugx/posoco-kit-model-management" @modelmgmt,
+  "colmugx/posoco-kit-model-profile" @profile,
+  "colmugx/posoco-kit-model-registry" @registry,
   "colmugx/posoco-kit-messages" @messages,
   "colmugx/posoco-kit-responses" @responses,
   "posoco/kit-chat-completions" @chatkit,

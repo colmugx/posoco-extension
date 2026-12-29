@@ -1,0 +1,9 @@
+import {
+  "posoco/devkit",
+  "colmugx/posoco-kit-model-profile" @profile,
+  "colmugx/posoco-kit-deepseek" @dk,
+  "colmugx/posoco-kit-kimi" @kimi_kit,
+  "colmugx/posoco-kit-glm" @glm_kit,
+  "colmugx/posoco-kit-qwen" @qwen_kit,
+  "colmugx/posoco-kit-openai" @openai_kit,
+}

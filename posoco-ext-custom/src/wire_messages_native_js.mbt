@@ -17,10 +17,25 @@ async fn CustomModelPort::chat_messages(
   options : @posoco.ChatOptions,
   stream : @posoco.StreamMode,
 ) -> @posoco.ModelCallResult raise @posoco.ModelError {
-  let _ = scope
+  let (identity, capabilities, profile) = self.resolve_profile(config)
+  let sid = scope.session_id.to_string()
+  let streaming = stream is Stream(_)
+  let req_ctx = @profile.RequestContext::RequestContext(
+    identity~,
+    capabilities~,
+    session_id=if sid.is_empty() { None } else { Some(sid) },
+    tools_present=!tools.is_empty(),
+    streaming~,
+    thinking=config.reasoning_effort is Some(_),
+    effort=config.reasoning_effort,
+  )
+  let hooks = profile.hooks(req_ctx)
   match stream {
     NoStream => {
-      let body = build_messages_request(config, messages, tools, options)
+      let body = hooks.apply_json_body(
+        build_messages_request(config, messages, tools, options),
+        req_ctx,
+      )
       let (response, body_data) = @http.post_binary(
         messages_url(config),
         @utf8.encode(body.stringify())[:],
@@ -63,12 +78,15 @@ async fn CustomModelPort::chat_messages(
       }
     }
     Stream(on_chunk) => {
-      let body = build_messages_request(
-        config,
-        messages,
-        tools,
-        options,
-        stream=true,
+      let body = hooks.apply_json_body(
+        build_messages_request(
+          config,
+          messages,
+          tools,
+          options,
+          stream=true,
+        ),
+        req_ctx,
       )
       let client = @http.post_stream(
         messages_url(config),

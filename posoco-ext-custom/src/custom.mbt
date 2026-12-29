@@ -138,18 +138,65 @@ fn build_wire_headers(
   headers
 }
 
+fn custom_wire_protocol(protocol : CustomProtocol) -> @profile.WireProtocol {
+  match protocol {
+    ChatCompletions => @profile.WireProtocol::ChatCompletions
+    Responses => @profile.WireProtocol::Responses
+    Messages => @profile.WireProtocol::Messages
+  }
+}
+
+///|
+fn CustomModelPort::resolve_profile(
+  self : CustomModelPort,
+  config : CustomConfig,
+) -> (
+  @profile.ModelIdentity,
+  @profile.EndpointCapabilities,
+  @profile.ModelProfile,
+) {
+  let identity = @profile.ModelIdentity::parse(
+    config.model,
+    provider_hint=Some(self.provider_id),
+  )
+  let capabilities = @profile.EndpointCapabilities::native(
+    custom_wire_protocol(config.protocol),
+    allows_prompt_cache_key=config.send_prompt_cache_key,
+    allows_vendor_body_fields=true,
+    supports_images=config.supports_images,
+  )
+  let profile = @registry.default_model_profiles(
+    kimi_send_prompt_cache_key=config.send_prompt_cache_key,
+    kimi_rejection_state=Some(self.prompt_cache_key_rejection_state),
+    source="posoco_ext_custom",
+  ).resolve_override(identity, config.model_profile)
+  (identity, capabilities, profile)
+}
+
 ///|
 /// Reasoning vocabulary stays undeclared (the router learns levels from the
 /// slot, not from here); the auto-compact metadata from `models[]` settings IS
 /// reported so the Agent can build its per-turn RunPolicy from the active
-/// model's own numbers.
+/// model's own numbers. When omitted with a declared `context_window`, the
+/// matched model-family profile supplies its default threshold.
 pub impl @posoco.ModelPort for CustomModelPort with fn provider_config(
   self : CustomModelPort,
 ) -> @posoco.ProviderConfig {
+  let threshold = match self.config.compact_threshold {
+    Some(t) => Some(t)
+    None =>
+      match self.config.context_window {
+        Some(w) if w > 0 => {
+          let (_, _, profile) = self.resolve_profile(self.config)
+          profile.compact_threshold
+        }
+        _ => None
+      }
+  }
   @posoco.ProviderConfig::ProviderConfig(
     reasoning_effort_values=[],
     context_window=self.config.context_window,
-    compact_threshold=self.config.compact_threshold,
+    compact_threshold=threshold,
   )
 }
 

@@ -54,8 +54,36 @@ pub impl @posoco.ModelPort for CustomModelPort with fn chat(
   options : @posoco.ChatOptions,
   stream : @posoco.StreamMode,
 ) -> @posoco.ModelCallResult raise @posoco.ModelError {
-  let messages_owned = messages.to_owned()
-  self.custom_call(scope, self.config, messages_owned, tools, options, stream)
+  let original_messages = messages.to_owned()
+  let streaming = stream is Stream(_)
+  let (identity, capabilities, profile) = self.resolve_profile(self.config)
+  let sid = scope.session_id.to_string()
+  let req_ctx = @profile.RequestContext::RequestContext(
+    identity~,
+    capabilities~,
+    session_id=if sid.is_empty() { None } else { Some(sid) },
+    tools_present=!tools.is_empty(),
+    streaming~,
+    thinking=self.config.reasoning_effort is Some(_),
+    effort=self.config.reasoning_effort,
+  )
+  let prepared = profile.prepare(original_messages, tools, options, req_ctx)
+  let result = self.custom_call(
+    scope,
+    self.config,
+    prepared.messages,
+    prepared.tools,
+    prepared.options,
+    stream,
+  )
+  if prepared.strip_injected_tail {
+    @posoco.ModelCallResult::{
+      completion: result.completion,
+      processed_messages: original_messages,
+    }
+  } else {
+    result
+  }
 }
 
 ///|

@@ -1,0 +1,6 @@
+import {
+  "colmugx/posoco",
+  "colmugx/posoco-kit-model-profile" @profile,
+  "posoco/kit-chat-completions" @chatkit,
+  "colmugx/posoco-kit-compact-summary" @compact_summary,
+}

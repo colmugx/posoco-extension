@@ -1,23 +1,6 @@
 ///|
 fn sanitize_tool_call_id(id : String) -> String {
-  let buf = StringBuilder()
-  for ch in id {
-    if (ch >= 'a' && ch <= 'z') ||
-      (ch >= 'A' && ch <= 'Z') ||
-      (ch >= '0' && ch <= '9') ||
-      ch == '_' ||
-      ch == '-' {
-      buf.write_char(ch)
-    } else {
-      buf.write_char('_')
-    }
-  }
-  let sanitized = buf.to_string()
-  if sanitized.length() > 64 {
-    sanitized.exact_view(end=64).to_owned()
-  } else {
-    sanitized
-  }
+  @kimi_kit.sanitize_tool_call_id(id)
 }
 
 ///|

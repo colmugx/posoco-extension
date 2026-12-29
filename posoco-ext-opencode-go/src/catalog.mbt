@@ -161,11 +161,18 @@ fn go_rate_limited_port(
   )
 }
 
+fn go_wire_protocol(wire : @zen.WireKind) -> @profile.WireProtocol {
+  match wire {
+    @zen.Messages => @profile.WireProtocol::Messages
+    @zen.Responses => @profile.WireProtocol::Responses
+    _ => @profile.WireProtocol::ChatCompletions
+  }
+}
+
 ///|
 /// Build one catalog slot for a Go model: the anchored-compact wire port
-/// wrapped in the rate-limit recovery decorator, and — on the `deepseek*`
-/// chat-completions slots — the DeepSeek contract outermost, so request-side
-/// ordering and the reset enrichment apply on every attempt.
+/// wrapped in the rate-limit recovery decorator, and the matched model-family
+/// profile outermost (DeepSeek, Kimi, GLM, Qwen, OpenAI).
 fn go_catalog_slot(
   config : @zen.OpenCodeZenConfig,
   surface : @zen.ZenReasoningSurface?,
@@ -173,6 +180,21 @@ fn go_catalog_slot(
   policy~ : @ds.DeepSeekPolicy? = None,
   ctx~ : @devkit.ExtContext = @devkit.ExtContext::default(),
 ) -> @llm.ModelSlot {
+  let identity = @profile.ModelIdentity::parse(
+    config.model,
+    provider_hint=Some(go_provider_id),
+  )
+  let capabilities = @profile.EndpointCapabilities::native(
+    go_wire_protocol(config.wire),
+    allows_vendor_body_fields=true,
+    supports_images=config.supports_images,
+  )
+  let ds_policy = policy.unwrap_or(@ds.DeepSeekPolicy::disabled())
+  let profile = @registry.default_model_profiles(
+    deepseek_policy=ds_policy,
+    ctx~,
+    source="posoco-ext-opencode-go",
+  ).resolve(identity)
   let applies = go_deepseek_applies(config)
   let inspector : ((@posoco.StreamAccumulator, Bool) -> @zen.StreamVerdict)? = match
     policy {
@@ -191,16 +213,33 @@ fn go_catalog_slot(
   }
   let rate_port = go_rate_limited_port(config, inspector)
   let port : &@posoco.ModelPort = match policy {
-    Some(p) if applies =>
-      @ds.deepseek_policy_port(
+    Some(_) if applies =>
+      @profile.profiled_model_port(
         inner=rate_port,
-        policy=p,
+        profile~,
+        identity~,
+        capabilities~,
+        thinking=config.thinking,
+        effort=config.reasoning_effort,
         retry_at_low~,
-        inject_convergence=true,
         ctx~,
         source="posoco_ext_opencode_go",
       )
-    _ => rate_port
+    _ =>
+      if profile.id != "standard" {
+        @profile.profiled_model_port(
+          inner=rate_port,
+          profile~,
+          identity~,
+          capabilities~,
+          thinking=config.thinking,
+          effort=config.reasoning_effort,
+          ctx~,
+          source="posoco_ext_opencode_go",
+        )
+      } else {
+        rate_port
+      }
   }
   let slot_id = go_provider_id + "/" + config.model
   let slot_efforts : Array[String] = match surface {

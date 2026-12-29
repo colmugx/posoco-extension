@@ -380,6 +380,7 @@ priv struct CustomModelEntry {
   declared_efforts : Array[String]
   fixed_effort : String?
   supports_images : Bool
+  model_profile : String?
 }
 
 ///|
@@ -523,6 +524,23 @@ fn custom_parse_models(
       (None, Some(plural)) => plural
       (None, None) => []
     }
+    let entry_model_profile = match fields.get("model_profile") {
+      None => None
+      Some(Json::String(value)) =>
+        if value.length() == 0 {
+          raise @posoco.CompositionError::ManifestSchemaError(
+            manifest_id="posoco_ext_custom",
+            detail="models entry model_profile must not be empty: " + model,
+          )
+        } else {
+          Some(value)
+        }
+      Some(_) =>
+        raise @posoco.CompositionError::ManifestSchemaError(
+          manifest_id="posoco_ext_custom",
+          detail="models entry model_profile must be a string: " + model,
+        )
+    }
     entries.push({
       model,
       protocol: custom_entry_protocol(fields, model),
@@ -531,6 +549,7 @@ fn custom_parse_models(
       declared_efforts,
       fixed_effort,
       supports_images: custom_parse_image_input(fields, model),
+      model_profile: entry_model_profile,
     })
   }
   entries
@@ -551,6 +570,7 @@ fn custom_config_from_selection(
   compact_threshold~ : Double? = None,
   supports_images~ : Bool = false,
   send_prompt_cache_key~ : Bool = false,
+  model_profile~ : String? = None,
 ) -> CustomConfig raise @posoco.CompositionError {
   match fixed_effort {
     Some(fixed) =>
@@ -575,6 +595,7 @@ fn custom_config_from_selection(
           compact_threshold~,
           supports_images~,
           send_prompt_cache_key~,
+          model_profile~,
         )
       } else {
         if !declared_efforts.is_empty() && !declared_efforts.contains(fixed) {
@@ -601,6 +622,7 @@ fn custom_config_from_selection(
           compact_threshold~,
           supports_images~,
           send_prompt_cache_key~,
+          model_profile~,
         )
       }
     None =>
@@ -618,6 +640,7 @@ fn custom_config_from_selection(
             compact_threshold~,
             supports_images~,
             send_prompt_cache_key~,
+            model_profile~,
           )
         _ =>
           CustomConfig(
@@ -634,6 +657,7 @@ fn custom_config_from_selection(
             compact_threshold~,
             supports_images~,
             send_prompt_cache_key~,
+            model_profile~,
           )
       }
   }
@@ -677,6 +701,7 @@ pub impl @llm.ProviderFactory for CustomProvider with fn build(
   let send_prompt_cache_key = custom_setting_bool(
     source, "send_prompt_cache_key",
   )
+  let provider_model_profile = custom_setting_string(source, "model_profile")
   match source.setting("models") {
     Some(Json::Array(values)) => {
       for flat_key in ["model", "reasoning_effort", "reasoning_efforts"] {
@@ -691,6 +716,10 @@ pub impl @llm.ProviderFactory for CustomProvider with fn build(
       }
       let slots : Array[@llm.ModelSlot] = []
       for entry in custom_parse_models(values) {
+        let resolved_model_profile = match entry.model_profile {
+          Some(value) => Some(value)
+          None => provider_model_profile
+        }
         let config = custom_config_from_selection(
           api_key,
           base_url~,
@@ -705,6 +734,7 @@ pub impl @llm.ProviderFactory for CustomProvider with fn build(
           compact_threshold=entry.compact_threshold,
           supports_images=entry.supports_images,
           send_prompt_cache_key~,
+          model_profile=resolved_model_profile,
         )
         slots.push(
           custom_catalog_slot(
@@ -782,6 +812,7 @@ pub impl @llm.ProviderFactory for CustomProvider with fn build(
         fixed_effort=singular_string,
         supports_images=custom_setting_bool(source, "image_input"),
         send_prompt_cache_key~,
+        model_profile=provider_model_profile,
       )
       @llm.ProviderBuildResult::Ready(
         @llm.ProviderModelCatalog::ProviderModelCatalog(

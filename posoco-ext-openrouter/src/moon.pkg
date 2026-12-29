@@ -4,6 +4,8 @@ import {
   "colmugx/posoco-kit-rate-limit" @ratelimit,
   "posoco/kit-chat-completions" @chatkit,
   "colmugx/posoco-kit-compact-summary" @compact_summary,
+  "colmugx/posoco-kit-model-profile" @profile,
+  "colmugx/posoco-kit-model-registry" @registry,
   "posoco/ext-llm" @llm,
   "posoco/ext-oauth" @oauth,
   "moonbitlang/core/async",

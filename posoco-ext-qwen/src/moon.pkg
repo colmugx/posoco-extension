@@ -1,9 +1,10 @@
 import {
   "colmugx/posoco",
   "posoco/devkit",
+  "colmugx/posoco-kit-model-profile" @profile,
+  "colmugx/posoco-kit-qwen" @qwen_kit,
   "colmugx/posoco-kit-rate-limit" @ratelimit,
   "posoco/kit-chat-completions" @chatkit,
-  "colmugx/posoco-kit-compact-summary" @compact_summary,
   "posoco/ext-llm" @llm,
   "posoco/ext-oauth" @oauth,
   "moonbitlang/core/async",

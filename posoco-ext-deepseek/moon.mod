@@ -8,6 +8,7 @@ import {
   "posoco/kit-chat-completions@0.1.0",
   "colmugx/posoco-kit-compact-evict@0.1.0",
   "colmugx/posoco-kit-deepseek@0.1.0",
+  "colmugx/posoco-kit-model-profile@0.1.0",
   "colmugx/posoco-kit-provider@0.1.0",
   "posoco/ext-llm@0.2.0",
   "posoco/ext-oauth@0.1.0",
