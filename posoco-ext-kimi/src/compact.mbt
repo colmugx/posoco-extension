@@ -1,21 +1,4 @@
 ///|
-fn kimi_tail_start(messages : Array[@posoco.Message]) -> Int32? {
-  @kimi_kit.kimi_tail_start(messages)
-}
-
-///|
-fn kimi_compact_split(
-  messages : Array[@posoco.Message],
-) -> (Array[@posoco.Message], Array[@posoco.Message])? {
-  @kimi_kit.kimi_compact_split(messages)
-}
-
-///|
-fn kimi_summary_text(completion : @posoco.Completion) -> String {
-  @kimi_kit.kimi_summary_text(completion)
-}
-
-///|
 async fn KimiModelPort::kimi_compact_completion(
   self : KimiModelPort,
   prompt_messages : Array[@posoco.Message],

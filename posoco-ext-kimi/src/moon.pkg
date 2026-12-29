@@ -19,12 +19,12 @@ import {
 
 import {
   "moonbitlang/core/async",
-  "colmugx/posoco-kit-compact-summary" @compact_summary,
 } for "wbtest"
 
 #cfg(target = "native")
 import {
   "moonbitlang/core/env",
+  "colmugx/posoco-kit-compact-summary" @compact_summary,
 } for "wbtest"
 
 options(

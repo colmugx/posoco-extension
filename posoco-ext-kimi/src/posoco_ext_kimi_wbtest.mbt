@@ -1200,7 +1200,7 @@ test "kimi_tail_start keeps the last two user/assistant messages" {
     assistant_msg("four"),
   ]
   // Second UA from the end is "three" (index 2): head=[one, two].
-  guard kimi_compact_split(messages) is Some((head, tail)) else {
+  guard @kimi_kit.kimi_compact_split(messages) is Some((head, tail)) else {
     fail("expected a split")
   }
   assert_eq(head.length(), 2)
@@ -1219,7 +1219,7 @@ test "kimi_tail_start counts only user and assistant roles" {
     assistant_msg("four"),
     tool_msg("t2"),
   ]
-  guard kimi_compact_split(messages) is Some((head, tail)) else {
+  guard @kimi_kit.kimi_compact_split(messages) is Some((head, tail)) else {
     fail("expected a split")
   }
   // head = [one, two, t1]; tail = [three, four, t2] — the pair stays whole.
@@ -1230,8 +1230,8 @@ test "kimi_tail_start counts only user and assistant roles" {
 ///|
 test "kimi_compact_split refuses when there is nothing to summarize" {
   let messages = [user_msg("only"), assistant_msg("once")]
-  assert_true(kimi_compact_split(messages) is None)
-  assert_true(kimi_compact_split([]) is None)
+  assert_true(@kimi_kit.kimi_compact_split(messages) is None)
+  assert_true(@kimi_kit.kimi_compact_split([]) is None)
 }
 
 ///|

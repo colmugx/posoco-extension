@@ -122,8 +122,7 @@ pub async fn preview_sync_back(
   let clean_dest = strip_trailing_slashes(destination)
   let dest_exists = !clean_dest.is_empty() &&
     (@fs.exists(clean_dest) catch { _ => false })
-  let diff = match
-    backend.detailed_diff(config, clean_branch, eff_from, "") {
+  let diff = match backend.detailed_diff(config, clean_branch, eff_from, "") {
     Ok(d) => d
     Err(err) => return Err(err)
   }
@@ -214,12 +213,7 @@ pub async fn apply_sync_back(
   layerfs_tmp_seq.val += 1
   let staging_dir = "/tmp/posoco_lfs_sync_\{@async.now()}_\{layerfs_tmp_seq.val}"
   match
-    backend.export_project(
-      config,
-      preview.project,
-      preview.branch,
-      staging_dir,
-    ) {
+    backend.export_project(config, preview.project, preview.branch, staging_dir) {
     Ok(_) => ()
     Err(err) => {
       cleanup_staging_dir(staging_dir)

@@ -1103,11 +1103,7 @@ priv struct SyncBackFakeBackend {
 }
 
 ///|
-impl LayerFsBackend for SyncBackFakeBackend with fn branch_head(
-  self,
-  c,
-  b,
-) {
+impl LayerFsBackend for SyncBackFakeBackend with fn branch_head(self, c, b) {
   LayerFsBackend::branch_head(self.inner, c, b)
 }
 
@@ -1123,12 +1119,7 @@ impl LayerFsBackend for SyncBackFakeBackend with fn fork_branch_at(
 }
 
 ///|
-impl LayerFsBackend for SyncBackFakeBackend with fn init_project(
-  self,
-  c,
-  p,
-  f,
-) {
+impl LayerFsBackend for SyncBackFakeBackend with fn init_project(self, c, p, f) {
   LayerFsBackend::init_project(self.inner, c, p, f)
 }
 
@@ -1261,10 +1252,7 @@ impl LayerFsBackend for SyncBackFakeBackend with fn doctor(self, c) {
 }
 
 ///|
-impl LayerFsBackend for SyncBackFakeBackend with fn workspace_snapshot(
-  self,
-  c,
-) {
+impl LayerFsBackend for SyncBackFakeBackend with fn workspace_snapshot(self, c) {
   LayerFsBackend::workspace_snapshot(self.inner, c)
 }
 
@@ -1298,7 +1286,12 @@ impl LayerFsBackend for SyncBackFakeBackend with fn commit_workspace(
 }
 
 ///|
-impl LayerFsBackend for SyncBackFakeBackend with fn diff_branch(self, c, b, base) {
+impl LayerFsBackend for SyncBackFakeBackend with fn diff_branch(
+  self,
+  c,
+  b,
+  base,
+) {
   LayerFsBackend::diff_branch(self.inner, c, b, base)
 }
 

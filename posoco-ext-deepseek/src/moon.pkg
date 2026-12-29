@@ -5,7 +5,6 @@ import {
   "colmugx/posoco-kit-model-profile" @profile,
   "posoco/devkit",
   "posoco/kit-chat-completions" @chatkit,
-  "colmugx/posoco-kit-compact-evict" @evict,
   "posoco/ext-oauth" @oauth,
   "moonbitlang/core/async",
   "moonbitlang/core/async/http",
@@ -17,6 +16,11 @@ import {
 import {
   "moonbitlang/core/async",
   "posoco/ext-llm" @llm,
+} for "wbtest"
+
+#cfg(target = "native")
+import {
+  "colmugx/posoco-kit-compact-evict" @evict,
 } for "wbtest"
 
 options(

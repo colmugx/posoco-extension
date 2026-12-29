@@ -419,7 +419,9 @@ pub async fn LayerFsControlPlane::unmount_branch_if_mounted(
     }
     match self.backend.unmount_workspace(config, clean_branch, owner_caller) {
       Ok(_) =>
-        self.record_call("workspace unmount", owner_caller, 0, "ok", clean_branch)
+        self.record_call(
+          "workspace unmount", owner_caller, 0, "ok", clean_branch,
+        )
       Err(err) =>
         self.record_call("workspace unmount", owner_caller, 1, "notice", err)
     }
@@ -497,7 +499,14 @@ pub async fn LayerFsControlPlane::deliver_branch(
   let dur = @async.now() - started
   match res {
     Ok(detail) =>
-      self.record_call("branch publish", caller, 0, "ok", detail, duration_ms=dur)
+      self.record_call(
+        "branch publish",
+        caller,
+        0,
+        "ok",
+        detail,
+        duration_ms=dur,
+      )
     Err(err) => {
       let is_unknown = err.contains("exit code 3")
       let is_conflict = err.has_prefix("Conflict:")
@@ -536,7 +545,14 @@ pub async fn LayerFsControlPlane::discard_branch(
   let dur = @async.now() - started
   match res {
     Ok(_) =>
-      self.record_call("branch remove", caller, 0, "ok", branch, duration_ms=dur)
+      self.record_call(
+        "branch remove",
+        caller,
+        0,
+        "ok",
+        branch,
+        duration_ms=dur,
+      )
     Err(err) => {
       let is_unknown = err.contains("exit code 3")
       self.record_call(
@@ -569,9 +585,7 @@ pub async fn LayerFsControlPlane::rewind_branch(
   caller : String,
 ) -> Result[String, String] noraise {
   let started = @async.now()
-  let res = self.backend.rewind_to_checkpoint(
-    config, branch, commit_id, caller,
-  )
+  let res = self.backend.rewind_to_checkpoint(config, branch, commit_id, caller)
   let dur = @async.now() - started
   match res {
     Ok(new_branch) =>

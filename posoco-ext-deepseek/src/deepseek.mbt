@@ -34,12 +34,6 @@ fn prefix_url(config : DeepSeekConfig) -> String {
 }
 
 ///|
-/// V4.1 renderer effort normalization delegated to `posoco-kit-deepseek`.
-fn deepseek_v41_canonical_effort(effort : String) -> String {
-  @dk.deepseek_v41_canonical_effort(effort)
-}
-
-///|
 /// DeepSeek's provider-owned thinking config delegated to `posoco-kit-deepseek`.
 fn DeepSeekModelPort::default_thinking_config(
   self : DeepSeekModelPort,

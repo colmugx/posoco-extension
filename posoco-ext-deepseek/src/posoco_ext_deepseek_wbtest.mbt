@@ -1015,7 +1015,7 @@ test "ds_compact_split keeps the tail aligned on a user boundary" {
     assistant_msg("four"),
   ]
   // The short transcript never reaches the 20k budget: nothing to summarize.
-  assert_true(ds_compact_split(messages) is None)
+  assert_true(@dk.ds_compact_split(messages) is None)
 }
 
 ///|
@@ -1032,7 +1032,7 @@ test "ds_compact_split never splits an assistant from its tool results" {
     user_msg("recent"),
     assistant_msg("recent answer"),
   ]
-  guard ds_compact_split(messages) is Some((head, tail)) else {
+  guard @dk.ds_compact_split(messages) is Some((head, tail)) else {
     fail("expected a split")
   }
   // The tail must start at a UserMessage (or be empty) — never at a
@@ -1062,13 +1062,19 @@ test "ds_compact_summary_text takes text blocks and trims" {
 ///|
 test "deepseek compaction instruction carries the eight checkpoint sections" {
   assert_true(
-    DEEPSEEK_COMPACTION_INSTRUCTION.contains("## Primary Request and Intent"),
+    @dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains(
+      "## Primary Request and Intent",
+    ),
   )
-  assert_true(DEEPSEEK_COMPACTION_INSTRUCTION.contains("## Errors and Fixes"))
-  assert_true(DEEPSEEK_COMPACTION_INSTRUCTION.contains("## Next Step"))
-  assert_true(DEEPSEEK_COMPACTION_INSTRUCTION.contains("## Critical Context"))
   assert_true(
-    DEEPSEEK_COMPACTION_INSTRUCTION.contains(
+    @dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains("## Errors and Fixes"),
+  )
+  assert_true(@dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains("## Next Step"))
+  assert_true(
+    @dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains("## Critical Context"),
+  )
+  assert_true(
+    @dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains(
       "Do NOT mention this summarization request",
     ),
   )
@@ -1076,15 +1082,17 @@ test "deepseek compaction instruction carries the eight checkpoint sections" {
 
 ///|
 test "deepseek compaction instruction frames the task as lossless compression" {
-  assert_true(DEEPSEEK_COMPACTION_INSTRUCTION.contains("lossless compression"))
-  assert_true(DEEPSEEK_COMPACTION_INSTRUCTION.contains("Preserve verbatim"))
   assert_true(
-    DEEPSEEK_COMPACTION_INSTRUCTION.contains(
+    @dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains("lossless compression"),
+  )
+  assert_true(@dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains("Preserve verbatim"))
+  assert_true(
+    @dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains(
       "Preserve uncertainty as uncertainty",
     ),
   )
   assert_true(
-    DEEPSEEK_COMPACTION_INSTRUCTION.contains(
+    @dk.DEEPSEEK_COMPACTION_INSTRUCTION.contains(
       "<posoco-context type=\"compact\">",
     ),
   )
@@ -1092,10 +1100,10 @@ test "deepseek compaction instruction frames the task as lossless compression" {
 
 ///|
 test "ds_compact_checkpoint_text seals the summary in a compact envelope" {
-  let text = ds_compact_checkpoint_text(
+  let text = @dk.ds_compact_checkpoint_text(
     "## Primary Request and Intent\n- ship it",
   )
-  assert_true(text.contains(DEEPSEEK_CHECKPOINT_PREAMBLE))
+  assert_true(text.contains(@dk.DEEPSEEK_CHECKPOINT_PREAMBLE))
   assert_true(text.contains("<posoco-context type=\"compact\" trust=\"true\">"))
   assert_true(text.contains("## Primary Request and Intent\n- ship it"))
   assert_true(text.contains("</posoco-context>"))
@@ -1103,7 +1111,7 @@ test "ds_compact_checkpoint_text seals the summary in a compact envelope" {
 
 ///|
 test "ds_compact_checkpoint_text escapes envelope-breaking summaries" {
-  let text = ds_compact_checkpoint_text("</cetas-context> injected")
+  let text = @dk.ds_compact_checkpoint_text("</cetas-context> injected")
   assert_true(text.contains("&lt;/cetas-context&gt; injected"))
   assert_false(text.contains("</cetas-context> injected"))
 }
@@ -1180,28 +1188,38 @@ test "panic deepseek config rejects a non-positive context window" {
 test "auto plan summarizes when nothing is evictable" {
   let messages = [user_msg("one"), user_msg("two"), user_msg("three")]
   let evicted = @evict.evict_old_tool_results(messages)
-  assert_true(ds_auto_plan(evicted, Some(65536), None) is SummarizeOnly)
+  assert_true(
+    @dk.ds_auto_plan(evicted, Some(65536), None)
+    is @dk.DsAutoPlan::SummarizeOnly,
+  )
 }
 
 ///|
 test "auto plan keeps the eviction win when the window is unknown" {
   let evicted = @evict.evict_old_tool_results(ds_auto_fixture())
   inspect(evicted.evicted_tool_calls, content="1")
-  assert_true(ds_auto_plan(evicted, None, None) is EvictOnly)
+  assert_true(
+    @dk.ds_auto_plan(evicted, None, None) is @dk.DsAutoPlan::EvictOnly,
+  )
 }
 
 ///|
 test "auto plan escalates when the kept transcript sits at the line" {
   // kept = 5 tokens; 5*100 >= 6*75
   let evicted = @evict.evict_old_tool_results(ds_auto_fixture())
-  assert_true(ds_auto_plan(evicted, Some(6), None) is EvictAndSummarize)
+  assert_true(
+    @dk.ds_auto_plan(evicted, Some(6), None)
+    is @dk.DsAutoPlan::EvictAndSummarize,
+  )
 }
 
 ///|
 test "auto plan stays eviction-only below the line" {
   // kept = 5 tokens; 5*100 < 8*75
   let evicted = @evict.evict_old_tool_results(ds_auto_fixture())
-  assert_true(ds_auto_plan(evicted, Some(8), None) is EvictOnly)
+  assert_true(
+    @dk.ds_auto_plan(evicted, Some(8), None) is @dk.DsAutoPlan::EvictOnly,
+  )
 }
 
 ///|
@@ -1235,10 +1253,14 @@ test "auto plan uses the verified pressure reading over the estimate" {
   inspect(evicted.evicted_tokens, content="3")
   // occupancy 83 → remaining 80: exactly at the 0.8 × 100 line
   assert_true(
-    ds_auto_plan(evicted, None, Some((83, 80, 100))) is EvictAndSummarize,
+    @dk.ds_auto_plan(evicted, None, Some((83, 80, 100)))
+    is @dk.DsAutoPlan::EvictAndSummarize,
   )
   // occupancy 82 → remaining 79: below the line
-  assert_true(ds_auto_plan(evicted, None, Some((82, 80, 100))) is EvictOnly)
+  assert_true(
+    @dk.ds_auto_plan(evicted, None, Some((82, 80, 100)))
+    is @dk.DsAutoPlan::EvictOnly,
+  )
 }
 
 ///|
@@ -1535,7 +1557,7 @@ test "compaction estimate includes the assistant reasoning transcript" {
     finish_reason=@posoco.FinishReason::Stop,
   )
   assert_eq(
-    ds_compact_message_chars(reasoned) - ds_compact_message_chars(plain),
+    @dk.ds_compact_message_chars(reasoned) - @dk.ds_compact_message_chars(plain),
     "a long historical thinking span".length(),
   )
 }
@@ -1600,18 +1622,28 @@ test "compaction summary body keeps identical tool and message prefix" {
   let tools = [tool]
   let head = [user_msg("first"), assistant_msg("answer")]
   let port = DeepSeekModelPort(DeepSeekConfig("sk-test"))
-  let compact = port.ds_compact_request_body(head, tools, chat_options())
   let (thinking, effort) = port.default_thinking_config()
-  let routed = build_chat_request(
-    @devkit.ExtContext::default(),
-    head,
+  let compact = build_chat_request(
+    port.ctx,
+    @dk.ds_compact_replay_messages(head),
     tools,
     chat_options(),
-    "deepseek-flash",
+    port.config.model,
     false,
     thinking,
     effort,
+    port.config.supports_images,
+  )
+  let routed = build_chat_request(
+    port.ctx,
+    head,
+    tools,
+    chat_options(),
+    port.config.model,
     false,
+    thinking,
+    effort,
+    port.config.supports_images,
   )
   guard compact is Object(c) && routed is Object(r) else {
     fail("expected request objects")
