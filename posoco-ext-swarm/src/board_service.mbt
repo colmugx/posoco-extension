@@ -272,11 +272,7 @@ pub async fn SwarmExtension::board_add_member(
     channels: board_channels,
     members,
     posts,
-    monitor: {
-      ..state.monitor,
-      last_activity_ms: now_ms,
-      alert_count: 0,
-    },
+    monitor: { ..state.monitor, last_activity_ms: now_ms, alert_count: 0, },
   }
   let delivered = self.deliver_doorbells(updated, brief_post, [clean_name])
   self.publish_board(delivered)
@@ -304,7 +300,11 @@ pub async fn SwarmExtension::board_post(
   }
   let clean_channel = {
     let c = channel.trim().to_owned().to_lower()
-    if c.has_prefix("#") { c[1:].to_owned() } else { c }
+    if c.has_prefix("#") {
+      c[1:].to_owned()
+    } else {
+      c
+    }
   }
   let state = self.ensure_board()
   let (recipients, is_all) = resolve_recipients(
@@ -371,11 +371,7 @@ pub async fn SwarmExtension::board_post(
     channels: board_channels,
     members,
     posts,
-    monitor: {
-      ..state.monitor,
-      last_activity_ms: now_ms,
-      alert_count: 0,
-    },
+    monitor: { ..state.monitor, last_activity_ms: now_ms, alert_count: 0, },
   }
   let delivered = self.deliver_doorbells(next_state, post, recipients)
   self.publish_board(delivered)
@@ -395,7 +391,11 @@ pub fn SwarmExtension::board_read(
   }
   let clean_channel = {
     let c = channel.trim().to_owned().to_lower()
-    if c.has_prefix("#") { c[1:].to_owned() } else { c }
+    if c.has_prefix("#") {
+      c[1:].to_owned()
+    } else {
+      c
+    }
   }
   let filtered : Array[SwarmBoardPost] = []
   for p in state.posts {
@@ -497,7 +497,11 @@ pub fn SwarmExtension::board_set_channel(
   if join {
     push_unique(board_channels, clean_ch)
   }
-  let updated : SwarmBoardState = { ..state, channels: board_channels, members, }
+  let updated : SwarmBoardState = {
+    ..state,
+    channels: board_channels,
+    members,
+  }
   self.publish_board(updated)
   Ok(updated)
 }

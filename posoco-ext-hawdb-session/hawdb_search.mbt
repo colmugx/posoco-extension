@@ -182,28 +182,19 @@ fn hawdb_read_slice(
     return Ok({ total_messages: total, from_index: start, messages: [], })
   }
   let end_seq = (start + count).to_int64()
-  let rows = match
-    tx.query_sql(
-      "SELECT seq, document FROM posoco_hawdb_messages WHERE id = $1 AND seq >= $2 AND seq < $3 ORDER BY seq",
-      [
-        @hawdb.Value::Text(id),
-        @hawdb.Value::Int(start.to_int64()),
-        @hawdb.Value::Int(end_seq),
-      ],
-    ) {
-    Ok(value) => value
-    Err(error) => return Err(error.describe())
-  }
   let messages : Array[@posoco.Message] = []
-  for i in 0..<rows.rows.length() {
-    match rows.get(i, "document") {
-      Some(@hawdb.Value::Text(data)) =>
+  let mut seq = start.to_int64()
+  while seq < end_seq {
+    match read_message_document_by_pk(tx, id, seq) {
+      Ok(Some(data)) =>
         match hawdb_decode_message(data) {
           Ok(message) => messages.push(message)
           Err(reason) => return Err(reason)
         }
-      _ => return Err("invalid session message content")
+      Ok(None) => return Err("session message count mismatch")
+      Err(reason) => return Err(reason)
     }
+    seq = seq + 1L
   }
   Ok({ total_messages: total, from_index: start, messages, })
 }

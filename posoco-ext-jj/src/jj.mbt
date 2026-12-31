@@ -34,7 +34,7 @@ pub(all) struct JjProbeResult {
 
 ///|
 pub fn JjProbeResult::not_found() -> JjProbeResult {
-  { installed: false, binary: "", version: "" }
+  { installed: false, binary: "", version: "", }
 }
 
 ///|
@@ -80,7 +80,7 @@ pub fn JjExtension::from_detected(
   version : String,
   repo_kind : JjRepoKind,
 ) -> JjExtension {
-  { binary, version, repo_kind }
+  { binary, version, repo_kind, }
 }
 
 ///|
@@ -122,13 +122,10 @@ pub impl @posoco.Extension for JjExtension with fn extension_id(
 }
 
 ///|
-pub impl @posoco.Extension for JjExtension with fn manifest(
-  self : JjExtension,
-) -> @posoco.ExtensionManifest {
-  @posoco.ExtensionManifest(
-    id=EXTENSION_ID,
-    prompt_contributors=[self as &@posoco.SystemPromptContributor],
-  )
+pub impl @posoco.Extension for JjExtension with fn manifest(self : JjExtension) -> @posoco.ExtensionManifest {
+  @posoco.ExtensionManifest(id=EXTENSION_ID, prompt_contributors=[
+    self as &@posoco.SystemPromptContributor,
+  ])
 }
 
 ///|

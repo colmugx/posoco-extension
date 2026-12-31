@@ -83,9 +83,17 @@ impl SwarmWorkspaceLeaseProvider for DummyLeaseProvider with fn acquire(
 ) -> Result[SwarmWorkspaceLease, String] {
   Ok({
     lease_id: run_id + "-" + worker_id,
-    provider: if read_only { "shared_read_only" } else { "jj_workspace" },
+    provider: if read_only {
+      "shared_read_only"
+    } else {
+      "jj_workspace"
+    },
     workspace_path: "/tmp/lease/" + worker_id,
-    branch: if read_only { None } else { Some(worker_id) },
+    branch: if read_only {
+      None
+    } else {
+      Some(worker_id)
+    },
     read_only,
   })
 }
@@ -238,7 +246,12 @@ test "resolve_recipients handles direct, group, channel, all, and killed exclusi
 
 ///|
 test "stall_tick and check_nudge_needed watchdogs trigger once per interval" {
-  let base = SwarmBoardState::new("b-2", "coord", title="Watchdog", now_ms=1000L)
+  let base = SwarmBoardState::new(
+    "b-2",
+    "coord",
+    title="Watchdog",
+    now_ms=1000L,
+  )
   let state : SwarmBoardState = {
     ..base,
     members: [

@@ -4,7 +4,7 @@
 /// repository markers via pure filesystem stat (zero subprocesses).
 
 ///|
-let cached_jj_probe : Ref[JjProbeResult?] = { val: None }
+let cached_jj_probe : Ref[JjProbeResult?] = { val: None, }
 
 ///|
 /// Clear the cached `jj` binary probe result (used by tests or manual refresh).
@@ -134,7 +134,9 @@ pub fn detect_repo_kind(cwd : String) -> JjRepoKind {
 
 ///|
 /// Initialize Jujutsu in colocated mode inside an existing Git-only repository.
-pub async fn init_colocated_jj(cwd : String) -> Result[JjProbeResult, String] noraise {
+pub async fn init_colocated_jj(
+  cwd : String,
+) -> Result[JjProbeResult, String] noraise {
   let probe = probe_jj_binary()
   if !probe.installed {
     return Err("jj executable is not installed")
@@ -153,13 +155,16 @@ pub async fn init_colocated_jj(cwd : String) -> Result[JjProbeResult, String] no
     stderr=Collect,
     no_console_window=true,
   ) catch {
-    err => return Err("failed to run jj git init --colocate: " + err.to_string())
+    err =>
+      return Err("failed to run jj git init --colocate: " + err.to_string())
   }
   if result.exit_code != 0 {
     let stderr = result.stderr_text() catch { _ => "" }
     let detail = stderr.trim().to_owned()
     if detail.is_empty() {
-      return Err("jj git init --colocate exited with " + result.exit_code.to_string())
+      return Err(
+        "jj git init --colocate exited with " + result.exit_code.to_string(),
+      )
     }
     return Err(detail)
   }

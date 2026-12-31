@@ -227,7 +227,8 @@ fn json_str_array(raw : Json?) -> Array[String] {
     Some(Json::Array(items)) =>
       for item in items {
         match item {
-          Json::String(s) if !s.trim().is_empty() => out.push(s.trim().to_owned())
+          Json::String(s) if !s.trim().is_empty() =>
+            out.push(s.trim().to_owned())
           _ => ()
         }
       }
@@ -291,9 +292,7 @@ pub fn SwarmBoardPost::to_json(self : SwarmBoardPost) -> Json {
     "all": Json::boolean(self.all),
     "channel": Json::string(self.channel),
     "kind": Json::string(self.kind.as_word()),
-    "refs": Json::array(
-      self.refs.map(fn(r) { Json::number(r.to_double()) }),
-    ),
+    "refs": Json::array(self.refs.map(fn(r) { Json::number(r.to_double()) })),
     "text": Json::string(self.text),
     "created_at_ms": Json::number(self.created_at_ms.to_double()),
   })
@@ -398,7 +397,11 @@ pub fn SwarmBoardState::new(
   {
     swarm_id,
     coordinator_session_id,
-    title: if title.trim().is_empty() { "Swarm" } else { title.trim().to_owned() },
+    title: if title.trim().is_empty() {
+      "Swarm"
+    } else {
+      title.trim().to_owned()
+    },
     active: true,
     created_at_ms: now_ms,
     next_seq: 1,
@@ -406,11 +409,7 @@ pub fn SwarmBoardState::new(
     members: [coord],
     posts: [],
     plan: None,
-    monitor: {
-      last_activity_ms: now_ms,
-      last_alert_ms: 0L,
-      alert_count: 0,
-    },
+    monitor: { last_activity_ms: now_ms, last_alert_ms: 0L, alert_count: 0, },
   }
 }
 

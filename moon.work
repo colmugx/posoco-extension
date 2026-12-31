@@ -53,6 +53,7 @@ members = [
   "./posoco-ext-profiles",
   "./posoco-ext-bunraku",
   "./posoco-ext-ps1",
+  "./posoco-ext-jj",
   "./posoco-ext-qwen",
   "./posoco-ext-ratelimit",
   "./posoco-ext-read",
@@ -95,5 +96,6 @@ members = [
   "./posoco-kit-responses",
   "./posoco-kit-stream",
   "./posoco-kit-subagent",
+  "./posoco-ext-pluginsys",
   "./posoco-ext-zcode",
 ]

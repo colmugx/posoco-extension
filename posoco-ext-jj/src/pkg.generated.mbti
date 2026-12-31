@@ -1,0 +1,61 @@
+// Generated file, DON'T EDIT IT
+package "colmugx/posoco-ext-jj"
+
+import {
+  "colmugx/posoco/port",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const EXTENSION_ID : String = "posoco_ext_jj"
+
+pub const JJ_SYSTEM_PROMPT : String = "## Version Control (Jujutsu / `jj`)\nThis repository uses Jujutsu (`jj`).\n- Working-copy edits are automatically snapshotted as the current change `@`; do NOT run `git add`, `git stash`, or `git checkout`.\n- Prefer `jj status`, `jj diff`, `jj log`, `jj describe -m \"...\"`, `jj new`, `jj squash`, and `jj undo` for all VCS inspection and history management.\n- Conflicts are first-class and non-blocking; inspect them with `jj status` and resolve cleanly in place rather than aborting.\n- Keep workspaces restrained: do NOT create extra `jj workspace` copies on your own unless explicitly requested or assigned by an orchestrator."
+
+pub fn detect_repo_kind(String) -> JjRepoKind
+
+pub async fn init_colocated_jj(String) -> Result[JjProbeResult, String] noraise
+
+pub fn parse_jj_version_banner(String) -> String?
+
+pub async fn probe_jj_binary(force? : Bool) -> JjProbeResult noraise
+
+pub fn reset_jj_probe_cache() -> Unit
+
+// Errors
+
+// Types and methods
+pub struct JjExtension {
+  binary : String
+  version : String
+  repo_kind : JjRepoKind
+}
+pub fn JjExtension::binary(Self) -> String
+pub async fn JjExtension::detect(cwd~ : String, enabled? : Bool) -> Self? noraise
+pub fn JjExtension::extension_id(Self) -> String
+pub fn JjExtension::from_detected(String, String, JjRepoKind) -> Self
+pub fn JjExtension::manifest(Self) -> @port.ExtensionManifest
+pub fn JjExtension::repo_kind(Self) -> JjRepoKind
+pub fn JjExtension::system_prompt(Self) -> String
+pub fn JjExtension::version(Self) -> String
+pub impl @port.Extension for JjExtension
+pub impl @port.SystemPromptContributor for JjExtension
+
+pub(all) struct JjProbeResult {
+  installed : Bool
+  binary : String
+  version : String
+}
+pub fn JjProbeResult::not_found() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JjRepoKind {
+  Jj
+  Colocated
+  GitOnly
+  None
+}
+pub fn JjRepoKind::as_word(Self) -> String
+
+// Type aliases
+
+// Traits

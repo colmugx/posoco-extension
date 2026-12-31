@@ -335,7 +335,9 @@ fn swarm_tool_schema() -> Json {
       }),
       "parent": Json::object({
         "type": Json::string("string"),
-        "description": Json::string("Parent member name for action='add' (default: coordinator)."),
+        "description": Json::string(
+          "Parent member name for action='add' (default: coordinator).",
+        ),
       }),
       "group": Json::object({
         "type": Json::string("string"),
@@ -343,7 +345,9 @@ fn swarm_tool_schema() -> Json {
       }),
       "isolated": Json::object({
         "type": Json::string("boolean"),
-        "description": Json::string("Allocate an isolated writable workspace (jj workspace or git worktree) for action='add'."),
+        "description": Json::string(
+          "Allocate an isolated writable workspace (jj workspace or git worktree) for action='add'.",
+        ),
       }),
       "from": Json::object({
         "type": Json::string("string"),
@@ -355,7 +359,9 @@ fn swarm_tool_schema() -> Json {
       }),
       "to": Json::object({
         "type": Json::string("array"),
-        "description": Json::string("Optional explicit recipient names for action='post'."),
+        "description": Json::string(
+          "Optional explicit recipient names for action='post'.",
+        ),
       }),
       "channel": Json::object({
         "type": Json::string("string"),
@@ -363,7 +369,9 @@ fn swarm_tool_schema() -> Json {
       }),
       "channels": Json::object({
         "type": Json::string("array"),
-        "description": Json::string("Initial subscribed channels for action='add'."),
+        "description": Json::string(
+          "Initial subscribed channels for action='add'.",
+        ),
       }),
       "title": Json::object({
         "type": Json::string("string"),
@@ -383,7 +391,9 @@ fn swarm_tool_schema() -> Json {
       }),
       "actor": Json::object({
         "type": Json::string("string"),
-        "description": Json::string("Caller member name for action='kill' authorization."),
+        "description": Json::string(
+          "Caller member name for action='kill' authorization.",
+        ),
       }),
       "join": Json::object({
         "type": Json::string("boolean"),
@@ -591,7 +601,11 @@ pub impl @posoco.ToolProvider for SwarmExtension with fn execute(
       let posts = self.board_read(since_seq~, limit~, channel~)
       let lines = posts.map(fn(p) { "#\{p.seq} \{p.from}: \{p.text}" })
       @posoco.ToolOutcome::Success(
-        content=if lines.is_empty() { "No matching board posts." } else { lines.join("\n") },
+        content=if lines.is_empty() {
+          "No matching board posts."
+        } else {
+          lines.join("\n")
+        },
         structured=Some(Json::array(posts.map(fn(p) { p.to_json() }))),
       )
     }

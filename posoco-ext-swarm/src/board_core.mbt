@@ -290,7 +290,11 @@ pub fn compute_edges(state : SwarmBoardState) -> Array[SwarmEdge] {
         edges[found] = {
           ..cur,
           count: cur.count + 1,
-          last_seq: if p.seq > cur.last_seq { p.seq } else { cur.last_seq },
+          last_seq: if p.seq > cur.last_seq {
+            p.seq
+          } else {
+            cur.last_seq
+          },
         }
       } else {
         edges.push({ from: p.from, to: target, count: 1, last_seq: p.seq, })
@@ -443,10 +447,14 @@ pub fn wake_text(
     return ""
   }
   let buf = StringBuilder()
-  buf.write_string("[swarm board '\{state.title}' — messages for @\{member_name}]\n")
+  buf.write_string(
+    "[swarm board '\{state.title}' — messages for @\{member_name}]\n",
+  )
   let total = unread.length()
   let start = if total > SWARM_MAX_WAKE_POSTS {
-    buf.write_string("(showing latest \{SWARM_MAX_WAKE_POSTS} of \{total} unread; call swarm action='read' for full history)\n")
+    buf.write_string(
+      "(showing latest \{SWARM_MAX_WAKE_POSTS} of \{total} unread; call swarm action='read' for full history)\n",
+    )
     total - SWARM_MAX_WAKE_POSTS
   } else {
     0
@@ -456,7 +464,9 @@ pub fn wake_text(
     let chan_tag = if p.channel.is_empty() { "" } else { " #" + p.channel }
     buf.write_string("#\{p.seq} \{p.from}\{chan_tag}: \{p.text}\n")
   }
-  buf.write_string("Reply using swarm(action='post', from='\{member_name}', text='...') with @mentions. Include '[done]' when your assignment is finished.")
+  buf.write_string(
+    "Reply using swarm(action='post', from='\{member_name}', text='...') with @mentions. Include '[done]' when your assignment is finished.",
+  )
   buf.to_string()
 }
 
@@ -469,7 +479,8 @@ pub fn worker_system_prompt(
   isolated_cwd : String?,
 ) -> String {
   let ws_note = match isolated_cwd {
-    Some(path) => "Your isolated writable workspace is: \{path}. Keep edits scoped to your assignment."
+    Some(path) =>
+      "Your isolated writable workspace is: \{path}. Keep edits scoped to your assignment."
     None => "You share the repository in read-only mode. Do not edit files."
   }
   "You are Swarm worker '\{member_name}' on board '\{swarm_title}' (parent: \{parent}).\n" +

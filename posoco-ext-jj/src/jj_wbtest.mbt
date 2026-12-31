@@ -13,7 +13,11 @@ test "parse_jj_version_banner validates real jj banners and rejects shims" {
 
 ///|
 test "JjExtension manifest contributes zero tools and byte-stable prompt" {
-  let ext = JjExtension::from_detected("/opt/homebrew/bin/jj", "0.45.1", Colocated)
+  let ext = JjExtension::from_detected(
+    "/opt/homebrew/bin/jj",
+    "0.45.1",
+    Colocated,
+  )
   assert_eq(ext.extension_id(), "posoco_ext_jj")
   let m = ext.manifest()
   assert_eq(m.tools.length(), 0)
@@ -34,9 +38,25 @@ test "detect_repo_kind distinguishes none, git, jj, and colocated" {
   let jj_dir = base + "/jjonly"
   let colocated = base + "/colocated"
   let nested = colocated + "/a/b"
-  @xfs.create_dir(base) catch { _ => () }
-  for d in [plain, git_dir, git_dir + "/.git", jj_dir, jj_dir + "/.jj", colocated, colocated + "/.jj", colocated + "/.git", colocated + "/a", nested] {
-    @xfs.create_dir(d) catch { _ => () }
+  @xfs.create_dir(base) catch {
+    _ => ()
+  }
+  for
+    d in [
+      plain,
+      git_dir,
+      git_dir + "/.git",
+      jj_dir,
+      jj_dir + "/.jj",
+      colocated,
+      colocated + "/.jj",
+      colocated + "/.git",
+      colocated + "/a",
+      nested,
+    ] {
+    @xfs.create_dir(d) catch {
+      _ => ()
+    }
   }
   assert_eq(detect_repo_kind(plain), JjRepoKind::None)
   assert_eq(detect_repo_kind(git_dir), JjRepoKind::GitOnly)

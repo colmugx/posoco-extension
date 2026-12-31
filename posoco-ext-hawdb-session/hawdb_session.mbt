@@ -319,6 +319,95 @@ fn read_session_head(
 }
 
 ///|
+
+///|
+const HAWDB_SAFE_TX_BYTES : Int32 = 16 * 1024 * 1024
+
+///|
+const HAWDB_SAFE_TX_OPS : Int32 = 512
+
+///|
+fn read_message_document_by_pk(
+  tx : @hawdb.Transaction,
+  id : String,
+  seq : Int64,
+) -> Result[String?, String] {
+  let rows = match
+    tx.query_sql(
+      "SELECT document FROM posoco_hawdb_messages WHERE entry_key = $1",
+      [@hawdb.Value::Text(message_key(id, seq))],
+    ) {
+    Ok(value) => value
+    Err(error) => return Err(error.describe())
+  }
+  if rows.rows.is_empty() {
+    return Ok(None)
+  }
+  if rows.rows.length() != 1 {
+    return Err("duplicate session message row")
+  }
+  match rows.get(0, "document") {
+    Some(@hawdb.Value::Text(data)) => Ok(Some(data))
+    _ => Err("invalid session message sequence or content")
+  }
+}
+
+///|
+fn has_any_message_row(
+  tx : @hawdb.Transaction,
+  id : String,
+) -> Result[Bool, String] {
+  match
+    tx.query_sql(
+      "SELECT seq FROM posoco_hawdb_messages WHERE id = $1 LIMIT 1",
+      [@hawdb.Value::Text(id)],
+    ) {
+    Ok(rows) => Ok(!rows.rows.is_empty())
+    Err(error) => Err(error.describe())
+  }
+}
+
+///|
+fn has_message_row_at_or_after(
+  tx : @hawdb.Transaction,
+  id : String,
+  min_seq : Int64,
+) -> Result[Bool, String] {
+  match
+    tx.query_sql(
+      "SELECT seq FROM posoco_hawdb_messages WHERE id = $1 AND seq >= $2 LIMIT 1",
+      [@hawdb.Value::Text(id), @hawdb.Value::Int(min_seq)],
+    ) {
+    Ok(rows) => Ok(!rows.rows.is_empty())
+    Err(error) => Err(error.describe())
+  }
+}
+
+///|
+fn read_session_documents_by_pk(
+  tx : @hawdb.Transaction,
+  id : String,
+  expected : Int64,
+) -> Result[Array[String], String] {
+  let docs : Array[String] = []
+  let mut seq = 0L
+  while seq < expected {
+    match read_message_document_by_pk(tx, id, seq) {
+      Ok(Some(data)) => docs.push(data)
+      Ok(None) => return Err("session message count mismatch")
+      Err(reason) => return Err(reason)
+    }
+    seq = seq + 1L
+  }
+  match has_message_row_at_or_after(tx, id, expected) {
+    Ok(true) => return Err("session message count mismatch")
+    Ok(false) => ()
+    Err(reason) => return Err(reason)
+  }
+  Ok(docs)
+}
+
+///|
 fn read_session(
   tx : @hawdb.Transaction,
   id : String,
@@ -328,42 +417,30 @@ fn read_session(
     Ok(value) => value
     Err(reason) => return Err(reason)
   }
-  if head is Some((_, metadata, _)) {
-    match check_session_cwd(metadata, cwd) {
-      Ok(_) => ()
-      Err(reason) => return Err(reason)
-    }
-  }
-  let rows = match
-    tx.query_sql(
-      "SELECT seq, document FROM posoco_hawdb_messages WHERE id = $1 ORDER BY seq",
-      [@hawdb.Value::Text(id)],
-    ) {
-    Ok(value) => value
-    Err(error) => return Err(error.describe())
-  }
   let (expected, metadata) = match head {
-    Some((count, metadata, _)) => (count, metadata)
-    None => {
-      if !rows.rows.is_empty() {
-        return Err("orphan session messages")
+    Some((count, metadata, _)) => {
+      match check_session_cwd(metadata, cwd) {
+        Ok(_) => ()
+        Err(reason) => return Err(reason)
       }
-      return Ok(empty_session())
+      (count, metadata)
     }
+    None =>
+      match has_any_message_row(tx, id) {
+        Ok(true) => return Err("orphan session messages")
+        Ok(false) => return Ok(empty_session())
+        Err(reason) => return Err(reason)
+      }
   }
-  if rows.rows.length().to_int64() != expected {
-    return Err("session message count mismatch")
+  let docs = match read_session_documents_by_pk(tx, id, expected) {
+    Ok(value) => value
+    Err(reason) => return Err(reason)
   }
   let messages : Array[@posoco.Message] = []
-  for i in 0..<rows.rows.length() {
-    match (rows.get(i, "seq"), rows.get(i, "document")) {
-      (Some(@hawdb.Value::Int(seq)), Some(@hawdb.Value::Text(data))) if seq ==
-        i.to_int64() =>
-        match hawdb_decode_message(data) {
-          Ok(message) => messages.push(message)
-          Err(reason) => return Err(reason)
-        }
-      _ => return Err("invalid session message sequence or content")
+  for data in docs {
+    match hawdb_decode_message(data) {
+      Ok(message) => messages.push(message)
+      Err(reason) => return Err(reason)
     }
   }
   Ok({ messages, metadata, })
@@ -458,8 +535,12 @@ fn write_session(
   session : @posoco.Session,
   cwd : String?,
 ) -> Result[Unit, String] {
-  let revision = match read_session_head(tx, id) {
-    Ok(Some((_, metadata, previous))) => {
+  let head = match read_session_head(tx, id) {
+    Ok(value) => value
+    Err(reason) => return Err(reason)
+  }
+  let (old_count, revision, has_head) = match head {
+    Some((count, metadata, previous)) => {
       match check_session_cwd(metadata, cwd) {
         Ok(_) => ()
         Err(reason) => return Err(reason)
@@ -467,28 +548,513 @@ fn write_session(
       if previous == 9223372036854775807L {
         return Err("session revision overflow")
       }
-      previous + 1L
+      (count, previous + 1L, true)
     }
-    Ok(None) => 1L
-    Err(reason) => return Err(reason)
+    None => (0L, 1L, false)
   }
-  match clear_session(tx, id) {
+  if !has_head {
+    match
+      write_head(
+        tx,
+        id,
+        session.messages.length().to_int64(),
+        session.metadata,
+        revision,
+        false,
+      ) {
+      Ok(_) => ()
+      Err(reason) => return Err(reason)
+    }
+    return insert_messages(tx, id, 0L, session.messages)
+  }
+  let old_docs = match read_session_documents_by_pk(tx, id, old_count) {
+    Ok(docs) => Some(docs)
+    Err(_) => None
+  }
+  match old_docs {
+    None => {
+      match clear_session(tx, id) {
+        Ok(_) => ()
+        Err(reason) => return Err(reason)
+      }
+      match
+        write_head(
+          tx,
+          id,
+          session.messages.length().to_int64(),
+          session.metadata,
+          revision,
+          false,
+        ) {
+        Ok(_) => ()
+        Err(reason) => return Err(reason)
+      }
+      insert_messages(tx, id, 0L, session.messages)
+    }
+    Some(existing) => {
+      let old_len = existing.length()
+      let new_len = session.messages.length()
+      for i in 0..<new_len {
+        let doc = hawdb_encode_message(session.messages[i])
+        if i < old_len {
+          if existing[i] == doc {
+            continue
+          }
+          match
+            tx.query_sql(
+              "UPDATE posoco_hawdb_messages SET document = $1 WHERE entry_key = $2",
+              [
+                @hawdb.Value::Text(doc),
+                @hawdb.Value::Text(message_key(id, i.to_int64())),
+              ],
+            ) {
+            Ok(_) => ()
+            Err(error) => return Err(error.describe())
+          }
+        } else {
+          match
+            tx.query_sql(
+              "INSERT INTO posoco_hawdb_messages (entry_key, id, seq, document) VALUES ($1, $2, $3, $4)",
+              [
+                @hawdb.Value::Text(message_key(id, i.to_int64())),
+                @hawdb.Value::Text(id),
+                @hawdb.Value::Int(i.to_int64()),
+                @hawdb.Value::Text(doc),
+              ],
+            ) {
+            Ok(_) => ()
+            Err(error) => return Err(error.describe())
+          }
+        }
+      }
+      if old_len > new_len {
+        match
+          tx.query_sql(
+            "DELETE FROM posoco_hawdb_messages WHERE id = $1 AND seq >= $2",
+            [@hawdb.Value::Text(id), @hawdb.Value::Int(new_len.to_int64())],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error.describe())
+        }
+      }
+      write_head(tx, id, new_len.to_int64(), session.metadata, revision, true)
+    }
+  }
+}
+
+///|
+fn delete_session_rows_chunked(
+  db : @hawdb.Database,
+  id : String,
+) -> Result[Unit, String] {
+  while true {
+    let keys : Array[String] = []
+    let read_res = db.with_read_transaction(fn(tx) {
+      match
+        tx.query_sql(
+          "SELECT entry_key FROM posoco_hawdb_messages WHERE id = $1 LIMIT 32",
+          [@hawdb.Value::Text(id)],
+        ) {
+        Ok(rows) => {
+          for i in 0..<rows.rows.length() {
+            match rows.get(i, "entry_key") {
+              Some(@hawdb.Value::Text(k)) => keys.push(k)
+              _ => ()
+            }
+          }
+          Ok(())
+        }
+        Err(error) => Err(error)
+      }
+    })
+    match read_res {
+      Ok(_) => ()
+      Err(error) => return Err(error.describe())
+    }
+    if keys.is_empty() {
+      break
+    }
+    let del_res = db.with_transaction(fn(tx) {
+      for k in keys {
+        match
+          tx.query_sql(
+            "DELETE FROM posoco_hawdb_messages WHERE entry_key = $1",
+            [@hawdb.Value::Text(k)],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      Ok(())
+    })
+    match del_res {
+      Ok(_) => ()
+      Err(error) => return Err(error.describe())
+    }
+  }
+  Ok(())
+}
+
+///|
+fn save_session_budget_safe(
+  db : @hawdb.Database,
+  id : String,
+  session : @posoco.Session,
+  cwd : String?,
+  max_tx_bytes~ : Int32 = HAWDB_SAFE_TX_BYTES,
+  max_tx_ops~ : Int32 = HAWDB_SAFE_TX_OPS,
+) -> Result[Unit, String] {
+  let eff_bytes = if max_tx_bytes <= 0 { 1 } else { max_tx_bytes }
+  let eff_ops = if max_tx_ops <= 0 { 1 } else { max_tx_ops }
+  let new_docs = session.messages.map(hawdb_encode_message)
+  let new_len = new_docs.length()
+  let meta_bytes = hawdb_encode_metadata(session.metadata).length()
+
+  let mut has_head = false
+  let mut old_count = 0L
+  let mut prev_rev = 0L
+  let mut old_meta : Map[String, Json] = Map([])
+  let mut corrupt = false
+  let mut old_docs : Array[String] = []
+
+  let snap_res = db.with_read_transaction(fn(tx) {
+    match read_session_head(tx, id) {
+      Ok(Some((count, metadata, previous))) => {
+        match check_session_cwd(metadata, cwd) {
+          Ok(_) => ()
+          Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+        }
+        if previous == 9223372036854775807L {
+          return Err(@hawdb.HawdbError::Codec("session revision overflow"))
+        }
+        has_head = true
+        old_count = count
+        prev_rev = previous
+        old_meta = metadata
+        match read_session_documents_by_pk(tx, id, count) {
+          Ok(docs) => old_docs = docs
+          Err(_) => corrupt = true
+        }
+        Ok(())
+      }
+      Ok(None) => Ok(())
+      Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+    }
+  })
+  match snap_res {
     Ok(_) => ()
-    Err(reason) => return Err(reason)
+    Err(error) => return Err(error.describe())
   }
-  match
-    write_head(
-      tx,
-      id,
-      session.messages.length().to_int64(),
-      session.metadata,
-      revision,
-      false,
-    ) {
-    Ok(_) => ()
-    Err(reason) => return Err(reason)
+  let revision = if has_head { prev_rev + 1L } else { 1L }
+  let old_len = old_docs.length()
+
+  let updates : Array[(Int64, String, Int32)] = []
+  let inserts : Array[(Int64, String, Int32)] = []
+  let deletes : Array[(Int64, Int32)] = []
+  let mut total_bytes = meta_bytes
+  if !corrupt {
+    for i in 0..<new_len {
+      let doc = new_docs[i]
+      if i < old_len {
+        if old_docs[i] == doc {
+          continue
+        }
+        let w = old_docs[i].length() + doc.length()
+        updates.push((i.to_int64(), doc, w))
+        total_bytes = total_bytes + w
+      } else {
+        let w = doc.length()
+        inserts.push((i.to_int64(), doc, w))
+        total_bytes = total_bytes + w
+      }
+    }
+    let mut del_seq = old_len - 1
+    while del_seq >= new_len {
+      let w = old_docs[del_seq].length()
+      deletes.push((del_seq.to_int64(), w))
+      total_bytes = total_bytes + w
+      del_seq = del_seq - 1
+    }
   }
-  insert_messages(tx, id, 0L, session.messages)
+  let total_ops = updates.length() + inserts.length() + deletes.length()
+
+  // Fast single-transaction path when diff fits comfortably in one HawDB tx.
+  if !corrupt && total_bytes <= eff_bytes && total_ops <= eff_ops {
+    let tx_res = db.with_transaction(fn(tx) {
+      let same_head = match read_session_head(tx, id) {
+        Ok(Some((c, _, r))) => has_head && c == old_count && r == prev_rev
+        Ok(None) => !has_head
+        Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+      }
+      if !same_head {
+        return match write_session(tx, id, session, cwd) {
+          Ok(_) => Ok(())
+          Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+        }
+      }
+      for u in updates {
+        let (seq, doc, _) = u
+        match
+          tx.query_sql(
+            "UPDATE posoco_hawdb_messages SET document = $1 WHERE entry_key = $2",
+            [@hawdb.Value::Text(doc), @hawdb.Value::Text(message_key(id, seq))],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      for ins in inserts {
+        let (seq, doc, _) = ins
+        match
+          tx.query_sql(
+            "INSERT INTO posoco_hawdb_messages (entry_key, id, seq, document) VALUES ($1, $2, $3, $4)",
+            [
+              @hawdb.Value::Text(message_key(id, seq)),
+              @hawdb.Value::Text(id),
+              @hawdb.Value::Int(seq),
+              @hawdb.Value::Text(doc),
+            ],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      if old_len > new_len {
+        match
+          tx.query_sql(
+            "DELETE FROM posoco_hawdb_messages WHERE id = $1 AND seq >= $2",
+            [@hawdb.Value::Text(id), @hawdb.Value::Int(new_len.to_int64())],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      match
+        write_head(
+          tx,
+          id,
+          new_len.to_int64(),
+          session.metadata,
+          revision,
+          has_head,
+        ) {
+        Ok(_) => Ok(())
+        Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+      }
+    })
+    return match tx_res {
+      Ok(_) => Ok(())
+      Err(error) => Err(error.describe())
+    }
+  }
+
+  // Chunked healing path for corrupt sessions or diffs exceeding safe tx budget.
+  if corrupt {
+    match delete_session_rows_chunked(db, id) {
+      Ok(_) => ()
+      Err(reason) => return Err(reason)
+    }
+    let mut idx = 0
+    while idx < new_len {
+      let mut batch_bytes = 0
+      let mut batch_ops = 0
+      let start = idx
+      while idx < new_len &&
+            (
+              batch_ops == 0 ||
+              (
+                batch_bytes + new_docs[idx].length() <= eff_bytes &&
+                batch_ops < eff_ops
+              )
+            ) {
+        batch_bytes = batch_bytes + new_docs[idx].length()
+        batch_ops = batch_ops + 1
+        idx = idx + 1
+      }
+      let end = idx
+      let batch_res = db.with_transaction(fn(tx) {
+        for j in start..<end {
+          match
+            tx.query_sql(
+              "INSERT INTO posoco_hawdb_messages (entry_key, id, seq, document) VALUES ($1, $2, $3, $4)",
+              [
+                @hawdb.Value::Text(message_key(id, j.to_int64())),
+                @hawdb.Value::Text(id),
+                @hawdb.Value::Int(j.to_int64()),
+                @hawdb.Value::Text(new_docs[j]),
+              ],
+            ) {
+            Ok(_) => ()
+            Err(error) => return Err(error)
+          }
+        }
+        Ok(())
+      })
+      match batch_res {
+        Ok(_) => ()
+        Err(error) => return Err(error.describe())
+      }
+    }
+    let head_res = db.with_transaction(fn(tx) {
+      match
+        write_head(
+          tx,
+          id,
+          new_len.to_int64(),
+          session.metadata,
+          revision,
+          has_head,
+        ) {
+        Ok(_) => Ok(())
+        Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+      }
+    })
+    return match head_res {
+      Ok(_) => Ok(())
+      Err(error) => Err(error.describe())
+    }
+  }
+
+  // 1. Apply updates in bounded-byte chunks.
+  let mut u_idx = 0
+  while u_idx < updates.length() {
+    let mut batch_bytes = 0
+    let mut batch_ops = 0
+    let start = u_idx
+    while u_idx < updates.length() &&
+          (
+            batch_ops == 0 ||
+            (batch_bytes + updates[u_idx].2 <= eff_bytes && batch_ops < eff_ops)
+          ) {
+      batch_bytes = batch_bytes + updates[u_idx].2
+      batch_ops = batch_ops + 1
+      u_idx = u_idx + 1
+    }
+    let end = u_idx
+    let batch_res = db.with_transaction(fn(tx) {
+      for j in start..<end {
+        let (seq, doc, _) = updates[j]
+        match
+          tx.query_sql(
+            "UPDATE posoco_hawdb_messages SET document = $1 WHERE entry_key = $2",
+            [@hawdb.Value::Text(doc), @hawdb.Value::Text(message_key(id, seq))],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      Ok(())
+    })
+    match batch_res {
+      Ok(_) => ()
+      Err(error) => return Err(error.describe())
+    }
+  }
+
+  // 2. Apply inserts in bounded-byte chunks.
+  let mut i_idx = 0
+  while i_idx < inserts.length() {
+    let mut batch_bytes = 0
+    let mut batch_ops = 0
+    let start = i_idx
+    while i_idx < inserts.length() &&
+          (
+            batch_ops == 0 ||
+            (batch_bytes + inserts[i_idx].2 <= eff_bytes && batch_ops < eff_ops)
+          ) {
+      batch_bytes = batch_bytes + inserts[i_idx].2
+      batch_ops = batch_ops + 1
+      i_idx = i_idx + 1
+    }
+    let end = i_idx
+    let batch_res = db.with_transaction(fn(tx) {
+      for j in start..<end {
+        let (seq, doc, _) = inserts[j]
+        match
+          tx.query_sql(
+            "INSERT INTO posoco_hawdb_messages (entry_key, id, seq, document) VALUES ($1, $2, $3, $4)",
+            [
+              @hawdb.Value::Text(message_key(id, seq)),
+              @hawdb.Value::Text(id),
+              @hawdb.Value::Int(seq),
+              @hawdb.Value::Text(doc),
+            ],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      Ok(())
+    })
+    match batch_res {
+      Ok(_) => ()
+      Err(error) => return Err(error.describe())
+    }
+  }
+
+  // 3. Apply tail deletes from highest seq downward, keeping next_seq valid at each step.
+  let mut d_idx = 0
+  while d_idx < deletes.length() {
+    let mut batch_bytes = 0
+    let mut batch_ops = 0
+    let start = d_idx
+    while d_idx < deletes.length() &&
+          (
+            batch_ops == 0 ||
+            (batch_bytes + deletes[d_idx].1 <= eff_bytes && batch_ops < eff_ops)
+          ) {
+      batch_bytes = batch_bytes + deletes[d_idx].1
+      batch_ops = batch_ops + 1
+      d_idx = d_idx + 1
+    }
+    let end = d_idx
+    let next_count = deletes[end - 1].0
+    let batch_res = db.with_transaction(fn(tx) {
+      for j in start..<end {
+        let (seq, _) = deletes[j]
+        match
+          tx.query_sql(
+            "DELETE FROM posoco_hawdb_messages WHERE entry_key = $1",
+            [@hawdb.Value::Text(message_key(id, seq))],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      if has_head {
+        match write_head(tx, id, next_count, old_meta, prev_rev, true) {
+          Ok(_) => Ok(())
+          Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+        }
+      } else {
+        Ok(())
+      }
+    })
+    match batch_res {
+      Ok(_) => ()
+      Err(error) => return Err(error.describe())
+    }
+  }
+
+  // 4. Final transaction commits metadata, final count, and incremented revision.
+  let final_res = db.with_transaction(fn(tx) {
+    match
+      write_head(
+        tx,
+        id,
+        new_len.to_int64(),
+        session.metadata,
+        revision,
+        has_head,
+      ) {
+      Ok(_) => Ok(())
+      Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+    }
+  })
+  match final_res {
+    Ok(_) => Ok(())
+    Err(error) => Err(error.describe())
+  }
 }
 
 ///|
@@ -640,15 +1206,9 @@ pub impl @posoco.SessionPort for HawdbSessionStore with fn save(
     messages: session.messages,
     metadata: hawdb_metadata_with_cwd(session.metadata, self.cwd),
   }
-  let result = self.db.with_transaction(fn(tx) {
-    match write_session(tx, id, persisted, self.cwd) {
-      Ok(_) => Ok(())
-      Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
-    }
-  })
-  match result {
+  match save_session_budget_safe(self.db, id, persisted, self.cwd) {
     Ok(_) => self.current_id = Some(id)
-    Err(error) => raise @posoco.SessionError::Save(error.describe())
+    Err(reason) => raise @posoco.SessionError::Save(reason)
   }
 }
 
@@ -698,16 +1258,134 @@ pub impl @posoco.SessionPort for HawdbSessionStore with fn truncate(
     Ok(_) => ()
     Err(reason) => raise @posoco.SessionError::Save(reason)
   }
-  let result = self.db.with_transaction(fn(tx) {
-    match truncate_session(tx, id, from_index, self.cwd) {
-      Ok(_) => Ok(())
+  let mut has_head = false
+  let mut count = 0L
+  let mut revision = 0L
+  let mut metadata : Map[String, Json] = Map([])
+  let tail : Array[(Int64, Int32)] = []
+  let mut total_bytes = 0
+  let read_res = self.db.with_read_transaction(fn(tx) {
+    match read_session_head(tx, id) {
+      Ok(Some((c, m, r))) => {
+        match check_session_cwd(m, self.cwd) {
+          Ok(_) => ()
+          Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+        }
+        has_head = true
+        count = c
+        metadata = m
+        revision = r
+        let keep = if from_index < 0 {
+          0L
+        } else if from_index.to_int64() > count {
+          count
+        } else {
+          from_index.to_int64()
+        }
+        if keep < count {
+          let mut seq = count - 1L
+          while seq >= keep {
+            let w = match read_message_document_by_pk(tx, id, seq) {
+              Ok(Some(doc)) => doc.length()
+              Ok(None) => 0
+              Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+            }
+            tail.push((seq, w))
+            total_bytes = total_bytes + w
+            seq = seq - 1L
+          }
+        }
+        Ok(())
+      }
+      Ok(None) => Ok(())
       Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
     }
   })
-  match result {
-    Ok(_) => self.current_id = Some(id)
+  match read_res {
+    Ok(_) => ()
     Err(error) => raise @posoco.SessionError::Save(error.describe())
   }
+  if !has_head {
+    let init_res = self.db.with_transaction(fn(tx) {
+      match truncate_session(tx, id, from_index, self.cwd) {
+        Ok(_) => Ok(())
+        Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+      }
+    })
+    return match init_res {
+      Ok(_) => self.current_id = Some(id)
+      Err(error) => raise @posoco.SessionError::Save(error.describe())
+    }
+  }
+  let keep = if from_index < 0 {
+    0L
+  } else if from_index.to_int64() > count {
+    count
+  } else {
+    from_index.to_int64()
+  }
+  if keep == count {
+    self.current_id = Some(id)
+    return
+  }
+  if revision == 9223372036854775807L {
+    raise @posoco.SessionError::Save("session revision overflow")
+  }
+  if total_bytes <= HAWDB_SAFE_TX_BYTES && tail.length() <= HAWDB_SAFE_TX_OPS {
+    let result = self.db.with_transaction(fn(tx) {
+      match truncate_session(tx, id, from_index, self.cwd) {
+        Ok(_) => Ok(())
+        Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+      }
+    })
+    return match result {
+      Ok(_) => self.current_id = Some(id)
+      Err(error) => raise @posoco.SessionError::Save(error.describe())
+    }
+  }
+  let mut idx = 0
+  while idx < tail.length() {
+    let mut batch_bytes = 0
+    let mut batch_ops = 0
+    let start = idx
+    while idx < tail.length() &&
+          (
+            batch_ops == 0 ||
+            (
+              batch_bytes + tail[idx].1 <= HAWDB_SAFE_TX_BYTES &&
+              batch_ops < HAWDB_SAFE_TX_OPS
+            )
+          ) {
+      batch_bytes = batch_bytes + tail[idx].1
+      batch_ops = batch_ops + 1
+      idx = idx + 1
+    }
+    let end = idx
+    let next_count = tail[end - 1].0
+    let next_rev = if end == tail.length() { revision + 1L } else { revision }
+    let batch_res = self.db.with_transaction(fn(tx) {
+      for j in start..<end {
+        let (seq, _) = tail[j]
+        match
+          tx.query_sql(
+            "DELETE FROM posoco_hawdb_messages WHERE entry_key = $1",
+            [@hawdb.Value::Text(message_key(id, seq))],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      match write_head(tx, id, next_count, metadata, next_rev, true) {
+        Ok(_) => Ok(())
+        Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+      }
+    })
+    match batch_res {
+      Ok(_) => ()
+      Err(error) => raise @posoco.SessionError::Save(error.describe())
+    }
+  }
+  self.current_id = Some(id)
 }
 
 ///|
@@ -737,15 +1415,9 @@ pub impl @posoco.SessionPort for HawdbSessionStore with fn fork(
     messages: fork.messages,
     metadata: merged_meta,
   }
-  let result = self.db.with_transaction(fn(tx) {
-    match write_session(tx, id, persisted, self.cwd) {
-      Ok(_) => Ok(())
-      Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
-    }
-  })
-  match result {
+  match save_session_budget_safe(self.db, id, persisted, self.cwd) {
     Ok(_) => self.current_id = Some(id)
-    Err(error) => raise @posoco.SessionError::Save(error.describe())
+    Err(reason) => raise @posoco.SessionError::Save(reason)
   }
 }
 
@@ -758,19 +1430,123 @@ pub fn HawdbSessionStore::delete_session(
     Ok(_) => ()
     Err(reason) => return Err(reason)
   }
-  let result = self.db.with_transaction(fn(tx) {
+  let mut has_head = false
+  let mut count = 0L
+  let mut revision = 0L
+  let mut metadata : Map[String, Json] = Map([])
+  let rows : Array[(Int64, Int32)] = []
+  let mut total_bytes = 0
+  let read_res = self.db.with_read_transaction(fn(tx) {
     match read_session_head(tx, id) {
-      Ok(Some((_, metadata, _))) =>
-        match check_session_cwd(metadata, self.cwd) {
+      Ok(Some((c, m, r))) => {
+        match check_session_cwd(m, self.cwd) {
           Ok(_) => ()
           Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
         }
-      Ok(None) => return Ok(())
-      Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+        has_head = true
+        count = c
+        metadata = m
+        revision = r
+        let mut seq = c - 1L
+        while seq >= 0L {
+          let w = match read_message_document_by_pk(tx, id, seq) {
+            Ok(Some(doc)) => doc.length()
+            Ok(None) => 0
+            Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+          }
+          rows.push((seq, w))
+          total_bytes = total_bytes + w
+          seq = seq - 1L
+        }
+        Ok(())
+      }
+      Ok(None) => Ok(())
+      Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
     }
-    match clear_session(tx, id) {
+  })
+  match read_res {
+    Ok(_) => ()
+    Err(error) => return Err(error.describe())
+  }
+  if !has_head {
+    return Ok(())
+  }
+  if total_bytes <= HAWDB_SAFE_TX_BYTES && rows.length() <= HAWDB_SAFE_TX_OPS {
+    let result = self.db.with_transaction(fn(tx) {
+      match clear_session(tx, id) {
+        Ok(_) => ()
+        Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+      }
+      match
+        tx.query_sql("DELETE FROM posoco_hawdb_operations WHERE id = $1", [
+          @hawdb.Value::Text(id),
+        ]) {
+        Ok(_) => Ok(())
+        Err(error) => Err(error)
+      }
+    })
+    return match result {
+      Ok(_) => Ok(())
+      Err(error) => Err(error.describe())
+    }
+  }
+  let mut idx = 0
+  while idx < rows.length() {
+    let mut batch_bytes = 0
+    let mut batch_ops = 0
+    let start = idx
+    while idx < rows.length() &&
+          (
+            batch_ops == 0 ||
+            (
+              batch_bytes + rows[idx].1 <= HAWDB_SAFE_TX_BYTES &&
+              batch_ops < HAWDB_SAFE_TX_OPS
+            )
+          ) {
+      batch_bytes = batch_bytes + rows[idx].1
+      batch_ops = batch_ops + 1
+      idx = idx + 1
+    }
+    let end = idx
+    let next_count = rows[end - 1].0
+    let batch_res = self.db.with_transaction(fn(tx) {
+      for j in start..<end {
+        let (seq, _) = rows[j]
+        match
+          tx.query_sql(
+            "DELETE FROM posoco_hawdb_messages WHERE entry_key = $1",
+            [@hawdb.Value::Text(message_key(id, seq))],
+          ) {
+          Ok(_) => ()
+          Err(error) => return Err(error)
+        }
+      }
+      if end < rows.length() {
+        match write_head(tx, id, next_count, metadata, revision, true) {
+          Ok(_) => Ok(())
+          Err(reason) => Err(@hawdb.HawdbError::Codec(reason))
+        }
+      } else {
+        Ok(())
+      }
+    })
+    match batch_res {
       Ok(_) => ()
-      Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+      Err(error) => return Err(error.describe())
+    }
+  }
+  let _ = count
+  match delete_session_rows_chunked(self.db, id) {
+    Ok(_) => ()
+    Err(reason) => return Err(reason)
+  }
+  let final_res = self.db.with_transaction(fn(tx) {
+    match
+      tx.query_sql("DELETE FROM posoco_hawdb_sessions WHERE id = $1", [
+        @hawdb.Value::Text(id),
+      ]) {
+      Ok(_) => ()
+      Err(error) => return Err(error)
     }
     match
       tx.query_sql("DELETE FROM posoco_hawdb_operations WHERE id = $1", [
@@ -780,7 +1556,7 @@ pub fn HawdbSessionStore::delete_session(
       Err(error) => Err(error)
     }
   })
-  match result {
+  match final_res {
     Ok(_) => Ok(())
     Err(error) => Err(error.describe())
   }
@@ -872,34 +1648,41 @@ pub impl @posoco.SessionPort for HawdbSessionStore with fn search(
       Some(excl) if excl == item.id => continue
       _ => ()
     }
-    let rows = match
-      self.db.query_sql(
-        "SELECT seq, document FROM posoco_hawdb_messages WHERE id = $1 ORDER BY seq",
-        [@hawdb.Value::Text(item.id)],
-      ) {
-      Ok(r) => r
-      Err(error) => raise @posoco.SessionError::Load(error.describe())
-    }
     let mut best_score = 0
     let mut best_seq = 0
     let mut best_snippet = ""
-    for i in 0..<rows.rows.length() {
-      match (rows.get(i, "seq"), rows.get(i, "document")) {
-        (Some(@hawdb.Value::Int(seq)), Some(@hawdb.Value::Text(doc))) =>
-          match hawdb_decode_message(doc) {
-            Ok(msg) => {
-              let plain = hawdb_extract_message_text(msg)
-              let score = hawdb_score_text(plain.to_lower(), phrase, terms)
-              if score > best_score {
-                best_score = score
-                best_seq = seq.to_int()
-                best_snippet = hawdb_excerpt(plain, 280)
-              }
-            }
-            Err(_) => ()
-          }
-        _ => ()
+    let scan_res = self.db.with_read_transaction(fn(tx) {
+      let count = match read_session_head(tx, item.id) {
+        Ok(Some((c, _, _))) => c
+        Ok(None) => 0L
+        Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
       }
+      let mut seq = 0L
+      while seq < count {
+        match read_message_document_by_pk(tx, item.id, seq) {
+          Ok(Some(doc)) =>
+            match hawdb_decode_message(doc) {
+              Ok(msg) => {
+                let plain = hawdb_extract_message_text(msg)
+                let score = hawdb_score_text(plain.to_lower(), phrase, terms)
+                if score > best_score {
+                  best_score = score
+                  best_seq = seq.to_int()
+                  best_snippet = hawdb_excerpt(plain, 280)
+                }
+              }
+              Err(_) => ()
+            }
+          Ok(None) => ()
+          Err(reason) => return Err(@hawdb.HawdbError::Codec(reason))
+        }
+        seq = seq + 1L
+      }
+      Ok(())
+    })
+    match scan_res {
+      Ok(_) => ()
+      Err(error) => raise @posoco.SessionError::Load(error.describe())
     }
     if best_score > 0 {
       scored.push(

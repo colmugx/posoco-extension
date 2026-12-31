@@ -358,3 +358,171 @@ async test "hawdb: SessionPort list, delete, search, read_range and with_search"
   assert_eq(after[0].id, "s-2")
   store.close()
 }
+
+///|
+async test "hawdb: diff-based save updates middle, appends, truncates, and bumps revision" {
+  let store = match HawdbSessionStore::open_in_memory(cwd=Some("/proj/diff")) {
+    Ok(value) => value
+    Err(error) => fail("open: " + error)
+  }
+  let m0 = @posoco.Message::UserMessage(content=[@posoco.Content::Text("m0")])
+  let m1 = @posoco.Message::AssistantMessage(
+    content=[@posoco.Content::Text("m1")],
+    tool_calls=[],
+    reasoning=None,
+    finish_reason=@posoco.FinishReason::Stop,
+  )
+  let m1_updated = @posoco.Message::AssistantMessage(
+    content=[@posoco.Content::Text("m1-edited")],
+    tool_calls=[],
+    reasoning=None,
+    finish_reason=@posoco.FinishReason::Stop,
+  )
+  let m2 = @posoco.Message::UserMessage(content=[@posoco.Content::Text("m2")])
+  let m3 = @posoco.Message::AssistantMessage(
+    content=[@posoco.Content::Text("m3")],
+    tool_calls=[],
+    reasoning=None,
+    finish_reason=@posoco.FinishReason::Stop,
+  )
+
+  store.save("s-diff", {
+    messages: [m0, m1, m2],
+    metadata: { "name": Json::string("v1") },
+  }) catch {
+    error => fail("save v1: \{error}")
+  }
+  assert_eq(store.revision("s-diff") catch { e => fail("\{e}") }, 1L)
+
+  // Unchanged prefix (m0), updated middle (m1 -> m1_updated), unchanged m2, appended m3.
+  store.save("s-diff", {
+    messages: [m0, m1_updated, m2, m3],
+    metadata: { "name": Json::string("v2") },
+  }) catch {
+    error => fail("save v2: \{error}")
+  }
+  assert_eq(store.revision("s-diff") catch { e => fail("\{e}") }, 2L)
+  let loaded_v2 = store.load("s-diff") catch { e => fail("load v2: \{e}") }
+  assert_eq(loaded_v2.messages.length(), 4)
+  assert_eq(loaded_v2.metadata.get("name"), Some(Json::string("v2")))
+  match loaded_v2.messages[1] {
+    @posoco.Message::AssistantMessage(content=[@posoco.Content::Text(t)], ..) =>
+      assert_eq(t, "m1-edited")
+    _ => fail("expected updated m1")
+  }
+  match loaded_v2.messages[3] {
+    @posoco.Message::AssistantMessage(content=[@posoco.Content::Text(t)], ..) =>
+      assert_eq(t, "m3")
+    _ => fail("expected appended m3")
+  }
+
+  // Truncate tail via save (4 -> 2).
+  store.save("s-diff", {
+    messages: [m0, m1_updated],
+    metadata: { "name": Json::string("v3") },
+  }) catch {
+    error => fail("save v3: \{error}")
+  }
+  assert_eq(store.revision("s-diff") catch { e => fail("\{e}") }, 3L)
+  let loaded_v3 = store.load("s-diff") catch { e => fail("load v3: \{e}") }
+  assert_eq(loaded_v3.messages.length(), 2)
+  assert_eq(loaded_v3.metadata.get("name"), Some(Json::string("v3")))
+  match loaded_v3.messages[0] {
+    @posoco.Message::UserMessage(content=[@posoco.Content::Text(t)]) =>
+      assert_eq(t, "m0")
+    _ => fail("expected preserved m0")
+  }
+  match loaded_v3.messages[1] {
+    @posoco.Message::AssistantMessage(content=[@posoco.Content::Text(t)], ..) =>
+      assert_eq(t, "m1-edited")
+    _ => fail("expected preserved m1-edited")
+  }
+  store.close()
+}
+
+///|
+async test "hawdb: load, save, slice, search, and delete work when total session exceeds max_read_result_payload_bytes" {
+  let opts : @hawdb.OpenOptions = {
+    ..@hawdb.OpenOptions::default(),
+    max_read_result_payload_bytes: Some(4096),
+  }
+  let db = match @hawdb.open_in_memory_with_options(opts) {
+    Ok(d) => d
+    Err(e) => fail("open_in_memory_with_options: " + e.describe())
+  }
+  let store = match
+    HawdbSessionStore::from_database(db, cwd=Some("/proj/big")) {
+    Ok(s) => s
+    Err(e) => fail("from_database: " + e)
+  }
+  let chunk = String::make(1000, 'x')
+  let msgs : Array[@posoco.Message] = []
+  for i in 0..<10 {
+    let text = "msg-" + i.to_string() + "-needle-" + chunk
+    msgs.push(
+      @posoco.Message::UserMessage(content=[@posoco.Content::Text(text)]),
+    )
+  }
+  store.save("s-big", {
+    messages: msgs,
+    metadata: { "name": Json::string("Big Session") },
+  }) catch {
+    e => fail("initial save: \{e}")
+  }
+
+  let loaded = store.load("s-big") catch { e => fail("load: \{e}") }
+  assert_eq(loaded.messages.length(), 10)
+
+  // Update one row, append one, and re-save under tight 4 KiB read budget.
+  let next = msgs.copy()
+  next[2] = @posoco.Message::UserMessage(content=[
+    @posoco.Content::Text("updated-2-" + chunk),
+  ])
+  next.push(
+    @posoco.Message::UserMessage(content=[
+      @posoco.Content::Text("appended-10-" + chunk),
+    ]),
+  )
+  store.save("s-big", {
+    messages: next,
+    metadata: { "name": Json::string("Big Session v2") },
+  }) catch {
+    e => fail("update save: \{e}")
+  }
+  let reloaded = store.load("s-big") catch { e => fail("reload: \{e}") }
+  assert_eq(reloaded.messages.length(), 11)
+
+  let slice = @posoco.SessionPort::read_range(store, "s-big", 1, 6) catch {
+    e => fail("read_range: \{e}")
+  }
+  assert_eq(slice.total_messages, 11)
+  assert_eq(slice.messages.length(), 6)
+
+  let hits = @posoco.SessionPort::search(store, query="appended-10", top_k=3) catch {
+    e => fail("search: \{e}")
+  }
+  assert_eq(hits.length(), 1)
+  assert_eq(hits[0].session_id, "s-big")
+  assert_eq(hits[0].message_index, 10)
+
+  // Truncate tail via save.
+  store.save("s-big", {
+    messages: next[:4].to_owned(),
+    metadata: { "name": Json::string("Big Session v3") },
+  }) catch {
+    e => fail("truncate save: \{e}")
+  }
+  let truncated = store.load("s-big") catch {
+    e => fail("load truncated: \{e}")
+  }
+  assert_eq(truncated.messages.length(), 4)
+
+  @posoco.SessionPort::delete(store, "s-big") catch {
+    e => fail("delete: \{e}")
+  }
+  let remaining = @posoco.SessionPort::list(store) catch {
+    e => fail("list: \{e}")
+  }
+  assert_eq(remaining.length(), 0)
+  store.close()
+}
