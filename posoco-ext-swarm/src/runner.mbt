@@ -504,6 +504,11 @@ pub async fn SwarmExtension::apply_ui_action(
     Some(Json::Object(f)) => f
     _ => Map::from_array([])
   }
+  match action {
+    "swarm.post" | "swarm.kill" | "swarm.end" | "swarm.board.clear" =>
+      return self.apply_board_ui_action(action, fields)
+    _ => ()
+  }
   let run_id = match self.resolve_run_id(fields) {
     Ok(id) => id
     Err(err) => return Err(err)

@@ -15,8 +15,12 @@ pub struct SwarmExtension {
   bg_group : @async.TaskGroup?
   mut ui_resources : @posoco.UiResources?
   mut active_resource_ref : @posoco.UiResourceRef?
+  mut board_resource_ref : @posoco.UiResourceRef?
   mut ui : &@posoco.UiPort?
   mut wakeup : @posoco.WakeupPort?
+  mut session_host : &SwarmSessionHost?
+  mut on_board_changed : ((SwarmBoardState) -> Unit)?
+  mut board : SwarmBoardState?
   mut confirm_override : (async (String) -> Result[Bool, String] noraise)?
   runs : Map[String, SwarmRunSnapshot]
   priv active_controls : Map[String, ActiveRunControl]
@@ -56,8 +60,12 @@ pub fn SwarmExtension::new(
     bg_group,
     ui_resources: None,
     active_resource_ref: None,
+    board_resource_ref: None,
     ui: None,
     wakeup: None,
+    session_host: None,
+    on_board_changed: None,
+    board: None,
     confirm_override: None,
     runs: Map::from_array([]),
     active_controls: Map::from_array([]),
@@ -259,9 +267,17 @@ fn swarm_tool_schema() -> Json {
           Json::string("cancel"),
           Json::string("clear"),
           Json::string("retry_worker"),
+          Json::string("add"),
+          Json::string("post"),
+          Json::string("read"),
+          Json::string("title"),
+          Json::string("plan"),
+          Json::string("kill"),
+          Json::string("channel"),
+          Json::string("end"),
         ]),
         "description": Json::string(
-          "Swarm operation: run, status, select_winner, deliver, discard, cancel, clear, or retry_worker.",
+          "Swarm operation: run/status/select_winner/deliver/discard/cancel/clear/retry_worker for one-shot runs, or add/post/read/title/plan/kill/channel/end for persistent board swarms.",
         ),
       }),
       "goal": Json::object({
@@ -308,6 +324,70 @@ fn swarm_tool_schema() -> Json {
         "description": Json::string(
           "Target worker id for select_winner or single-worker deliver.",
         ),
+      }),
+      "name": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Board member name for add/kill/channel."),
+      }),
+      "brief": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Assignment brief for board action='add'."),
+      }),
+      "parent": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Parent member name for action='add' (default: coordinator)."),
+      }),
+      "group": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Optional group tag for @group routing."),
+      }),
+      "isolated": Json::object({
+        "type": Json::string("boolean"),
+        "description": Json::string("Allocate an isolated writable workspace (jj workspace or git worktree) for action='add'."),
+      }),
+      "from": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Sender member name for action='post'."),
+      }),
+      "text": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Message body for action='post'."),
+      }),
+      "to": Json::object({
+        "type": Json::string("array"),
+        "description": Json::string("Optional explicit recipient names for action='post'."),
+      }),
+      "channel": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Channel name for post/read/channel."),
+      }),
+      "channels": Json::object({
+        "type": Json::string("array"),
+        "description": Json::string("Initial subscribed channels for action='add'."),
+      }),
+      "title": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Board title for action='title'."),
+      }),
+      "steps": Json::object({
+        "type": Json::string("array"),
+        "description": Json::string("Plan steps for action='plan'."),
+      }),
+      "since_seq": Json::object({
+        "type": Json::string("integer"),
+        "description": Json::string("Read posts after this sequence number."),
+      }),
+      "limit": Json::object({
+        "type": Json::string("integer"),
+        "description": Json::string("Max posts to return for action='read'."),
+      }),
+      "actor": Json::object({
+        "type": Json::string("string"),
+        "description": Json::string("Caller member name for action='kill' authorization."),
+      }),
+      "join": Json::object({
+        "type": Json::string("boolean"),
+        "description": Json::string("True to join channel, false to leave."),
       }),
     }),
     "required": Json::array([Json::string("action")]),
@@ -400,22 +480,185 @@ pub impl @posoco.ToolProvider for SwarmExtension with fn execute(
       }
     }
     "status" =>
-      match self.resolve_run_id(fields) {
+      if opt_str(fields, "run_id") is None {
+        match self.board {
+          Some(b) => {
+            let mut active_w = 0
+            let mut done_w = 0
+            for m in b.members {
+              if m.role == SwarmMemberRole::Worker &&
+                m.state != SwarmMemberState::Killed {
+                active_w += 1
+                if m.done {
+                  done_w += 1
+                }
+              }
+            }
+            @posoco.ToolOutcome::Success(
+              content="Board '\{b.title}' [\{b.swarm_id}] active=\{b.active} workers=\{done_w}/\{active_w} done posts=\{b.posts.length()}",
+              structured=Some(b.to_json()),
+            )
+          }
+          None =>
+            match self.resolve_run_id(fields) {
+              Err(err) =>
+                @posoco.ToolOutcome::ToolReportedError(
+                  content=err,
+                  structured=None,
+                )
+              Ok(id) =>
+                match self.runs.get(id) {
+                  None =>
+                    @posoco.ToolOutcome::ToolReportedError(
+                      content="Swarm run '\{id}' not found",
+                      structured=None,
+                    )
+                  Some(snap) =>
+                    @posoco.ToolOutcome::Success(
+                      content="[\{snap.run_id}] \{snap.strategy.as_word()} status=\{snap.status.as_word()} critical_path=\{snap.critical_path_ms}ms tokens=\{snap.total_tokens}/\{snap.budget.max_total_tokens}\n\{snap.reduced_summary}",
+                      structured=None,
+                    )
+                }
+            }
+        }
+      } else {
+        match self.resolve_run_id(fields) {
+          Err(err) =>
+            @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+          Ok(id) =>
+            match self.runs.get(id) {
+              None =>
+                @posoco.ToolOutcome::ToolReportedError(
+                  content="Swarm run '\{id}' not found",
+                  structured=None,
+                )
+              Some(snap) =>
+                @posoco.ToolOutcome::Success(
+                  content="[\{snap.run_id}] \{snap.strategy.as_word()} status=\{snap.status.as_word()} critical_path=\{snap.critical_path_ms}ms tokens=\{snap.total_tokens}/\{snap.budget.max_total_tokens}\n\{snap.reduced_summary}",
+                  structured=None,
+                )
+            }
+        }
+      }
+    "add" => {
+      let name = opt_str(fields, "name").unwrap_or("")
+      let brief = opt_str(fields, "brief").unwrap_or("")
+      let parent = opt_str(fields, "parent").unwrap_or("coordinator")
+      let group = opt_str(fields, "group").unwrap_or("")
+      let channels = json_str_array(fields.get("channels"))
+      let isolated = opt_bool(fields, "isolated", false)
+      let model_hint = opt_str(fields, "model_hint")
+      match
+        self.board_add_member(
+          name~,
+          brief~,
+          parent~,
+          group~,
+          channels~,
+          isolated~,
+          model_hint~,
+        ) {
+        Ok(m) =>
+          @posoco.ToolOutcome::Success(
+            content="Added board worker '\{m.name}' (session=\{m.session_id}).",
+            structured=Some(m.to_json()),
+          )
         Err(err) =>
           @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
-        Ok(id) =>
-          match self.runs.get(id) {
-            None =>
-              @posoco.ToolOutcome::ToolReportedError(
-                content="Swarm run '\{id}' not found",
-                structured=None,
-              )
-            Some(snap) =>
-              @posoco.ToolOutcome::Success(
-                content="[\{snap.run_id}] \{snap.strategy.as_word()} status=\{snap.status.as_word()} critical_path=\{snap.critical_path_ms}ms tokens=\{snap.total_tokens}/\{snap.budget.max_total_tokens}\n\{snap.reduced_summary}",
-                structured=None,
-              )
-          }
+      }
+    }
+    "post" => {
+      let from = opt_str(fields, "from").unwrap_or("coordinator")
+      let text = opt_str(fields, "text").unwrap_or("")
+      let to = json_str_array(fields.get("to"))
+      let channel = opt_str(fields, "channel").unwrap_or("")
+      match self.board_post(from~, text~, to~, channel~) {
+        Ok(p) => {
+          let to_list = p.to.join(", ")
+          @posoco.ToolOutcome::Success(
+            content="Posted #\{p.seq} to [\{to_list}].",
+            structured=Some(p.to_json()),
+          )
+        }
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+      }
+    }
+    "read" => {
+      let since_seq = int_field(fields, "since_seq", 0)
+      let limit = int_field(fields, "limit", 30)
+      let channel = opt_str(fields, "channel").unwrap_or("")
+      let posts = self.board_read(since_seq~, limit~, channel~)
+      let lines = posts.map(fn(p) { "#\{p.seq} \{p.from}: \{p.text}" })
+      @posoco.ToolOutcome::Success(
+        content=if lines.is_empty() { "No matching board posts." } else { lines.join("\n") },
+        structured=Some(Json::array(posts.map(fn(p) { p.to_json() }))),
+      )
+    }
+    "title" => {
+      let title = opt_str(fields, "title").unwrap_or("")
+      match self.board_set_title(title) {
+        Ok(b) =>
+          @posoco.ToolOutcome::Success(
+            content="Board title set to '\{b.title}'.",
+            structured=None,
+          )
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+      }
+    }
+    "plan" => {
+      let goal = opt_str(fields, "goal").unwrap_or("")
+      let steps = json_str_array(fields.get("steps"))
+      match self.board_set_plan(goal, steps) {
+        Ok(_) =>
+          @posoco.ToolOutcome::Success(
+            content="Updated Swarm board plan.",
+            structured=None,
+          )
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+      }
+    }
+    "kill" => {
+      let target = match opt_str(fields, "name") {
+        Some(t) => t
+        None => opt_str(fields, "target").unwrap_or("")
+      }
+      let actor = opt_str(fields, "actor").unwrap_or("coordinator")
+      match self.board_kill_member(actor~, target~) {
+        Ok(_) =>
+          @posoco.ToolOutcome::Success(
+            content="Killed board worker '\{target}'.",
+            structured=None,
+          )
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+      }
+    }
+    "channel" => {
+      let name = opt_str(fields, "name").unwrap_or("")
+      let channel = opt_str(fields, "channel").unwrap_or("")
+      let join = opt_bool(fields, "join", true)
+      match self.board_set_channel(name, channel, join~) {
+        Ok(_) =>
+          @posoco.ToolOutcome::Success(
+            content="Updated channel #\{channel} for '\{name}'.",
+            structured=None,
+          )
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
+      }
+    }
+    "end" =>
+      match self.board_end() {
+        Ok(_) =>
+          @posoco.ToolOutcome::Success(
+            content="Swarm board ended and leases released.",
+            structured=None,
+          )
+        Err(err) =>
+          @posoco.ToolOutcome::ToolReportedError(content=err, structured=None)
       }
     "select_winner"
     | "deliver"
@@ -651,9 +894,14 @@ pub impl @posoco.Lifecycle for SwarmExtension with fn on_shutdown(
       }
     }
   }
+  match self.board {
+    Some(state) if state.active => self.release_board_leases(state)
+    _ => ()
+  }
   self.ui_resources = None
   self.ui = None
   self.wakeup = None
+  self.session_host = None
 }
 
 ///|
