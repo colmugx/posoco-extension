@@ -20,6 +20,7 @@ pub struct SwarmExtension {
   mut wakeup : @posoco.WakeupPort?
   mut session_host : &SwarmSessionHost?
   mut on_board_changed : ((SwarmBoardState) -> Unit)?
+  mut on_run_changed : ((SwarmRunSnapshot) -> Unit)?
   mut board : SwarmBoardState?
   mut confirm_override : (async (String) -> Result[Bool, String] noraise)?
   runs : Map[String, SwarmRunSnapshot]
@@ -65,6 +66,7 @@ pub fn SwarmExtension::new(
     wakeup: None,
     session_host: None,
     on_board_changed: None,
+    on_run_changed: None,
     board: None,
     confirm_override: None,
     runs: Map::from_array([]),
@@ -90,6 +92,14 @@ pub fn SwarmExtension::set_confirm_override(
   handler : (async (String) -> Result[Bool, String] noraise)?,
 ) -> Unit {
   self.confirm_override = handler
+}
+
+///|
+pub fn SwarmExtension::set_on_run_changed(
+  self : SwarmExtension,
+  cb : ((SwarmRunSnapshot) -> Unit)?,
+) -> Unit {
+  self.on_run_changed = cb
 }
 
 ///|
@@ -120,6 +130,10 @@ fn SwarmExtension::publish_run(
 ) -> Unit {
   self.runs[snap.run_id] = snap
   self.active_run_id = Some(snap.run_id)
+  match self.on_run_changed {
+    Some(cb) => cb(snap)
+    None => ()
+  }
   match self.ui_resources {
     Some(res) =>
       match

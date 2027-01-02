@@ -12,7 +12,7 @@ test "board service CRUD, dependency cycle guard, and persistence" {
     )
     .unwrap()
   assert_eq(t1.id, "task-1")
-  assert_eq(t1.status, TaskStatus::Queued)
+  assert_eq(t1.status, TaskStatus::Backlog)
   let t2 = svc
     .create_task(
       CreateTaskInput::new(title="Wire Board UI", priority=TaskPriority::High, dependencies=[
@@ -26,8 +26,13 @@ test "board service CRUD, dependency cycle guard, and persistence" {
     svc.update_task(UpdateTaskInput::new(id=t1.id, dependencies=[t2.id]))
     is Err(_),
   )
-  let moved = svc.transition_task(t1.id, to=TaskStatus::Running).unwrap()
-  assert_eq(moved.status, TaskStatus::Running)
+  let moved = svc.transition_task(t1.id, to=TaskStatus::InProgress).unwrap()
+  assert_eq(moved.status, TaskStatus::InProgress)
+  // Legacy persisted status names map losslessly to the Lean Kanban lifecycle.
+  assert_eq(TaskStatus::parse("queued"), Some(TaskStatus::Todo))
+  assert_eq(TaskStatus::parse("running"), Some(TaskStatus::InProgress))
+  assert_eq(TaskStatus::parse("blocked"), Some(TaskStatus::Paused))
+  assert_eq(TaskStatus::parse("review"), Some(TaskStatus::Review))
   // Reload from store preserves tasks & revision.
   let reloaded = BoardService::new(store=store as &BoardStore)
   assert_eq(reloaded.snapshot().tasks.length(), 2)
@@ -79,7 +84,7 @@ async test "board extension publishes UiResource and handles bidirectional UiAct
     arguments=Json::object(
       Map::from_array([
         ("id", Json::string("task-1")),
-        ("status", Json::string("running")),
+        ("status", Json::string("in_progress")),
       ]),
     ),
   )
@@ -87,7 +92,7 @@ async test "board extension publishes UiResource and handles bidirectional UiAct
     @posoco.ToolOutcome::Success(..) => ()
     other => fail("expected Success, got \{repr(other)}")
   }
-  assert_eq(svc.snapshot().tasks[0].status, TaskStatus::Running)
+  assert_eq(svc.snapshot().tasks[0].status, TaskStatus::InProgress)
   let after = host.snapshot().unwrap()
   assert_true(after.resources[0].revision > baseline.resources[0].revision)
 }

@@ -93,7 +93,7 @@ pub impl @posoco.SystemPromptContributor for BoardExtension with fn system_promp
 ) -> String {
   let snap = self.service.snapshot()
   let active = snap.active_count()
-  "You have access to the shared Work Board (currently \{active} active task(s), \{snap.tasks.length()} total). Use `board_list` (pass `workspace`/`project` when scoping to a project, or `query` for keyword search, plus optional `status`/`priority`/`assignee_id`) to inspect tasks, `board_create` to record scheduled or delegated work, `board_update` to edit details/assignee/dependencies, `board_transition` to advance task status (`queued` | `running` | `blocked` | `done` | `cancelled`), and `board_delete` when removing obsolete tasks."
+  "You have access to the shared Lean/Agile Kanban Work Board (currently \{active} active task(s), \{snap.tasks.length()} total). This board tracks durable team requirements and todos — NOT every ad-hoc chat or session. Use `board_list` (pass `workspace`/`project`, `query`, `status`, `priority`, or `assignee_id`) to inspect tasks, `board_create` to capture real requirements (default status `backlog`, assignee optional), `board_update` to refine details/assignee/dependencies, `board_transition` to move tasks (`backlog` | `todo` | `in_progress` | `review` | `paused` | `done` | `cancelled`), and `board_delete` to remove obsolete tasks. CRITICAL: When you finish executing a task, move it to `review` (awaiting human acceptance). NEVER transition a task to `done` unless the human user explicitly asks you to mark it done. Move stalled or invalidated tasks to `paused`."
 }
 
 ///|
@@ -130,10 +130,12 @@ fn status_schema() -> Json {
       (
         "enum",
         Json::array([
-          Json::string("queued"),
-          Json::string("running"),
-          Json::string("blocked"),
+          Json::string("backlog"),
+          Json::string("todo"),
+          Json::string("in_progress"),
+          Json::string("review"),
           Json::string("done"),
+          Json::string("paused"),
           Json::string("cancelled"),
         ]),
       ),
@@ -191,7 +193,7 @@ pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
     ),
     board_tool_def(
       "board_create",
-      "Create a new task on the Work Board so both the user and agents can track and schedule it.",
+      "Create a durable requirement or todo on the Work Board (defaults to 'backlog', assignee optional). Do not create board cards for transient Q&A or routine chat.",
       [
         (
           "title",
@@ -259,7 +261,7 @@ pub impl @posoco.ToolProvider for BoardExtension with fn list_tools(
     ),
     board_tool_def(
       "board_transition",
-      "Move a Work Board task to a new scheduling status.",
+      "Move a Work Board task to a new Kanban status ('backlog' | 'todo' | 'in_progress' | 'review' | 'paused' | 'done' | 'cancelled'). When work completes autonomously, move to 'review' — only transition to 'done' when the human user explicitly instructs you to.",
       [
         (
           "id",

@@ -57,7 +57,7 @@ pub(all) struct CreateTaskInput {
 pub fn CreateTaskInput::new(
   title~ : String,
   description~ : String = "",
-  status~ : TaskStatus = Queued,
+  status~ : TaskStatus = Backlog,
   priority~ : TaskPriority = Normal,
   id? : String,
   workspace? : String,
@@ -654,8 +654,8 @@ pub fn BoardService::apply_ui_action(
         _ => ""
       }
       let status = match json_opt_string(fields, "status") {
-        Some(s) => TaskStatus::parse(s).unwrap_or(Queued)
-        None => Queued
+        Some(s) => TaskStatus::parse(s).unwrap_or(Backlog)
+        None => Backlog
       }
       let priority = match json_opt_string(fields, "priority") {
         Some(s) => TaskPriority::parse(s).unwrap_or(Normal)

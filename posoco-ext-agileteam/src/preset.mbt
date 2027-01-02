@@ -83,9 +83,11 @@ fn map_agile_stage_to_core(
   stage : @domain.BoardStage,
 ) -> @core_board.TaskStatus {
   match stage {
-    Created | Refining | Ready => @core_board.TaskStatus::Queued
-    Running | Verification => @core_board.TaskStatus::Running
-    Review | Suspended => @core_board.TaskStatus::Blocked
+    Created | Refining => @core_board.TaskStatus::Backlog
+    Ready => @core_board.TaskStatus::Todo
+    Running | Verification => @core_board.TaskStatus::InProgress
+    Review => @core_board.TaskStatus::Review
+    Suspended => @core_board.TaskStatus::Paused
     Done => @core_board.TaskStatus::Done
     Cancelled => @core_board.TaskStatus::Cancelled
   }

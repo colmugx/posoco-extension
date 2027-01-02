@@ -17,13 +17,19 @@ pub fn board_resource_kind() -> @posoco.UiResourceKind {
 }
 
 ///|
-/// Universal scheduling lifecycle for any desktop or agent work item.
+/// Lean / Agile Kanban lifecycle for durable work items.
+/// Collected demands default to `Backlog`; planned work moves to `Todo`;
+/// active execution moves to `InProgress`; completed agent work settles into
+/// `Review` (awaiting human acceptance); only explicit human action marks a
+/// task `Done`. Stalled or invalidated work moves to `Paused`.
 #derive(Eq, Debug)
 pub(all) enum TaskStatus {
-  Queued
-  Running
-  Blocked
+  Backlog
+  Todo
+  InProgress
+  Review
   Done
+  Paused
   Cancelled
 }
 
@@ -36,10 +42,12 @@ pub extend TaskStatus with @moonbitlang/core/debug.Debug::{to_repr}
 ///|
 pub impl Show for TaskStatus with fn to_string(self : TaskStatus) -> String {
   match self {
-    Queued => "queued"
-    Running => "running"
-    Blocked => "blocked"
+    Backlog => "backlog"
+    Todo => "todo"
+    InProgress => "in_progress"
+    Review => "review"
     Done => "done"
+    Paused => "paused"
     Cancelled => "cancelled"
   }
 }
@@ -50,10 +58,15 @@ pub extend TaskStatus with Show::{output, to_string}
 ///|
 pub fn TaskStatus::parse(raw : String) -> TaskStatus? {
   match raw.trim().to_lower() {
-    "queued" | "todo" | "pending" | "ready" => Some(Queued)
-    "running" | "in_progress" | "active" => Some(Running)
-    "blocked" | "needs_you" | "waiting" | "review" => Some(Blocked)
-    "done" | "completed" => Some(Done)
+    "backlog" | "inbox" | "triage" => Some(Backlog)
+    "todo" | "to_do" | "queued" | "pending" | "ready" => Some(Todo)
+    "in_progress" | "in-progress" | "running" | "active" | "doing" =>
+      Some(InProgress)
+    "review" | "qa" | "needs_review" | "needs_you" | "awaiting_review" =>
+      Some(Review)
+    "done" | "completed" | "closed" => Some(Done)
+    "paused" | "on_hold" | "hold" | "blocked" | "waiting" | "suspended" =>
+      Some(Paused)
     "cancelled" | "canceled" => Some(Cancelled)
     _ => None
   }
@@ -320,8 +333,8 @@ pub fn BoardTask::from_json(raw : Json) -> Result[BoardTask, String] {
     _ => ""
   }
   let status = match json_opt_string(fields, "status") {
-    Some(s) => TaskStatus::parse(s).unwrap_or(Queued)
-    None => Queued
+    Some(s) => TaskStatus::parse(s).unwrap_or(Backlog)
+    None => Backlog
   }
   let priority = match json_opt_string(fields, "priority") {
     Some(s) => TaskPriority::parse(s).unwrap_or(Normal)
@@ -388,7 +401,7 @@ pub fn BoardSnapshot::active_count(self : BoardSnapshot) -> Int32 {
   let mut count = 0
   for task in self.tasks {
     match task.status {
-      Queued | Running | Blocked => count += 1
+      Backlog | Todo | InProgress | Review | Paused => count += 1
       Done | Cancelled => ()
     }
   }
