@@ -58,15 +58,12 @@ pub extend TaskStatus with Show::{output, to_string}
 ///|
 pub fn TaskStatus::parse(raw : String) -> TaskStatus? {
   match raw.trim().to_lower() {
-    "backlog" | "inbox" | "triage" => Some(Backlog)
-    "todo" | "to_do" | "queued" | "pending" | "ready" => Some(Todo)
-    "in_progress" | "in-progress" | "running" | "active" | "doing" =>
-      Some(InProgress)
-    "review" | "qa" | "needs_review" | "needs_you" | "awaiting_review" =>
-      Some(Review)
-    "done" | "completed" | "closed" => Some(Done)
-    "paused" | "on_hold" | "hold" | "blocked" | "waiting" | "suspended" =>
-      Some(Paused)
+    "backlog" => Some(Backlog)
+    "todo" => Some(Todo)
+    "in_progress" => Some(InProgress)
+    "review" => Some(Review)
+    "done" => Some(Done)
+    "paused" => Some(Paused)
     "cancelled" | "canceled" => Some(Cancelled)
     _ => None
   }

@@ -28,11 +28,17 @@ test "board service CRUD, dependency cycle guard, and persistence" {
   )
   let moved = svc.transition_task(t1.id, to=TaskStatus::InProgress).unwrap()
   assert_eq(moved.status, TaskStatus::InProgress)
-  // Legacy persisted status names map losslessly to the Lean Kanban lifecycle.
-  assert_eq(TaskStatus::parse("queued"), Some(TaskStatus::Todo))
-  assert_eq(TaskStatus::parse("running"), Some(TaskStatus::InProgress))
-  assert_eq(TaskStatus::parse("blocked"), Some(TaskStatus::Paused))
+  // Only canonical Lean Kanban status names are accepted.
+  assert_eq(TaskStatus::parse("backlog"), Some(TaskStatus::Backlog))
+  assert_eq(TaskStatus::parse("todo"), Some(TaskStatus::Todo))
+  assert_eq(TaskStatus::parse("in_progress"), Some(TaskStatus::InProgress))
   assert_eq(TaskStatus::parse("review"), Some(TaskStatus::Review))
+  assert_eq(TaskStatus::parse("paused"), Some(TaskStatus::Paused))
+  assert_eq(TaskStatus::parse("done"), Some(TaskStatus::Done))
+  assert_eq(TaskStatus::parse("cancelled"), Some(TaskStatus::Cancelled))
+  assert_eq(TaskStatus::parse("queued"), None)
+  assert_eq(TaskStatus::parse("running"), None)
+  assert_eq(TaskStatus::parse("blocked"), None)
   // Reload from store preserves tasks & revision.
   let reloaded = BoardService::new(store=store as &BoardStore)
   assert_eq(reloaded.snapshot().tasks.length(), 2)
