@@ -10,7 +10,7 @@ priv struct FakePluginSysHost {
 fn FakePluginSysHost::new() -> FakePluginSysHost {
   {
     calls: [],
-    tool_reply: Ok({ content: "opened", is_error: false, }),
+    tool_reply: Ok({ content: "opened", is_error: false, structured: None, }),
     before_tool_reply: Ok(Approve),
     before_model_reply: Ok(PluginBeforeModelResult::empty()),
   }
@@ -247,4 +247,65 @@ async test "PluginSysHooksExtension before_model only appends tail context or ab
     },
   )
   assert_true(aborted)
+}
+
+///|
+async test "PluginSysToolsExtension forwards structured payload to ToolOutcome" {
+  let reg = PluginSysRegistry::new()
+  reg.sync_catalog({
+    tools: [
+      {
+        plugin_id: "community.vision",
+        name: "capture_frame",
+        description: "Capture video frame",
+        parameters: Json::object(Map::from_array([])),
+        category: DEFAULT_PLUGIN_TOOL_CATEGORY,
+      },
+    ],
+    hooks: [],
+  })
+  let structured = Json::object(
+    Map::from_array([
+      (
+        "media_refs",
+        Json::array([
+          Json::object(
+            Map::from_array([
+              ("media_type", Json::string("image/png")),
+              ("path", Json::string("/tmp/frame.png")),
+            ]),
+          ),
+        ]),
+      ),
+    ]),
+  )
+  let host : FakePluginSysHost = {
+    calls: [],
+    tool_reply: Ok({
+      content: "captured",
+      is_error: false,
+      structured: Some(structured),
+    }),
+    before_tool_reply: Ok(Approve),
+    before_model_reply: Ok(PluginBeforeModelResult::empty()),
+  }
+  let ext = PluginSysToolsExtension::new(reg, host as &PluginSysHost)
+  let ctx = @port.ToolCallContext::ToolCallContext(
+    effect_id=@kernel.EffectId::first(),
+    call_id=@kernel.CallId::unchecked("c2"),
+    name=@kernel.ToolName::unchecked("capture_frame"),
+    arguments=Json::object(Map::from_array([])),
+    register_cancel=fn(_c) { () },
+  )
+  let out = @port.ToolProvider::execute(ext, ctx)
+  assert_true(
+    out is @kernel.ToolOutcome::Success(content="captured", structured=Some(_)),
+  )
+  assert_eq(
+    out,
+    @kernel.ToolOutcome::Success(
+      content="captured",
+      structured=Some(structured),
+    ),
+  )
 }

@@ -13,11 +13,11 @@ pub const JJ_SYSTEM_PROMPT : String = "## Version Control (Jujutsu / `jj`)\nThis
 
 pub fn detect_repo_kind(String) -> JjRepoKind
 
-pub async fn init_colocated_jj(String) -> Result[JjProbeResult, String] noraise
+pub fn init_colocated_jj(String) -> Result[JjProbeResult, String]
 
 pub fn parse_jj_version_banner(String) -> String?
 
-pub async fn probe_jj_binary(force? : Bool) -> JjProbeResult noraise
+pub fn probe_jj_binary(force? : Bool) -> JjProbeResult
 
 pub fn reset_jj_probe_cache() -> Unit
 
@@ -30,7 +30,7 @@ pub struct JjExtension {
   repo_kind : JjRepoKind
 }
 pub fn JjExtension::binary(Self) -> String
-pub async fn JjExtension::detect(cwd~ : String, enabled? : Bool) -> Self? noraise
+pub fn JjExtension::detect(cwd~ : String, enabled? : Bool) -> Self?
 pub fn JjExtension::extension_id(Self) -> String
 pub fn JjExtension::from_detected(String, String, JjRepoKind) -> Self
 pub fn JjExtension::manifest(Self) -> @port.ExtensionManifest

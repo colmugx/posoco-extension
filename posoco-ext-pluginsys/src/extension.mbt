@@ -59,10 +59,13 @@ pub impl @port.ToolProvider for PluginSysToolsExtension with fn execute(
       if res.is_error {
         @kernel.ToolOutcome::ToolReportedError(
           content=res.content,
-          structured=None,
+          structured=res.structured,
         )
       } else {
-        @kernel.ToolOutcome::Success(content=res.content, structured=None)
+        @kernel.ToolOutcome::Success(
+          content=res.content,
+          structured=res.structured,
+        )
       }
     Err(msg) =>
       @kernel.ToolOutcome::RuntimeFailure(

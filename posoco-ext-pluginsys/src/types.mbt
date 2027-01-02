@@ -202,6 +202,7 @@ pub fn PluginCatalog::from_json(json : Json) -> PluginCatalog {
 pub(all) struct PluginToolResult {
   content : String
   is_error : Bool
+  structured : Json?
 }
 
 ///|
